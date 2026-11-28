@@ -62,10 +62,11 @@ _value:
   type: bool
 """
 
-import typing as t
 from collections.abc import Callable
 
 from ansible.errors import AnsibleFilterError
+
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import test_type_checking
 
 ANOTHER_LIBRARY_IMPORT_ERROR: ImportError | None
 try:
@@ -76,7 +77,8 @@ else:
     ANOTHER_LIBRARY_IMPORT_ERROR = None
 
 
-def fqdn_valid(name: t.Any, min_labels: t.Any = 1, allow_underscores: t.Any = False) -> bool:
+@test_type_checking()
+def fqdn_valid(name: str, min_labels: int = 1, allow_underscores: bool = False) -> bool:
     """
     Example:
       - 'srv.example.com' is community.general.fqdn_valid
@@ -87,19 +89,6 @@ def fqdn_valid(name: t.Any, min_labels: t.Any = 1, allow_underscores: t.Any = Fa
         raise AnsibleFilterError(
             "Python package fqdn must be installed to use this test."
         ) from ANOTHER_LIBRARY_IMPORT_ERROR
-
-    if not isinstance(name, str):
-        raise AnsibleFilterError(f"The name parameter must be a string, got {name!r} of type {type(name)}")
-
-    if not isinstance(min_labels, int):
-        raise AnsibleFilterError(
-            f"The min_labels parameter must be an integer, got {min_labels!r} of type {type(min_labels)}"
-        )
-
-    if not isinstance(allow_underscores, bool):
-        raise AnsibleFilterError(
-            f"The allow_underscores parameter must be a boolean, got {allow_underscores!r} of type {type(allow_underscores)}"
-        )
 
     fobj = FQDN(name, min_labels=min_labels, allow_underscores=allow_underscores)
     return fobj.is_valid

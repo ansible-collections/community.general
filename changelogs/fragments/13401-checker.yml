@@ -1,0 +1,4 @@
+minor_changes:
+  - "a_module test plugin - unified parameter checking (https://github.com/ansible-collections/community.general/pull/13401)"
+  - "ansible_type test plugin - unified and strengthened parameter checking (https://github.com/ansible-collections/community.general/pull/13401)"
+  - "fqdn_valid test plugin - unified parameter checking (https://github.com/ansible-collections/community.general/pull/13401)"

@@ -1,0 +1,303 @@
+# Copyright (c) 2026, Felix Fontein <felix@fontein.de>
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Note that this plugin util is **PRIVATE** to the collection. It can have breaking changes at any time.
+# Do not use this from other collections or standalone plugins/modules!
+
+from __future__ import annotations
+
+import functools
+import types
+import typing as t
+from collections.abc import Callable, Iterable, Mapping, Sequence, Set
+from inspect import Parameter, signature
+
+from ansible.errors import AnsibleError
+from ansible.module_utils.common.collections import is_sequence
+
+_P = t.ParamSpec("_P")
+_R = t.TypeVar("_R")
+
+
+def _get_iterable_checker(
+    check_type: Callable[[t.Any], bool], check_element: Callable[[t.Any], str | None]
+) -> Callable[[t.Any], str | None]:
+    def checker(value: t.Any) -> str | None:
+        if not check_type(value):
+            return str(type(value))
+        assert isinstance(value, Iterable)
+        for index, elt in enumerate(value):
+            error = check_element(elt)
+            if error is not None:
+                return f"{error} at index {index}"
+        return None
+
+    return checker
+
+
+def _get_set_checker(
+    check_type: Callable[[t.Any], bool], check_element: Callable[[t.Any], str | None]
+) -> Callable[[t.Any], str | None]:
+    def checker(value: t.Any) -> str | None:
+        if not check_type(value):
+            return str(type(value))
+        assert isinstance(value, Set)
+        for elt in value:
+            error = check_element(elt)
+            if error is not None:
+                return f"an element {error}"
+        return None
+
+    return checker
+
+
+def _get_map_checker(
+    check_type: Callable[[t.Any], bool],
+    check_key: Callable[[t.Any], str | None],
+    check_value: Callable[[t.Any], str | None],
+) -> Callable[[t.Any], str | None]:
+    def checker(value: t.Any) -> str | None:
+        if not check_type(value):
+            return str(type(value))
+        assert isinstance(value, Mapping)
+        for k, v in value.items():
+            error = check_key(k)
+            if error is not None:
+                return f"{error} as a key (value: {k!r})"
+            error = check_value(v)
+            if error is not None:
+                return f"{error} for value at key {k!r}"
+        return None
+
+    return checker
+
+
+def _get_type_checker(annotation: t.Any) -> tuple[str, str, str, Callable[[t.Any], str | None]]:
+    if annotation is t.Any:
+        return "anything", "anything", "anything", lambda v: None
+    if annotation in ("None", types.NoneType):
+        return "none", "none", "nones", lambda v: None if v is None else str(type(v))
+    if annotation in ("int", int):
+        return (
+            "an integer",
+            "integer",
+            "integers",
+            lambda v: None if (isinstance(v, int) and not isinstance(v, bool)) else str(type(v)),
+        )
+    if annotation in ("float", float):
+        return (
+            "a float",
+            "float",
+            "floats",
+            lambda v: (
+                None if (isinstance(v, float) or (isinstance(v, int) and not isinstance(v, bool))) else str(type(v))
+            ),
+        )
+    if annotation in ("str", str):
+        return "a string", "string", "strings", lambda v: None if isinstance(v, str) else str(type(v))
+    if annotation in ("bytes", bytes):
+        return "a byte string", "byte string", "byte strings", lambda v: None if isinstance(v, bytes) else str(type(v))
+    if annotation in ("bool", bool):
+        return "a boolean", "boolean", "booleans", lambda v: None if isinstance(v, bool) else str(type(v))
+    if annotation is Sequence:
+        # We do not allow strings and byte strings. If you want to allow them, use Sequence | str | bytes
+        return "a sequence", "sequence", "sequences", lambda v: None if is_sequence(v) else str(type(v))
+    if annotation is tuple:
+        return "a tuple", "tuple", "tuples", lambda v: None if isinstance(v, tuple) else str(type(v))
+    if annotation is list:
+        return "a list", "list", "lists", lambda v: None if isinstance(v, list) else str(type(v))
+    if annotation is Iterable:
+        # We do not allow strings and byte strings. If you want to allow them, use Iterable | str | bytes
+        return (
+            "an iterable",
+            "iterable",
+            "iterables",
+            lambda v: None if (isinstance(v, Iterable) and not isinstance(v, (str, bytes))) else str(type(v)),
+        )
+    if annotation is Mapping:
+        return "a mapping", "mapping", "mappings", lambda v: None if isinstance(v, Mapping) else str(type(v))
+    if annotation is dict:
+        return "a dictionary", "dictionary", "dictionaries", lambda v: None if isinstance(v, dict) else str(type(v))
+    if annotation is Set:
+        return "a set", "set", "sets", lambda v: None if isinstance(v, Set) else str(type(v))
+    if annotation is set:
+        return "a set", "set", "sets", lambda v: None if isinstance(v, set) else str(type(v))
+    if annotation is t.Literal:
+        choices = t.get_args(annotation)
+        return (
+            f"one of {', '.join(repr(c) for c in choices)}",
+            f"one of {', '.join(repr(c) for c in choices)}",
+            f"several of {', '.join(repr(c) for c in choices)}",
+            lambda v: None if v in choices else f"{v!r} of type {type(v)}",
+        )
+    if isinstance(annotation, types.UnionType):  # alias for t.Union since Python 3.14
+        args = t.get_args(annotation)
+        can_be_none = any(a is types.NoneType for a in args)
+        checkers = [_get_type_checker(a) for a in args if a is not types.NoneType]
+        names_a = (
+            [name_a for name_a, _name_one, _name_many, _checker in checkers] if len(checkers) != 1 else [checkers[0][1]]
+        )
+        names_one = (
+            [name_one for _name_a, name_one, _name_many, _checker in checkers]
+            if len(checkers) != 1
+            else [checkers[0][1]]
+        )
+        names_many = (
+            [name_many for _name_a, _name_one, name_many, _checker in checkers]
+            if len(checkers) != 1
+            else [checkers[0][2]]
+        )
+        if can_be_none:
+            name_a = f"an optional {' or '.join(names_one)}"
+            name_one = f"optional {' or '.join(names_one)}"
+            name_many = f"optional {' or '.join(names_many)}"
+        else:
+            name_a = " or ".join(names_a)
+            name_one = " or ".join(names_one)
+            name_many = " or ".join(names_many)
+
+        def checker(value: t.Any) -> str | None:
+            error: str | None = None
+            if can_be_none:
+                if value is None:
+                    return None
+                error = str(type(value))
+            for _name_a, _name_one, _name_many, c in checkers:
+                err = c(value)
+                if err is None:
+                    return None
+                error = err
+            return error
+
+        return name_a, name_one, name_many, checker
+    if isinstance(annotation, types.GenericAlias):
+        if annotation.__origin__ is list:
+            _na, _no, nm, c = _get_type_checker(annotation.__args__[0])
+            return (
+                f"a list of {nm}",
+                f"list of {nm}",
+                f"lists of {nm}",
+                _get_iterable_checker(lambda v: isinstance(v, list), c),
+            )
+        if annotation.__origin__ is Sequence:
+            # We do not allow strings and byte strings. If you want to allow them, use Sequence[...] | str | bytes
+            _na, _no, nm, c = _get_type_checker(annotation.__args__[0])
+            return (
+                f"a sequence of {nm}",
+                f"sequence of {nm}",
+                f"sequences of {nm}",
+                _get_iterable_checker(is_sequence, c),
+            )
+        if annotation.__origin__ is Iterable:
+            # We do not allow strings and byte strings. If you want to allow them, use Iterable[...] | str | bytes
+            _na, _no, nm, c = _get_type_checker(annotation.__args__[0])
+            return (
+                f"an iterable of {nm}",
+                f"iterable of {nm}",
+                f"iterables of {nm}",
+                _get_iterable_checker(lambda v: isinstance(v, Iterable) and not isinstance(v, (str, bytes)), c),
+            )
+        if annotation.__origin__ is set:
+            _na, _no, nm, c = _get_type_checker(annotation.__args__[0])
+            return (
+                f"a set of {nm}",
+                f"set of {nm}",
+                f"sets of {nm}",
+                _get_set_checker(lambda v: isinstance(v, set), c),
+            )
+        if annotation.__origin__ is Set:
+            _na, _no, nm, c = _get_type_checker(annotation.__args__[0])
+            return f"a set of {nm}", f"set of {nm}", f"sets of {nm}", _get_set_checker(lambda v: isinstance(v, Set), c)
+        if annotation.__origin__ is dict:
+            _kna, _kno, knm, kc = _get_type_checker(annotation.__args__[0])
+            _vna, _vno, vnm, vc = _get_type_checker(annotation.__args__[1])
+            return (
+                f"a dictionary mapping {knm} to {vnm}",
+                f"dictionary mapping {knm} to {vnm}",
+                f"dictionaries mapping {knm} to {vnm}",
+                _get_map_checker(lambda v: isinstance(v, dict), kc, vc),
+            )
+        if annotation.__origin__ is Mapping:
+            _kna, _kno, knm, kc = _get_type_checker(annotation.__args__[0])
+            _vna, _vno, vnm, vc = _get_type_checker(annotation.__args__[1])
+            return (
+                f"a mapping of {knm} to {vnm}",
+                f"mapping of {knm} to {vnm}",
+                f"mappings of {knm} to {vnm}",
+                _get_map_checker(lambda v: isinstance(v, Mapping), kc, vc),
+            )
+
+    # TODO: support more type annotations!
+
+    raise TypeError(f"Unsupported type {annotation!r}")
+
+
+_no_type_hint = object()
+
+
+def _create_checker(
+    parameter: Parameter, type_hint: t.Any, fqcn: str, plugin_type: str, error_class: type[Exception]
+) -> Callable[[t.Any], None] | None:
+    if type_hint is _no_type_hint or type_hint is t.Any:
+        return None
+
+    try:
+        name_a, _name_one, _name_many, checker = _get_type_checker(type_hint)
+    except TypeError as exc:
+        raise TypeError(
+            f"Unsupported type annotation {parameter.annotation!r} ({type_hint!r})"
+            f" for parameter {parameter.name} of {plugin_type} {fqcn}: {exc}"
+        ) from exc
+
+    def t_checker(value: t.Any) -> None:
+        error = checker(value)
+        if error is not None:
+            raise error_class(f"Parameter {parameter.name} of {plugin_type} {fqcn} must be {name_a}, got {error}")
+
+    return t_checker
+
+
+def _add_type_checking(
+    *,
+    collection_name: str,
+    plugin_type: str,
+    name: str | None = None,
+    error_class: type[Exception] = AnsibleError,
+) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
+    def create_checked_f(f: Callable[_P, _R]) -> Callable[_P, _R]:
+        sig = signature(f)
+        hints = t.get_type_hints(f)
+        fqcn = f"{collection_name}.{name or f.__name__}"
+        checkers: dict[str, Callable[[t.Any], None]] = {}
+        for pname, param in sig.parameters.items():
+            checker = _create_checker(param, hints.get(pname, _no_type_hint), fqcn, plugin_type, error_class)
+            if checker is not None:
+                checkers[pname] = checker
+
+        def checked_f(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+            try:
+                bound = sig.bind(*args, **kwargs)
+            except TypeError as exc:
+                raise error_class(f"Cannot invoke {plugin_type} {fqcn} with these parameters: {exc}") from None
+            bound.apply_defaults()
+            for pname, value in bound.arguments.items():
+                checker = checkers.get(pname)
+                if checker is not None:
+                    checker(value)
+            return f(*args, **kwargs)
+
+        return checked_f
+
+    return create_checked_f
+
+
+filter_type_checking = functools.partial(
+    _add_type_checking, collection_name="community.general", plugin_type="filter", error_class=AnsibleError
+)
+test_type_checking = functools.partial(
+    _add_type_checking, collection_name="community.general", plugin_type="test", error_class=AnsibleError
+)
+
+
+__all__ = ("filter_type_checking", "test_type_checking")
