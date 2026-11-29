@@ -731,7 +731,7 @@ TEST__GET_TYPE_CHECKER_FAIL: list[tuple[t.Any, str]] = [
     ),
     (
         Foo,
-        "^Unsupported type <class 'ansible_collections\\.community\\.general\\.tests\\.unit\\.plugins\\.plugin_utils\\.test__typecheck\\.Foo'>$",
+        r"^Unsupported type <class 'ansible_collections\.community\.general\.tests\.unit\.plugins\.plugin_utils\.test__typecheck\.Foo'>$",
     ),
 ]
 
@@ -752,13 +752,13 @@ def test__add_type_checking() -> None:
     check_f1 = _add_type_checking(collection_name="foo.bar", plugin_type="baz", error_class=ValueError)(f1)
 
     with pytest.raises(
-        ValueError, match="^Cannot invoke baz foo\\.bar\\.f1 with these parameters: too many positional arguments$"
+        ValueError, match=r"^Cannot invoke baz foo\.bar\.f1 with these parameters: too many positional arguments$"
     ):
         check_f1(1)  # type: ignore[call-arg]
 
     with pytest.raises(
         ValueError,
-        match="^Cannot invoke baz foo\\.bar\\.f1 with these parameters: got an unexpected keyword argument 'x'$",
+        match=r"^Cannot invoke baz foo\.bar\.f1 with these parameters: got an unexpected keyword argument 'x'$",
     ):
         check_f1(x="y")  # type: ignore[call-arg]
 
@@ -768,17 +768,17 @@ def test__add_type_checking() -> None:
     check_f2 = _add_type_checking(collection_name="foo.bar", plugin_type="baz", error_class=ValueError)(f2)
 
     with pytest.raises(
-        ValueError, match="^Cannot invoke baz foo\\.bar\\.f2 with these parameters: missing a required argument: 'y'$"
+        ValueError, match=r"^Cannot invoke baz foo\.bar\.f2 with these parameters: missing a required argument: 'y'$"
     ):
         check_f2(1)  # type: ignore[call-arg,arg-type]
 
-    with pytest.raises(ValueError, match="^Parameter x of baz foo\\.bar\\.f2 must be a string, got <class 'int'>$"):
+    with pytest.raises(ValueError, match=r"^Parameter x of baz foo\.bar\.f2 must be a string, got <class 'int'>$"):
         check_f2(1, 2, {})  # type: ignore[arg-type]
 
     assert check_f2("", 2, {}) is True
 
     with pytest.raises(
         ValueError,
-        match="^Parameter z of baz foo\\.bar\\.f2 must be a dictionary mapping strings to integers or booleans, got <class 'NoneType'> for value at key 'x'$",
+        match=r"^Parameter z of baz foo\.bar\.f2 must be a dictionary mapping strings to integers or booleans, got <class 'NoneType'> for value at key 'x'$",
     ):
         check_f2("", z={"x": None}, y=2)  # type: ignore[dict-item]
