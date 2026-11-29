@@ -1,0 +1,2 @@
+bugfixes:
+  - terraform - report ``changed=true`` with ``state=planned`` when the plan has pending changes, also outside diff and check mode (https://github.com/ansible-collections/community.general/issues/12558).
