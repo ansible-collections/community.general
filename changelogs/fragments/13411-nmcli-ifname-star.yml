@@ -1,0 +1,2 @@
+bugfixes:
+  - nmcli - leave the interface name unset when ``ifname`` is set to ``*``, instead of using ``*`` as the interface name (https://github.com/ansible-collections/community.general/issues/5284, https://github.com/ansible-collections/community.general/pull/13411).

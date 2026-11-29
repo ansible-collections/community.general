@@ -1203,6 +1203,22 @@ ipv6.ignore-auto-dns:                   no
 ipv6.ignore-auto-routes:                no
 """
 
+TESTCASE_ETHERNET_DHCP_ANY_IFNAME = [
+    {
+        "type": "ethernet",
+        "conn_name": "non_existent_nw_device",
+        "ifname": "*",
+        "dhcp_client_id": "00:11:22:AA:BB:CC:DD",
+        "state": "present",
+        "_ansible_check_mode": False,
+    }
+]
+
+TESTCASE_ETHERNET_DHCP_ANY_IFNAME_SHOW_OUTPUT = TESTCASE_ETHERNET_DHCP_SHOW_OUTPUT.replace(
+    "connection.interface-name:              ethernet_non_existant",
+    "connection.interface-name:              --",
+)
+
 TESTCASE_ETHERNET_STATIC = [
     {
         "type": "ethernet",
@@ -2278,6 +2294,24 @@ def mocked_ethernet_connection_dhcp_to_static(mocker):
             (0, "", ""),
         ),
     )
+
+
+@pytest.fixture
+def mocked_ethernet_connection_dhcp_any_ifname_modify(mocker):
+    mocker_set(
+        mocker,
+        connection_exists=True,
+        execute_return=None,
+        execute_side_effect=(
+            (0, TESTCASE_ETHERNET_DHCP_SHOW_OUTPUT, ""),
+            (0, "", ""),
+        ),
+    )
+
+
+@pytest.fixture
+def mocked_ethernet_connection_dhcp_any_ifname_unchanged(mocker):
+    mocker_set(mocker, connection_exists=True, execute_return=(0, TESTCASE_ETHERNET_DHCP_ANY_IFNAME_SHOW_OUTPUT, ""))
 
 
 @pytest.fixture
@@ -3962,6 +3996,66 @@ def test_modify_ethernet_dhcp_to_static(mocked_ethernet_connection_dhcp_to_stati
     results = json.loads(out)
     assert not results.get("failed")
     assert results["changed"]
+
+
+@pytest.mark.parametrize("patch_ansible_module", TESTCASE_ETHERNET_DHCP_ANY_IFNAME, indirect=["patch_ansible_module"])
+def test_create_ethernet_any_ifname(mocked_generic_connection_create, capfd):
+    """
+    Test : Create ethernet connection not bound to any interface name
+    """
+    with pytest.raises(SystemExit):
+        nmcli.main()
+
+    assert nmcli.Nmcli.execute_command.call_count == 1
+    args, kwargs = nmcli.Nmcli.execute_command.call_args_list[0]
+    add_args = args[0]
+    assert add_args[1:3] == ["con", "add"]
+    assert "connection.interface-name" not in add_args
+    ifname_idx = add_args.index("ifname")
+    assert add_args[ifname_idx + 1] == "*"
+
+    out, err = capfd.readouterr()
+    results = json.loads(out)
+    assert not results.get("failed")
+    assert results["changed"]
+
+
+@pytest.mark.parametrize("patch_ansible_module", TESTCASE_ETHERNET_DHCP_ANY_IFNAME, indirect=["patch_ansible_module"])
+def test_modify_ethernet_to_any_ifname(mocked_ethernet_connection_dhcp_any_ifname_modify, capfd):
+    """
+    Test : Modify ethernet connection bound to an interface name so that it is not bound to any
+    """
+    with pytest.raises(SystemExit):
+        nmcli.main()
+
+    assert nmcli.Nmcli.execute_command.call_count == 2
+    args, kwargs = nmcli.Nmcli.execute_command.call_args_list[1]
+    modify_args = args[0]
+    assert modify_args[1:4] == ["con", "modify", "non_existent_nw_device"]
+    assert "connection.interface-name" not in modify_args
+    ifname_idx = modify_args.index("ifname")
+    assert modify_args[ifname_idx + 1] == "*"
+
+    out, err = capfd.readouterr()
+    results = json.loads(out)
+    assert not results.get("failed")
+    assert results["changed"]
+
+
+@pytest.mark.parametrize("patch_ansible_module", TESTCASE_ETHERNET_DHCP_ANY_IFNAME, indirect=["patch_ansible_module"])
+def test_ethernet_any_ifname_unchanged(mocked_ethernet_connection_dhcp_any_ifname_unchanged, capfd):
+    """
+    Test : Ethernet connection not bound to any interface name is unchanged
+    """
+    with pytest.raises(SystemExit):
+        nmcli.main()
+
+    assert nmcli.Nmcli.execute_command.call_count == 1
+
+    out, err = capfd.readouterr()
+    results = json.loads(out)
+    assert not results.get("failed")
+    assert not results["changed"]
 
 
 @pytest.mark.parametrize("patch_ansible_module", TESTCASE_ETHERNET_STATIC, indirect=["patch_ansible_module"])
