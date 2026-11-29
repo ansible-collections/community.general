@@ -106,23 +106,26 @@ options:
       path:
         type: str
         description:
-          - TODO needs documentation.
+          - Path of the endpoint, passed to ManageIQ as is.
       project:
         type: str
         description:
-          - TODO needs documentation.
+          - This option is not used by the module. Use O(project) instead.
       role:
         type: str
         description:
-          - TODO needs documentation.
+          - The role of the endpoint in ManageIQ. If not set, it defaults to V(default).
+          - When the role is V(default), the credentials use the authentication type V(bearer) for
+            O(type=Openshift) and V(default) for all other types. For any other role, the role is also used
+            as the authentication type.
       subscription:
         type: str
         description:
-          - TODO needs documentation.
+          - This option is not used by the module. Use O(subscription) instead.
       uid_ems:
         type: str
         description:
-          - TODO needs documentation.
+          - This option is not used by the module. Use O(azure_tenant_id) instead.
   metrics:
     description: Metrics endpoint connection information.
     type: dict
@@ -161,19 +164,23 @@ options:
       project:
         type: str
         description:
-          - TODO needs documentation.
+          - This option is not used by the module. Use O(project) instead.
       role:
         type: str
         description:
-          - TODO needs documentation.
+          - The role of the endpoint in ManageIQ. If not set, it defaults to V(prometheus) for
+            O(type=Openshift), V(metrics) for O(type=oVirt), and V(default) for all other types.
+          - When the role is V(default), the credentials use the authentication type V(bearer) for
+            O(type=Openshift) and V(default) for all other types. For any other role, the role is also used
+            as the authentication type.
       subscription:
         type: str
         description:
-          - TODO needs documentation.
+          - This option is not used by the module. Use O(subscription) instead.
       uid_ems:
         type: str
         description:
-          - TODO needs documentation.
+          - This option is not used by the module. Use O(azure_tenant_id) instead.
   alerts:
     description: Alerts endpoint connection information.
     type: dict
@@ -209,23 +216,27 @@ options:
       path:
         type: str
         description:
-          - TODO needs documentation.
+          - Path of the endpoint, passed to ManageIQ as is.
       project:
         type: str
         description:
-          - TODO needs documentation.
+          - This option is not used by the module. Use O(project) instead.
       role:
         type: str
         description:
-          - TODO needs documentation.
+          - The role of the endpoint in ManageIQ. If not set, it defaults to V(prometheus_alerts) for
+            O(type=Openshift) and V(default) for all other types.
+          - When the role is V(default), the credentials use the authentication type V(bearer) for
+            O(type=Openshift) and V(default) for all other types. For any other role, the role is also used
+            as the authentication type.
       subscription:
         type: str
         description:
-          - TODO needs documentation.
+          - This option is not used by the module. Use O(subscription) instead.
       uid_ems:
         type: str
         description:
-          - TODO needs documentation.
+          - This option is not used by the module. Use O(azure_tenant_id) instead.
   ssh_keypair:
     description: SSH key pair used for SSH connections to all hosts in this provider.
     type: dict
@@ -250,39 +261,53 @@ options:
         type: str
         choices: ['ssl-with-validation', 'ssl-with-validation-custom-ca', 'ssl-without-validation', 'non-ssl']
         description:
-          - TODO needs documentation.
+          - How SSL certificates should be used for HTTPS requests, passed to ManageIQ as is.
+          - ManageIQ only uses O(ssh_keypair.userid) and O(ssh_keypair.auth_key) for the SSH connections to
+            the hosts of the provider.
       certificate_authority:
         type: str
         description:
-          - TODO needs documentation.
+          - The CA bundle string with custom certificates, passed to ManageIQ as is.
+          - ManageIQ only uses O(ssh_keypair.userid) and O(ssh_keypair.auth_key) for the SSH connections to
+            the hosts of the provider.
       password:
         type: str
         description:
-          - TODO needs documentation.
+          - Password of the endpoint credentials, passed to ManageIQ as is.
+          - ManageIQ only uses O(ssh_keypair.userid) and O(ssh_keypair.auth_key) for the SSH connections to
+            the hosts of the provider.
       path:
         type: str
         description:
-          - TODO needs documentation.
+          - Path of the endpoint, passed to ManageIQ as is.
+          - ManageIQ only uses O(ssh_keypair.userid) and O(ssh_keypair.auth_key) for the SSH connections to
+            the hosts of the provider.
       project:
         type: str
         description:
-          - TODO needs documentation.
+          - This option is not used by the module. Use O(project) instead.
       role:
         type: str
         description:
-          - TODO needs documentation.
+          - The role of the endpoint in ManageIQ. If not set, it defaults to V(ssh_keypair) for
+            O(type=Director) and V(default) for all other types.
+          - When the role is V(default), the credentials use the authentication type V(bearer) for
+            O(type=Openshift) and V(default) for all other types. For any other role, the role is also used
+            as the authentication type.
       subscription:
         type: str
         description:
-          - TODO needs documentation.
+          - This option is not used by the module. Use O(subscription) instead.
       uid_ems:
         type: str
         description:
-          - TODO needs documentation.
+          - This option is not used by the module. Use O(azure_tenant_id) instead.
       port:
         type: int
         description:
-          - TODO needs documentation.
+          - Port of the endpoint, passed to ManageIQ as is.
+          - ManageIQ only uses O(ssh_keypair.userid) and O(ssh_keypair.auth_key) for the SSH connections to
+            the hosts of the provider.
 """
 
 EXAMPLES = r"""
