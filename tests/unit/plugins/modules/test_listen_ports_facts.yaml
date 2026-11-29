@@ -1,0 +1,67 @@
+# Copyright (c) 2026, Alexei Znamensky (russoz@gmail.com)
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+---
+anchors:
+  ps_lstart: &ps_lstart
+    rc: 0
+    out: "STARTED\nSun Nov 22 10:00:00 2026\n"
+    err: ''
+  ps_user: &ps_user
+    rc: 0
+    out: "USER\nroot\n"
+    err: ''
+test_cases:
+  - id: netstat_program_name_with_spaces
+    input:
+      command: netstat
+    output:
+      changed: false
+      ansible_facts:
+        tcp_listen:
+          - protocol: tcp
+            address: 0.0.0.0
+            port: 22
+            name: sshd
+            pid: 1009
+            stime: Sun Nov 22 10:00:00 2026
+            user: root
+          - protocol: tcp
+            address: 0.0.0.0
+            port: 443
+            name: nginx
+            pid: 1234
+            stime: Sun Nov 22 10:00:00 2026
+            user: root
+        udp_listen:
+          - protocol: udp
+            address: 0.0.0.0
+            port: 1194
+            name: foo
+            pid: 888
+            stime: Sun Nov 22 10:00:00 2026
+            user: root
+    mocks:
+      run_command:
+        - command: [/testbin/netstat, -p, -l, -u, -n, -t]
+          rc: 0
+          out: |
+            Active Internet connections (only servers)
+            Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name
+            tcp        0      0 0.0.0.0:22              0.0.0.0:*               LISTEN      1009/sshd: /usr/sbin
+            tcp        0      0 0.0.0.0:443             0.0.0.0:*               LISTEN      1234/nginx: master p
+            udp        0      0 0.0.0.0:1194            0.0.0.0:*                           888/foo: bar baz
+          err: ''
+        - command: [/testbin/ps, -o, lstart, -p, '1009']
+          <<: *ps_lstart
+        - command: [/testbin/ps, -o, user, -p, '1009']
+          <<: *ps_user
+        - command: [/testbin/ps, -o, lstart, -p, '1234']
+          <<: *ps_lstart
+        - command: [/testbin/ps, -o, user, -p, '1234']
+          <<: *ps_user
+        - command: [/testbin/ps, -o, lstart, -p, '888']
+          <<: *ps_lstart
+        - command: [/testbin/ps, -o, user, -p, '888']
+          <<: *ps_user
