@@ -171,7 +171,7 @@ class InternetDataInfo:
             return result
 
 
-def main():
+def main() -> None:
     module = AnsibleModule(
         argument_spec=dict(
             http_agent=dict(default=USER_AGENT),
