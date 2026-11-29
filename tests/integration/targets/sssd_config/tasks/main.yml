@@ -12,6 +12,13 @@
   ansible.builtin.meta: end_host
   when: ansible_facts.os_family == "Alpine"
 
+- name: Skip RHEL 9 when ansible-core cannot use its system Python
+  ansible.builtin.meta: end_host
+  when:
+    - ansible_facts.distribution == 'RedHat'
+    - ansible_facts.distribution_major_version | int == 9
+    - ansible_version.full is version('2.23', '>=')
+
 - name: Prepare the target
   ansible.builtin.import_tasks: setup.yml
 

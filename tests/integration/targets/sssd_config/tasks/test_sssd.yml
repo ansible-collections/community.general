@@ -164,4 +164,3 @@
   ansible.builtin.assert:
     that:
       - sssd_config_test_sssd_empty_absent is not changed
-
