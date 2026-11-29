@@ -45,7 +45,7 @@ options:
     description:
       - The type of value to write.
       - V(dict) has been added in community.general 12.5.0.
-      - V(dict) and V(array) values may contain nested dictionaries and arrays.
+      - V(dict) and V(array) values may contain nested dictionaries and arrays since community.general 14.1.0.
     type: str
     choices: [array, bool, boolean, date, dict, float, int, integer, string]
     default: string
@@ -229,6 +229,16 @@ class OSXDefaults:
             return as_str.isdigit()
 
     @staticmethod
+    def _stringify_keys(value):
+        """Returns the value with every dictionary key turned into a string, as plists require"""
+        if isinstance(value, dict):
+            return {str(key): OSXDefaults._stringify_keys(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [OSXDefaults._stringify_keys(item) for item in value]
+
+        return value
+
+    @staticmethod
     def _convert_type(data_type, value):
         """Converts value to given type"""
         if data_type == "string":
@@ -279,16 +289,6 @@ class OSXDefaults:
     def _base_command(self):
         """Returns a list containing the "defaults" executable and any common base arguments"""
         return [self.executable] + self._host_args()
-
-    @staticmethod
-    def _stringify_keys(value):
-        """Returns the value with every dictionary key turned into a string, as plists require"""
-        if isinstance(value, dict):
-            return {str(key): OSXDefaults._stringify_keys(item) for key, item in value.items()}
-        if isinstance(value, list):
-            return [OSXDefaults._stringify_keys(item) for item in value]
-
-        return value
 
     @staticmethod
     def _deep_merge(base, update):
