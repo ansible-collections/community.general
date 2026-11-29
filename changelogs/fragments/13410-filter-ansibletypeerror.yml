@@ -1,0 +1,4 @@
+minor_changes:
+  - hashids_* filter plugins - remove import fallback for ansible-core versions before 2.19 (https://github.com/ansible-collections/community.general/issues/12609, https://github.com/ansible-collections/community.general/pull/13410).
+  - unicode_normalize filter plugin - remove import fallback for ansible-core versions before 2.19 (https://github.com/ansible-collections/community.general/issues/12609, https://github.com/ansible-collections/community.general/pull/13410).
+  - a_module test plugin - remove import fallback for ansible-core versions before 2.19 (https://github.com/ansible-collections/community.general/pull/13410).
