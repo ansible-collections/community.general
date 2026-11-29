@@ -142,12 +142,9 @@ installed_roles:
   description:
     - If O(requirements_file) is specified instead, returns dictionary with all the roles installed per path.
     - If O(name) is specified, returns that role name and the version installed per path.
+    - The keys are the installation paths, and each value is a dictionary that maps role names to their versions.
   type: dict
   returned: always when installing roles
-  contains:
-    "<path>":
-      description: Roles and versions for that path.
-      type: dict
   sample:
     /home/user42/.ansible/roles:
       ansistrano.deploy: 3.9.0
@@ -158,12 +155,9 @@ installed_collections:
   description:
     - If O(requirements_file) is specified instead, returns dictionary with all the collections installed per path.
     - If O(name) is specified, returns that collection name and the version installed per path.
+    - The keys are the installation paths, and each value is a dictionary that maps collection names to their versions.
   type: dict
   returned: always when installing collections
-  contains:
-    "<path>":
-      description: Collections and versions for that path.
-      type: dict
   sample:
     /home/az/.ansible/collections/ansible_collections:
       community.docker: 1.6.0
