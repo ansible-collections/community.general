@@ -1,0 +1,2 @@
+bugfixes:
+  - listen_ports_facts - fix missing PID and process name when the ``netstat`` program name contains spaces (https://github.com/ansible-collections/community.general/issues/5109, https://github.com/ansible-collections/community.general/pull/13407).
