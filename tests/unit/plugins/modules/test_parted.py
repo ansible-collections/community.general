@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import copy
 from unittest.mock import call, patch
 
 import pytest
@@ -577,6 +578,89 @@ class TestParted(ModuleTestCase):
                 self.execute_module(
                     changed=True, script=["unit", "KiB", "mklabel", "gpt", "mkpart", "primary", "0%", "100%"]
                 )
+
+    def test_create_new_partition_number_differs(self):
+        # parted assigns the lowest available number (4), not the requested one (6)
+        device_after = copy.deepcopy(parted_dict1)
+        device_after["partitions"].append(
+            {
+                "num": 4,
+                "begin": 256061.0,
+                "end": 286061.0,
+                "size": 30000.0,
+                "fstype": "",
+                "name": "",
+                "flags": [],
+                "unit": "mb",
+            }
+        )
+        with set_module_args(
+            {
+                "device": "/dev/sdb",
+                "number": 6,
+                "flags": ["lvm"],
+                "state": "present",
+                "part_start": "256061MB",
+            }
+        ):
+            with patch(
+                "ansible_collections.community.general.plugins.modules.parted.get_device_info",
+                side_effect=[parted_dict1, device_after, device_after],
+            ):
+                with patch("ansible.module_utils.basic.AnsibleModule.warn") as mock_warn:
+                    self.execute_module(changed=True, script=["unit", "KiB", "mkpart", "primary", "256061MB", "100%"])
+        mock_warn.assert_called_once_with(
+            "Partition number 6 not found after creating the partition, parted assigned number 4 to it; "
+            "name and flags have not been applied."
+        )
+        self.assertEqual(self.parted.call_count, 1)
+
+    def test_create_new_partition_number_matches(self):
+        device_after = copy.deepcopy(parted_dict1)
+        device_after["partitions"].append(
+            {
+                "num": 4,
+                "begin": 256061.0,
+                "end": 286061.0,
+                "size": 30000.0,
+                "fstype": "",
+                "name": "",
+                "flags": [],
+                "unit": "mb",
+            }
+        )
+        with set_module_args(
+            {
+                "device": "/dev/sdb",
+                "number": 4,
+                "flags": ["lvm"],
+                "state": "present",
+                "part_start": "256061MB",
+            }
+        ):
+            with patch(
+                "ansible_collections.community.general.plugins.modules.parted.get_device_info",
+                side_effect=[parted_dict1, device_after, device_after],
+            ):
+                with patch("ansible.module_utils.basic.AnsibleModule.warn") as mock_warn:
+                    self.execute_module(
+                        changed=True,
+                        script=[
+                            "unit",
+                            "KiB",
+                            "mkpart",
+                            "primary",
+                            "256061MB",
+                            "100%",
+                            "unit",
+                            "KiB",
+                            "set",
+                            "4",
+                            "lvm",
+                            "on",
+                        ],
+                    )
+        mock_warn.assert_not_called()
 
     def test_check_mode_unchanged(self):
         # Test that get_device_info result is checked in check mode too
