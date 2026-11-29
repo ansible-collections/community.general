@@ -101,6 +101,37 @@
           - "PLAY RECAP *********************************************************************"
           - "testhost                   : ok=1    changed=0    unreachable=0    failed=0    rescued=0    ignored=0   "
 
+      - name: Task arguments are shown when display_args_to_stdout is enabled
+        environment:
+          ANSIBLE_NOCOLOR: 'true'
+          ANSIBLE_FORCE_COLOR: 'false'
+          ANSIBLE_STDOUT_CALLBACK: community.general.counter_enabled
+          ANSIBLE_DISPLAY_ARGS_TO_STDOUT: 'true'
+        playbook: |
+          - hosts: testhost
+            gather_facts: false
+            tasks:
+              - name: Show args
+                ansible.builtin.set_fact:
+                  first: one
+                  second: two
+              - name: Hide args
+                ansible.builtin.set_fact:
+                  secret: hidden
+                no_log: true
+        expected_output:
+          - ""
+          - "PLAY [testhost] ****************************************************************"
+          - ""
+          - "TASK 1/2 [Show args first=one, second=two] *************************************"
+          - "ok: 1/1 [testhost]"
+          - ""
+          - "TASK 2/2 [Hide args] ***********************************************************"
+          - "ok: 1/1 [testhost]"
+          - ""
+          - "PLAY RECAP *********************************************************************"
+          - "testhost                   : ok=2    changed=0    unreachable=0    failed=0    rescued=0    ignored=0   "
+
 - name: Test the task total with included tasks
   block:
     - name: Create temporary tasks file
