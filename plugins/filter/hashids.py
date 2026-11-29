@@ -7,13 +7,9 @@ from __future__ import annotations
 from ansible.errors import (
     AnsibleError,
     AnsibleFilterError,
+    AnsibleTypeError,
 )
 from ansible.module_utils.common.collections import is_sequence
-
-try:
-    from ansible.errors import AnsibleTypeError
-except ImportError:
-    from ansible.errors import AnsibleFilterTypeError as AnsibleTypeError  # type: ignore
 
 try:
     from hashids import Hashids
