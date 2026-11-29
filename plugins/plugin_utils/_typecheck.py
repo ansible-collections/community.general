@@ -74,6 +74,7 @@ def _get_map_checker(
 
 
 def _get_type_checker(annotation: t.Any) -> tuple[str, str, str, Callable[[t.Any], str | None]]:
+    origin = t.get_origin(annotation)
     if annotation is t.Any:
         return "anything", "anything", "anything", lambda v: None
     if annotation in ("None", types.NoneType):
@@ -123,7 +124,7 @@ def _get_type_checker(annotation: t.Any) -> tuple[str, str, str, Callable[[t.Any
         return "a set", "set", "sets", lambda v: None if isinstance(v, Set) else str(type(v))
     if annotation is set:
         return "a set", "set", "sets", lambda v: None if isinstance(v, set) else str(type(v))
-    if annotation is t.Literal:
+    if origin is t.Literal:
         choices = t.get_args(annotation)
         return (
             f"one of {', '.join(repr(c) for c in choices)}",
@@ -131,7 +132,7 @@ def _get_type_checker(annotation: t.Any) -> tuple[str, str, str, Callable[[t.Any
             f"several of {', '.join(repr(c) for c in choices)}",
             lambda v: None if v in choices else f"{v!r} of type {type(v)}",
         )
-    if isinstance(annotation, types.UnionType):  # alias for t.Union since Python 3.14
+    if isinstance(annotation, types.UnionType) or origin is t.Union:  # alias for t.Union since Python 3.14
         args = t.get_args(annotation)
         can_be_none = any(a is types.NoneType for a in args)
         checkers = [_get_type_checker(a) for a in args if a is not types.NoneType]

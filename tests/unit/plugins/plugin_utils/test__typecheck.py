@@ -16,9 +16,7 @@ from ansible_collections.community.general.plugins.plugin_utils._typecheck impor
 )
 
 TEST__GET_TYPE_CHECKER: list[
-    tuple[
-        type | str | types.UnionType, str | list[str], str | list[str], str | list[str], list[tuple[t.Any, str | None]]
-    ]
+    tuple[t.Any, str | list[str], str | list[str], str | list[str], list[tuple[t.Any, str | None]]]
 ] = [
     (
         t.Any,
@@ -692,6 +690,34 @@ TEST__GET_TYPE_CHECKER: list[
             ),
         ],
     ),
+    (
+        t.Literal["foo", "bar", 23],
+        "one of 'foo', 'bar', 23",
+        "one of 'foo', 'bar', 23",
+        "several of 'foo', 'bar', 23",
+        [
+            (
+                "foo",
+                None,
+            ),
+            (
+                "bar",
+                None,
+            ),
+            (
+                "baz",
+                "'baz' of type <class 'str'>",
+            ),
+            (
+                23,
+                None,
+            ),
+            (
+                ["foo"],
+                "['foo'] of type <class 'list'>",
+            ),
+        ],
+    ),
 ]
 
 
@@ -699,7 +725,7 @@ TEST__GET_TYPE_CHECKER: list[
     "annotation, expected_name_a, expected_name_one, expected_name_many, testcases", TEST__GET_TYPE_CHECKER
 )
 def test__get_type_checker(
-    annotation: type | str,
+    annotation: t.Any,
     expected_name_a: str | list[str],
     expected_name_one: str | list[str],
     expected_name_many: str | list[str],
