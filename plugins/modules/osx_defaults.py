@@ -45,7 +45,8 @@ options:
     description:
       - The type of value to write.
       - V(dict) has been added in community.general 12.5.0.
-      - V(dict) and V(array) values may contain nested dictionaries and arrays since community.general 14.1.0.
+      - Since community.general 14.1.0, V(array) values and V(dict) values with O(dict_mode=replace) or O(dict_mode=recursive_add)
+        may contain nested dictionaries and arrays.
     type: str
     choices: [array, bool, boolean, date, dict, float, int, integer, string]
     default: string
@@ -64,10 +65,14 @@ options:
   dict_mode:
     description:
       - Defines the write behavior for O(type=dict) values.
-      - V(replace) writes the full dictionary, replacing any existing value.
-      - V(add) merges only the specified keys into the existing dictionary, descending into nested dictionaries.
+      - The value V(recursive_add) has been added in community.general 14.1.0.
     type: str
-    choices: [replace, add]
+    choices:
+      replace: Writes the full dictionary, replacing any existing value.
+      add: Updates the specified top-level keys only. Nested dictionaries and arrays in O(value) are written as strings.
+      recursive_add: >-
+        Recursively merges dictionaries, leaving unspecified keys untouched.
+        Other supplied values, including arrays, replace existing values.
     default: replace
     version_added: "12.5.0"
   value:
@@ -216,6 +221,8 @@ class OSXDefaults:
         # Ensure the value is the correct type
         if self.state != "absent":
             self.value = self._convert_type(self.type, self.value)
+            if self.type == "dict" and self.dict_mode != "add":
+                self.value = self._stringify_keys(self.value)
 
     # /init --------------------------------------------------------------- }}}
 
@@ -273,7 +280,7 @@ class OSXDefaults:
         elif data_type in ["dict", "dictionary"]:
             if not isinstance(value, dict):
                 raise OSXDefaultsException("Invalid value. Expected value to be a dict")
-            return OSXDefaults._stringify_keys(value)
+            return value
 
         raise OSXDefaultsException(f"Type is not supported: {data_type}")
 
@@ -289,6 +296,24 @@ class OSXDefaults:
     def _base_command(self):
         """Returns a list containing the "defaults" executable and any common base arguments"""
         return [self.executable] + self._host_args()
+
+    @staticmethod
+    def dict_value_to_args(key, value):
+        """Returns the tokens for a single entry passed to defaults -dict-add."""
+        if isinstance(value, bool):
+            return [str(key), "-bool", "TRUE" if value else "FALSE"]
+        if isinstance(value, int):
+            return [str(key), "-int", str(value)]
+        if isinstance(value, float):
+            return [str(key), "-float", str(value)]
+        return [str(key), "-string", str(value)]
+
+    @staticmethod
+    def plist_xml(value):
+        try:
+            return plistlib.dumps(value).decode("utf-8")
+        except (TypeError, ValueError, OverflowError) as e:
+            raise OSXDefaultsException(f"Unable to encode value as a property list: {e}") from e
 
     @staticmethod
     def _deep_merge(base, update):
@@ -341,8 +366,7 @@ class OSXDefaults:
         if rc != 0:
             raise OSXDefaultsException(f"An error occurred while reading key value from defaults: {err}")
 
-        # Arrays and dictionaries go through plutil so nested values, and the
-        # difference between booleans and 1/0, survive the read.
+        # The text from defaults read does not preserve plist types.
         if data_type in ("array", "dictionary"):
             tmp_fd, tmp_path = tempfile.mkstemp(suffix=".plist")
             os.close(tmp_fd)
@@ -350,6 +374,21 @@ class OSXDefaults:
                 rc2, out2, err2 = self.module.run_command(self._base_command() + ["export", self.domain, tmp_path])
                 if rc2 != 0:
                     raise OSXDefaultsException(f"An error occurred while exporting domain plist: {err2}")
+                if (
+                    data_type == "dictionary"
+                    and self.state == "present"
+                    and self.type == "dict"
+                    and self.dict_mode == "recursive_add"
+                ):
+                    # A recursive write must preserve plist values that JSON cannot represent.
+                    try:
+                        with open(tmp_path, "rb") as plist_file:
+                            self.current_value = self._convert_type(data_type, plistlib.load(plist_file)[self.key])
+                    except (KeyError, OSError, ValueError, plistlib.InvalidFileException) as e:
+                        raise OSXDefaultsException(
+                            f"Unable to read preference {self.key!r} from the exported plist: {e}"
+                        ) from e
+                    return
                 rc3, out3, err3 = self.module.run_command(
                     [self.plutil, "-extract", self.key, "json", "-o", "-", tmp_path]
                 )
@@ -366,11 +405,16 @@ class OSXDefaults:
     def write(self):
         """Writes value to this domain & key to defaults"""
         if self.type == "dict" or (self.type == "array" and self._has_nested_value(self.value)):
-            if self.array_add:
-                raise OSXDefaultsException("array_add does not support nested values")
-            value = plistlib.dumps(self.value).decode("utf-8")
+            if self.type == "dict" and self.dict_mode == "add":
+                args = ["-dict-add" if self.current_value is not None else "-dict"]
+                for key, value in self.value.items():
+                    args.extend(self.dict_value_to_args(key, value))
+            else:
+                if self.type == "array" and self.array_add:
+                    raise OSXDefaultsException("array_add does not support nested values")
+                args = [self.plist_xml(self.value)]
             rc, out, err = self.module.run_command(
-                self._base_command() + ["write", self.domain, self.key, value],
+                self._base_command() + ["write", self.domain, self.key] + args,
                 expand_user_and_vars=False,
             )
             if rc != 0:
@@ -435,10 +479,6 @@ class OSXDefaults:
             self.delete()
             return True
 
-        # dict_mode=add writes the existing dictionary with our keys merged in
-        if self.type == "dict" and self.dict_mode == "add":
-            self.value = self._deep_merge(self.current_value or {}, self.value)
-
         # Check if there is a type mismatch, e.g. given type does not match the type in defaults
         if self.check_type:
             value_type = type(self.value)
@@ -446,7 +486,20 @@ class OSXDefaults:
                 raise OSXDefaultsException(f"Type mismatch. Type in defaults: {type(self.current_value).__name__}")
 
         # Current value matches the given value. Nothing need to be done. Arrays need extra care
-        if self.type == "array" and self.current_value is not None and not self.array_add:
+        if self.type == "dict" and self.dict_mode == "recursive_add":
+            if isinstance(self.current_value, dict):
+                self.value = self._deep_merge(self.current_value, self.value)
+                # Python equality considers False and 0 equal, but plist types are distinct.
+                if self.plist_xml(self.current_value) == self.plist_xml(self.value):
+                    return False
+        elif (
+            self.type == "dict"
+            and self.dict_mode == "add"
+            and isinstance(self.current_value, dict)
+            and all(self.current_value.get(key) == value for key, value in self.value.items())
+        ):
+            return False
+        elif self.type == "array" and self.current_value is not None and not self.array_add:
             try:
                 same = set(self.current_value) == set(self.value)
             except TypeError:
@@ -491,7 +544,7 @@ def main():
                 choices=["array", "bool", "boolean", "date", "dict", "float", "int", "integer", "string"],
             ),
             array_add=dict(type="bool", default=False),
-            dict_mode=dict(type="str", default="replace", choices=["replace", "add"]),
+            dict_mode=dict(type="str", default="replace", choices=["replace", "add", "recursive_add"]),
             value=dict(type="raw"),
             state=dict(type="str", default="present", choices=["absent", "list", "present"]),
             path=dict(type="str", default="/usr/bin:/usr/local/bin"),
