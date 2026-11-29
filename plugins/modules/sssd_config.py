@@ -144,6 +144,7 @@ import tempfile
 import typing as t
 
 from ansible.module_utils.basic import AnsibleModule
+
 from ansible_collections.community.general.plugins.module_utils import _deps as deps
 from ansible_collections.community.general.plugins.module_utils._module_helper import StateModuleHelper
 from ansible_collections.community.general.plugins.module_utils._sssd_config import (
@@ -254,12 +255,12 @@ class SSSDConfigModule(StateModuleHelper):
         self.vars.sssd = self.get_explicit_options()
 
         if self.changed and not self.check_mode:
-          module = t.cast(AnsibleModule, self.module)
-          descriptor, temporary_path = tempfile.mkstemp(dir=module.tmpdir)
-          os.close(descriptor)
-          module.add_cleanup_file(temporary_path)
-          self.sssd_config.write(temporary_path)
-          module.atomic_move(temporary_path, os.path.realpath(self.vars.path))
+            module = t.cast(AnsibleModule, self.module)
+            descriptor, temporary_path = tempfile.mkstemp(dir=module.tmpdir)
+            os.close(descriptor)
+            module.add_cleanup_file(temporary_path)
+            self.sssd_config.write(temporary_path)
+            module.atomic_move(temporary_path, os.path.realpath(self.vars.path))
 
         self.set_return_values()
 
