@@ -8,14 +8,13 @@ from __future__ import annotations
 DOCUMENTATION = r"""
 module: sssd_config
 short_description: Manage options in the SSSD configuration section
-version_added: "13.5.0"
+version_added: "14.0.0"
 description:
   - Manages options in the top-level C([sssd]) section of an SSSD
     configuration file.
   - Validates and normalizes option names and values according to the
     SSSD schema present on the managed node.
   - The configuration file and its C([sssd]) section must already exist.
-  - Unspecified options are preserved.
   - This module does not manage domain or service sections of SSSD configuration files.
 author:
   - Nicholas Brodersen (@NicholasBrodersen)
@@ -29,8 +28,6 @@ attributes:
     support: full
   diff_mode:
     support: full
-    details:
-      - Option values are omitted because they can contain sensitive data.
 options:
   state:
     description:
@@ -43,7 +40,6 @@ options:
 
   must_exist:
     description:
-      - Controls whether options with O(state=present) must already be explicitly configured.
       - When V(true), the module fails instead of adding an option that is not
         currently defined in the C([sssd]) section.
       - Existing option values can still be changed when this is V(true).
@@ -61,8 +57,6 @@ options:
     description:
       - Mapping of C([sssd]) option names to their desired values.
       - Option names and values are validated using the SSSD schema.
-      - When O(state=present), options are added or updated while
-        unspecified options are preserved.
       - List-valued options such as C(domains) and C(services) are ordered desired values.
         Reordering or omitting a list item changes the final configured value.
       - When O(state=absent), only the mapping keys are used and their values are ignored.
@@ -76,8 +70,6 @@ notes:
   - The set of valid options is determined at runtime by the installed SSSD schema.
   - Domain and service sections are outside this module's scope.
   - Restart or reload SSSD separately when the running daemon must consume the updated configuration.
-  - Option values are not included in the module return data because an SSSD
-    configuration can contain sensitive values.
 
 seealso:
   - module: community.general.sssd_info
@@ -134,17 +126,9 @@ section_name:
   type: str
   sample: sssd
 
-exists:
-  description:
-    - Whether the C([sssd]) section exists after the operation.
-  returned: always
-  type: bool
-  sample: true
-
 option_names:
   description:
     - Names of options defined in the resulting C([sssd]) section.
-    - Option values are intentionally omitted because options can contain sensitive data.
     - In check mode, these are the option names predicted if the operation were performed.
   returned: always
   type: list
@@ -155,6 +139,8 @@ option_names:
     - services
 """
 
+import os
+import tempfile
 import typing as t
 
 from ansible_collections.community.general.plugins.module_utils import _deps as deps
@@ -164,17 +150,17 @@ from ansible_collections.community.general.plugins.module_utils._sssd_config imp
     RemoveOptions,
     SSSDOptionMapping,
     SSSDTarget,
-    _respawn_sssdconfig,
     create_sssd_config,
     get_explicit_options,
     remove_sssd_options,
+    respawn_sssdconfig,
     set_sssd_options,
 )
 
-_SSSDRequest = t.Union[EnsurePresent, RemoveOptions]
+SSSDRequest = t.Union[EnsurePresent, RemoveOptions]
 
 
-def _parse_request(*, state: str, path: str, options: SSSDOptionMapping, must_exist: bool) -> _SSSDRequest:
+def parse_request(*, state: str, path: str, options: SSSDOptionMapping, must_exist: bool) -> SSSDRequest:
     target = SSSDTarget(path=path, section="sssd")
 
     if state == "present":
@@ -184,8 +170,6 @@ def _parse_request(*, state: str, path: str, options: SSSDOptionMapping, must_ex
 
 
 class SSSDConfigModule(StateModuleHelper):
-    _result_diff: dict | None = None
-
     module = dict(
         argument_spec=dict(
             state=dict(
@@ -212,7 +196,7 @@ class SSSDConfigModule(StateModuleHelper):
     output_params = ("path",)
 
     def __init_module__(self):
-        self.request = _parse_request(
+        self.request = parse_request(
             state=self.vars.state,
             path=self.vars.path,
             options=self.vars.options,
@@ -220,7 +204,7 @@ class SSSDConfigModule(StateModuleHelper):
         )
 
         if deps.failed("SSSDConfig"):
-            _respawn_sssdconfig()
+            respawn_sssdconfig()
 
         deps.validate(self.module)
 
@@ -230,64 +214,17 @@ class SSSDConfigModule(StateModuleHelper):
         if not self.sssd_config.has_section(self.request.target.section_name):
             self.module.fail_json(msg="The sssd section does not exist")
 
-        if self.diff_mode:
-            self._diff_before, self._diff_before_options = self._get_diff_state()
+        self.vars.set("sssd", self.get_explicit_options(), diff=True, output=False)
 
-    def _get_explicit_options(self) -> dict:
+    def get_explicit_options(self) -> dict:
         return get_explicit_options(
             self.sssd_config,
             self.request.target.section_name,
         )
 
-    def _get_diff_state(self):
-        options = self._get_explicit_options()
-
-        return {
-            "section_name": self.request.target.section_name,
-            "exists": True,
-            "option_names": sorted(options),
-        }, options
-
-    def _set_diff(self) -> None:
-        self._result_diff = None
-
-        if not self.diff_mode:
-            return
-
-        after, after_options = self._get_diff_state()
-        before = dict(self._diff_before)
-
-        changed_option_names = sorted(
-            option
-            for option in self._diff_before_options.keys() | after_options.keys()
-            if (
-                option not in self._diff_before_options
-                or option not in after_options
-                or self._diff_before_options[option] != after_options[option]
-            )
-        )
-
-        before["changed_option_names"] = []
-        after["changed_option_names"] = changed_option_names
-
-        if before != after:
-            self._result_diff = {
-                "before": before,
-                "after": after,
-            }
-
-    @property
-    def output(self):
-        result = super().output
-
-        if self._result_diff is not None:
-            result["diff"] = self._result_diff
-
-        return result
-
     def state_present(self):
         request = t.cast(EnsurePresent, self.request)
-        explicit_options = self._get_explicit_options()
+        explicit_options = self.get_explicit_options()
 
         if request.must_exist:
             missing_options = [option for option in request.options if option not in explicit_options]
@@ -295,35 +232,38 @@ class SSSDConfigModule(StateModuleHelper):
             if missing_options:
                 self.do_raise(f"The following options must already exist: {', '.join(sorted(missing_options))}")
 
-        if set_sssd_options(self.sssd_config, request.options):
+        if set_sssd_options(self.sssd_config, request.options, explicit_options):
             self.changed = True
 
     def state_absent(self):
         request = t.cast(RemoveOptions, self.request)
-        explicit_options = self._get_explicit_options()
+        explicit_options = self.get_explicit_options()
         options_to_remove = tuple(option for option in request.option_names if option in explicit_options)
 
         if remove_sssd_options(self.sssd_config, options_to_remove):
             self.changed = True
 
-    def _set_return_values(self) -> None:
+    def set_return_values(self) -> None:
         self.update_output(
             section_name=self.request.target.section_name,
-            exists=True,
-            option_names=sorted(self._get_explicit_options()),
+            option_names=sorted(self.get_explicit_options()),
         )
 
     def __quit_module__(self) -> None:
-        self._set_diff()
+        self.vars.sssd = self.get_explicit_options()
 
         if self.changed and not self.check_mode:
-            self.sssd_config.write()
+            descriptor, temporary_path = tempfile.mkstemp(dir=self.module.tmpdir)
+            os.close(descriptor)
+            self.module.add_cleanup_file(temporary_path)
+            self.sssd_config.write(temporary_path)
+            self.module.atomic_move(temporary_path, os.path.realpath(self.vars.path))
 
-        self._set_return_values()
+        self.set_return_values()
 
 
 def main():
-    SSSDConfigModule().run()
+    SSSDConfigModule().execute()
 
 
 if __name__ == "__main__":

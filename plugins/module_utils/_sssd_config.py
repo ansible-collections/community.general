@@ -75,7 +75,7 @@ class RemoveSection:
 SSSDRequest = t.Union[EnsurePresent, RemoveOptions, RemoveSection]
 
 
-def _respawn_sssdconfig() -> None:
+def respawn_sssdconfig() -> None:
     if respawn.has_respawned():
         return
     system_interpreters = (
@@ -178,39 +178,12 @@ def delete_service(sssd_config, name: str) -> None:
     sssd_config.delete_service(name)
 
 
-def serialize_option_value(option: str, value: object) -> str:
-    if isinstance(value, list):
-        value = ", ".join(str(item) for item in value)
-
-    if option == "debug_level" and isinstance(value, int) and value > 16:
-        value = hex(value)
-
-    return str(value)
-
-
-def set_sssd_options(sssd_config, requested_options: SSSDOptionMapping) -> bool:
-    # the SSSDConfig class exposes the [sssd] section schema through its SSSDService class
-    # writing the [sssd] section itself requires SSSDConfig
+def set_sssd_options(sssd_config, requested_options: SSSDOptionMapping, explicit_options: SSSDOptionMapping) -> bool:
     sssd_section = sssd_config.get_service("sssd")
-    current_options = dict(sssd_section.get_all_options())
+    changed = set_service_options(sssd_section, requested_options, explicit_options)
 
-    changed = False
-
-    for option, requested_value in requested_options.items():
-        explicitly_present = sssd_config.has_option("sssd", option)
-        current_value = current_options.get(option)
-
-        # SSSDConfig class validates and normalizes the requested value.
-        sssd_section.set_option(option, requested_value)
-        normalized_value = sssd_section.get_option(option)
-
-        if not explicitly_present or current_value != normalized_value:
-            sssd_config.set(
-                "sssd",
-                option,
-                serialize_option_value(option, normalized_value),
-            )
-            changed = True
+    if changed:
+        sssd_config.save_service(sssd_section)
 
     return changed
 
@@ -234,24 +207,14 @@ def remove_service_options(service, option_names: t.Iterable[str]) -> bool:
     return changed
 
 
-def remove_sssd_options(sssd_config, option_names: t.Iterable[str]) -> bool:
-    sssd_section = None
-    changed = False
+def remove_sssd_options(sssd_config, option_names: t.Collection[str]) -> bool:
+    if not option_names:
+        return False
+
+    sssd_section = sssd_config.get_service("sssd")
 
     for option in option_names:
-        if sssd_section is None:
-            sssd_section = sssd_config.findOpts(
-                sssd_config.opts,
-                "section",
-                "sssd",
-            )[1]
+        sssd_section.remove_option(option)
 
-        sssd_config.delete_option_subtree(
-            sssd_section["value"],
-            "option",
-            option,
-            True,
-        )
-        changed = True
-
-    return changed
+    sssd_config.save_service(sssd_section)
+    return True

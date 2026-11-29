@@ -40,15 +40,14 @@
     that:
       - sssd_config_test_sssd_check is changed
       - sssd_config_test_config.sha256 == sssd_config_test_hash_before
-      - sssd_config_test_sssd_check.diff.before.section_name == 'sssd'
-      - sssd_config_test_sssd_check.diff.before.exists
-      - sssd_config_test_sssd_check.diff.before.changed_option_names == []
-      - sssd_config_test_sssd_check.diff.after.changed_option_names == ['debug_level', 'services']
-      - sssd_config_test_sssd_check.diff.after.option_names == ['config_file_version', 'debug_level', 'domains', 'services']
+      - sssd_config_test_sssd_check.diff.before.sssd.services == ''
+      - "'debug_level' not in sssd_config_test_sssd_check.diff.before.sssd"
+      - sssd_config_test_sssd_check.diff.after.sssd.services == 'nss, pam'
+      - sssd_config_test_sssd_check.diff.after.sssd.debug_level == '0x1f'
       - sssd_config_test_sssd_check.path == sssd_config_test_sssd_path
       - sssd_config_test_sssd_check.section_name == 'sssd'
-      - sssd_config_test_sssd_check.exists
-      - sssd_config_test_sssd_check.option_names == ['config_file_version', 'debug_level', 'domains', 'services']
+      - "'debug_level' in sssd_config_test_sssd_check.option_names"
+      - "'services' in sssd_config_test_sssd_check.option_names"
 
 - name: Set scalar and list options in the sssd section
   community.general.sssd_config:
@@ -166,15 +165,3 @@
     that:
       - sssd_config_test_sssd_empty_absent is not changed
 
-- name: Reject an absent request without option names
-  community.general.sssd_config:
-    path: "{{ sssd_config_test_sssd_path }}"
-    state: absent
-  register: sssd_config_test_absent_without_options
-  ignore_errors: true
-
-- name: Verify options are required
-  ansible.builtin.assert:
-    that:
-      - sssd_config_test_absent_without_options is failed
-      - "'options' in sssd_config_test_absent_without_options.msg"

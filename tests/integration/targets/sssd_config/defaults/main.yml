@@ -14,9 +14,6 @@ sssd_config_test_package_map:
   Archlinux:
     - sssd
 
-# Set this to a package list on a distro whose names differ from the map.
-sssd_config_test_packages_override: null
-
 sssd_config_test_baseline: |
   [sssd]
   config_file_version = 2

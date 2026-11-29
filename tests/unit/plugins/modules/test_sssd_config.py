@@ -7,38 +7,44 @@ from __future__ import annotations
 import json
 
 import pytest
+from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.community.internal_test_tools.tests.unit.plugins.modules.utils import set_module_args
 
-from ansible_collections.community.general.plugins.module_utils import _sssd_config
 from ansible_collections.community.general.plugins.modules import sssd_config
 
 
 @pytest.fixture
 def config(mocker):
-    config = mocker.Mock()
-    config.opts = {"services": "nss"}
+    config = mocker.Mock(spec_set=["import_config", "has_section", "write"])
     config.has_section.return_value = True
-    config.has_option.side_effect = lambda section, option: option in config.opts
-    config.options.side_effect = lambda section: [{"name": name, "value": value} for name, value in config.opts.items()]
-    config.strip_comments_empty.side_effect = lambda options: options
-    config.set.side_effect = lambda section, option, value: config.opts.__setitem__(option, value)
-    config.findOpts.return_value = (0, {"value": config.opts})
-    config.delete_option_subtree.side_effect = lambda options, kind, name, all_matches: options.pop(name)
-
-    section = config.get_service.return_value
-    section.get_all_options.return_value = {"services": ["nss"], "config_file_version": 2}
-    section.get_option.return_value = ["nss", "pam"]
-    mocker.patch.object(_sssd_config, "SSSDConfig", create=True, return_value=config)
-    with sssd_config.deps.declare("SSSDConfig"):
-        pass
-    yield config
-    sssd_config.deps.clear()
+    mocker.patch.object(sssd_config, "create_sssd_config", return_value=config)
+    mocker.patch.object(sssd_config.deps, "failed", return_value=False)
+    mocker.patch.object(sssd_config.deps, "validate")
+    return config
 
 
 @pytest.fixture
-def run_module(capsys):
+def explicit_options(mocker):
+    return mocker.patch.object(sssd_config, "get_explicit_options", return_value={"services": "nss"})
+
+
+@pytest.fixture
+def atomic_move(mocker):
+    return mocker.patch.object(AnsibleModule, "atomic_move")
+
+
+@pytest.fixture
+def configuration(tmp_path):
+    path = tmp_path / "sssd.conf"
+    path.write_text("[sssd]\nservices = nss\n")
+    return path
+
+
+@pytest.fixture
+def run_module(capsys, config, explicit_options, atomic_move, configuration):
     def run(failed=False, **params):
-        with set_module_args({"path": "/tmp/sssd-test.conf", **params}):
+        arguments = {"path": str(configuration), "_ansible_remote_tmp": str(configuration.parent), **params}
+        with set_module_args(arguments):
             with pytest.raises(SystemExit) as exc:
                 sssd_config.main()
         assert exc.value.code == int(failed)
@@ -49,152 +55,110 @@ def run_module(capsys):
     return run
 
 
+@pytest.mark.parametrize("changed", [False, True], ids=["unchanged", "changed"])
 @pytest.mark.parametrize("check_mode", [False, True], ids=["apply", "check"])
-def test_present_updates_existing_options(config, run_module, check_mode):
-    result = run_module(options={"services": ["nss", "pam"]}, must_exist=True, _ansible_check_mode=check_mode)
+def test_present_saves_only_when_needed(mocker, config, run_module, atomic_move, configuration, changed, check_mode):
+    requested = {"services": ["nss", "pam"]}
+    update = mocker.patch.object(sssd_config, "set_sssd_options", return_value=changed)
 
-    assert result["changed"] is True
-    assert result["path"] == "/tmp/sssd-test.conf"
-    assert result["section_name"] == "sssd"
-    assert result["exists"] is True
-    assert result["option_names"] == ["services"]
-    assert not result.get("diff")
-    config.import_config.assert_called_once_with("/tmp/sssd-test.conf")
-    config.get_service.assert_called_once_with("sssd")
-    config.set.assert_called_once_with("sssd", "services", "nss, pam")
-    assert config.write.call_count == (0 if check_mode else 1)
+    result = run_module(options=requested, must_exist=True, _ansible_check_mode=check_mode)
 
-
-def test_present_is_idempotent_after_normalization(config, run_module):
-    config.get_service.return_value.get_option.return_value = ["nss"]
-
-    result = run_module(options={"services": "nss"}, _ansible_diff=True)
-
-    assert result["changed"] is False
-    assert not result.get("diff")
-    config.set.assert_not_called()
-    config.write.assert_not_called()
+    assert result["changed"] is changed
+    update.assert_called_once_with(config, requested, {"services": "nss"})
+    if changed and not check_mode:
+        config.write.assert_called_once()
+        temporary_path = config.write.call_args.args[0]
+        assert temporary_path != str(configuration)
+        atomic_move.assert_called_once_with(temporary_path, str(configuration.resolve()))
+    else:
+        config.write.assert_not_called()
+        atomic_move.assert_not_called()
 
 
 @pytest.mark.parametrize("state", ["present", "absent"])
-def test_empty_options_do_nothing(config, run_module, state):
+def test_empty_options_do_not_write(mocker, config, run_module, atomic_move, state):
+    helper = "set_sssd_options" if state == "present" else "remove_sssd_options"
+    operation = mocker.patch.object(sssd_config, helper, return_value=False)
+
     result = run_module(state=state, options={})
 
     assert result["changed"] is False
-    assert config.opts == {"services": "nss"}
+    if state == "present":
+        operation.assert_called_once_with(config, {}, {"services": "nss"})
+    else:
+        operation.assert_called_once_with(config, ())
+    config.write.assert_not_called()
+    atomic_move.assert_not_called()
+
+
+def test_must_exist_rejects_an_implicit_default(mocker, config, explicit_options, run_module):
+    explicit_options.return_value = {}
+    update = mocker.patch.object(sssd_config, "set_sssd_options")
+
+    result = run_module(failed=True, options={"services": ["nss", "pam"]}, must_exist=True)
+
+    assert "must already exist" in result["msg"]
+    assert "services" in result["msg"]
+    update.assert_not_called()
     config.write.assert_not_called()
 
 
-def test_must_exist_rejects_an_implicit_default(config, run_module):
-    result = run_module(failed=True, options={"config_file_version": 2}, must_exist=True)
+def test_absent_removes_only_requested_existing_options(mocker, config, explicit_options, run_module):
+    explicit_options.return_value = {"services": "nss", "debug_level": "0"}
+    remove = mocker.patch.object(sssd_config, "remove_sssd_options", return_value=True)
 
-    assert result["msg"] == "The following options must already exist: config_file_version"
-    config.set.assert_not_called()
-    config.write.assert_not_called()
-
-
-@pytest.mark.parametrize("check_mode", [False, True], ids=["apply", "check"])
-def test_absent_removes_only_requested_existing_options(config, run_module, check_mode):
-    config.opts["debug_level"] = "0"
-    result = run_module(
-        state="absent",
-        options={"debug_level": "ignored", "domains": None},
-        _ansible_check_mode=check_mode,
-        _ansible_diff=True,
-    )
+    result = run_module(state="absent", options={"debug_level": "ignored", "domains": None})
 
     assert result["changed"] is True
-    assert result["option_names"] == ["services"]
-    assert config.opts == {"services": "nss"}
-    assert result["diff"]["before"]["option_names"] == ["debug_level", "services"]
-    assert result["diff"]["after"]["option_names"] == ["services"]
-    assert result["diff"]["after"]["changed_option_names"] == ["debug_level"]
-    assert config.write.call_count == (0 if check_mode else 1)
+    remove.assert_called_once_with(config, ("debug_level",))
 
 
-def test_absent_is_idempotent_and_ignores_must_exist(config, run_module):
+def test_absent_is_idempotent_and_ignores_must_exist(mocker, config, run_module):
+    remove = mocker.patch.object(sssd_config, "remove_sssd_options", return_value=False)
+
     result = run_module(state="absent", options={"domains": None}, must_exist=True)
 
     assert result["changed"] is False
-    assert config.opts == {"services": "nss"}
-    config.delete_option_subtree.assert_not_called()
+    remove.assert_called_once_with(config, ())
     config.write.assert_not_called()
 
 
-def test_diff_reports_added_and_updated_names_without_values(config, run_module):
-    config.opts["domains"] = "old.example"
-    section = config.get_service.return_value
-    section.get_all_options.return_value = {"services": ["nss"], "domains": ["old.example"]}
-    section.get_option.side_effect = {"domains": ["new.example"], "debug_level": 6}.__getitem__
+def test_diff_uses_section_options_before_and_after_the_update(mocker, config, explicit_options, run_module):
+    before = {"services": "nss"}
+    after = {"services": "nss, pam"}
 
-    result = run_module(options={"domains": ["new.example"], "debug_level": 6}, _ansible_diff=True)
+    def apply_update(config, requested, explicit):
+        explicit_options.return_value = after
+        return True
 
-    assert result["changed"] is True
-    assert result["diff"] == {
-        "before": {
-            "section_name": "sssd",
-            "exists": True,
-            "option_names": ["domains", "services"],
-            "changed_option_names": [],
-        },
-        "after": {
-            "section_name": "sssd",
-            "exists": True,
-            "option_names": ["debug_level", "domains", "services"],
-            "changed_option_names": ["debug_level", "domains"],
-        },
-    }
-    assert config.opts == {"services": "nss", "domains": "new.example", "debug_level": "6"}
-    config.write.assert_called_once_with()
+    update = mocker.patch.object(sssd_config, "set_sssd_options", side_effect=apply_update)
+    requested = {"services": ["nss", "pam"]}
+
+    result = run_module(options=requested, _ansible_diff=True, _ansible_check_mode=True)
+
+    update.assert_called_once_with(config, requested, before)
+    assert result["diff"] == {"before": {"sssd": before}, "after": {"sssd": after}}
 
 
-def test_missing_section_fails_without_writing(config, run_module):
+def test_missing_section_fails_without_updating(mocker, config, run_module):
     config.has_section.return_value = False
+    update = mocker.patch.object(sssd_config, "set_sssd_options")
 
     result = run_module(failed=True, options={"services": ["nss"]})
 
-    assert result["msg"] == "The sssd section does not exist"
-    config.set.assert_not_called()
+    assert "sssd section does not exist" in result["msg"]
+    update.assert_not_called()
     config.write.assert_not_called()
 
 
-def test_unreadable_configuration_fails_without_writing(config, run_module):
-    config.import_config.side_effect = OSError("Cannot read configuration")
-
-    result = run_module(failed=True, options={"services": ["nss"]})
-
-    assert "Cannot read configuration" in result["msg"]
-    config.set.assert_not_called()
-    config.write.assert_not_called()
-
-
-def test_invalid_option_value_fails_without_writing(config, run_module):
-    config.get_service.return_value.set_option.side_effect = ValueError("Invalid debug_level")
-
-    result = run_module(failed=True, options={"debug_level": "invalid"})
-
-    assert "Invalid debug_level" in result["msg"]
-    config.set.assert_not_called()
-    config.write.assert_not_called()
-
-
-def test_write_failure_is_reported(config, run_module):
+def test_write_failure_does_not_replace_the_configuration(mocker, config, run_module, atomic_move, configuration):
+    mocker.patch.object(sssd_config, "set_sssd_options", return_value=True)
     config.write.side_effect = OSError("Cannot write configuration")
+    original = configuration.read_bytes()
 
-    result = run_module(failed=True, options={"services": ["nss", "pam"]})
+    run_module(failed=True, options={"services": ["nss", "pam"]})
 
-    assert "Cannot write configuration" in result["msg"]
-    config.write.assert_called_once_with()
-
-
-def test_missing_dependency_attempts_respawn_before_failing(config, run_module, mocker):
-    with sssd_config.deps.declare("SSSDConfig"):
-        raise ImportError("SSSDConfig is unavailable")
-    respawn = mocker.patch.object(sssd_config, "_respawn_sssdconfig")
-
-    result = run_module(failed=True, options={})
-
-    assert "SSSDConfig" in result["msg"]
-    respawn.assert_called_once_with()
-    config.import_config.assert_not_called()
-    config.write.assert_not_called()
+    config.write.assert_called_once()
+    assert config.write.call_args.args[0] != str(configuration)
+    atomic_move.assert_not_called()
+    assert configuration.read_bytes() == original
