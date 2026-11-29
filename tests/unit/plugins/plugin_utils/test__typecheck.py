@@ -808,3 +808,23 @@ def test__add_type_checking() -> None:
         match=r"^Parameter z of baz foo\.bar\.f2 must be a dictionary mapping strings to integers or booleans, got <class 'NoneType'> for value at key 'x'$",
     ):
         check_f2("", z={"x": None}, y=2)  # type: ignore[dict-item]
+
+    def f3(x: str, *args: int, y: t.Any, **kwargs: bool) -> bool:
+        return True
+
+    check_f3 = _add_type_checking(collection_name="foo.bar", plugin_type="baz", error_class=ValueError)(f3)
+
+    with pytest.raises(
+        ValueError, match=r"^Variable parameter args\[1\] of baz foo\.bar\.f3 must be an integer, got <class 'str'>$"
+    ):
+        check_f3("x", "y", 1, y=2)  # type: ignore[arg-type]
+
+    with pytest.raises(
+        ValueError, match=r"^Variable parameter args\[2\] of baz foo\.bar\.f3 must be an integer, got <class 'bool'>$"
+    ):
+        check_f3("x", 1, True, y=2)  # type: ignore[arg-type]
+
+    with pytest.raises(
+        ValueError, match=r"^Keyword parameter xyz of baz foo\.bar\.f3 must be a boolean, got <class 'int'>$"
+    ):
+        check_f3("x", 1, 2, y=3, xyz=4)  # type: ignore[arg-type]

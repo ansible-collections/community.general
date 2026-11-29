@@ -243,6 +243,8 @@ def _create_checker(
     if type_hint is _no_type_hint or type_hint is t.Any:
         return None
 
+    # TODO: support TypedDict for VAR_KEYWORD parameters
+
     try:
         name_a, _name_one, _name_many, checker = _get_type_checker(type_hint)
     except TypeError as exc:
@@ -250,6 +252,28 @@ def _create_checker(
             f"Unsupported type annotation {parameter.annotation!r} ({type_hint!r})"
             f" for parameter {parameter.name} of {plugin_type} {fqcn}: {exc}"
         ) from exc
+
+    if parameter.kind == Parameter.VAR_POSITIONAL:
+
+        def args_checker(value: tuple[t.Any, ...]) -> None:
+            for index, v in enumerate(value):
+                error = checker(v)
+                if error is not None:
+                    raise error_class(
+                        f"Variable parameter {parameter.name}[{index + 1}] of {plugin_type} {fqcn} must be {name_a}, got {error}"
+                    )
+
+        return args_checker
+
+    if parameter.kind == Parameter.VAR_KEYWORD:
+
+        def kwargs_checker(value: Mapping[str, t.Any]) -> None:
+            for k, v in value.items():
+                error = checker(v)
+                if error is not None:
+                    raise error_class(f"Keyword parameter {k} of {plugin_type} {fqcn} must be {name_a}, got {error}")
+
+        return kwargs_checker
 
     def t_checker(value: t.Any) -> None:
         error = checker(value)
