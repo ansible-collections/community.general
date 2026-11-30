@@ -1,2 +1,0 @@
-bugfixes:
-  - django_manage - report validation errors for empty or malformed commands and incompatible options on custom commands (https://github.com/ansible-collections/community.general/pull/13381).

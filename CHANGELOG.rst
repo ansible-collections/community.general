@@ -6,6 +6,76 @@ Community General Release Notes
 
 This changelog describes changes after version 13.0.0.
 
+v14.1.0
+=======
+
+Release Summary
+---------------
+
+Regular feature and bugfix release.
+
+Minor Changes
+-------------
+
+- a_module test plugin - remove import fallback for ansible-core versions before 2.19 (https://github.com/ansible-collections/community.general/pull/13410).
+- filesystem - add the ``resize_compare_disk_blocks`` option to detect growth of ext2, ext3, and ext4 filesystems (https://github.com/ansible-collections/community.general/pull/13238).
+- flatpak - add ``from_file`` option to install flatpaks from local ``.flatpakref`` or bundle files (https://github.com/ansible-collections/community.general/issues/13307, https://github.com/ansible-collections/community.general/pull/13310).
+- from_csv filter plugin - add ``escapechar`` option (https://github.com/ansible-collections/community.general/issues/4032, https://github.com/ansible-collections/community.general/pull/13378).
+- hashids_* filter plugins - remove import fallback for ansible-core versions before 2.19 (https://github.com/ansible-collections/community.general/issues/12609, https://github.com/ansible-collections/community.general/pull/13410).
+- ipa_dnsrecord - add ``fqdn_values`` option to append a trailing dot to host name values (https://github.com/ansible-collections/community.general/issues/3947, https://github.com/ansible-collections/community.general/pull/13210).
+- nmcli - add ``src`` suboption to ``routes4_extended`` and ``routes6_extended`` to set the preferred source address of a route (https://github.com/ansible-collections/community.general/issues/13216, https://github.com/ansible-collections/community.general/pull/13311).
+- nmcli - add support for configuring the IPv6 token with ``token6`` (https://github.com/ansible-collections/community.general/pull/13312).
+- nsupdate - add ``tls`` to the ``protocol`` option to send queries using DNS over TLS (https://github.com/ansible-collections/community.general/issues/12199, https://github.com/ansible-collections/community.general/pull/13189).
+- read_csv - add ``escapechar`` option (https://github.com/ansible-collections/community.general/issues/4032, https://github.com/ansible-collections/community.general/pull/13378).
+- redfish_command - add ``VirtualMediaEjectAll`` command to eject all inserted virtual media (https://github.com/ansible-collections/community.general/issues/3042, https://github.com/ansible-collections/community.general/pull/13342).
+- redfish_info - return the system's ``UUID`` from the ``GetSystemInventory`` command (https://github.com/ansible-collections/community.general/pull/13239).
+- redis_data, redis_data_incr, redis_data_info - add ``db`` option to select the Redis database (https://github.com/ansible-collections/community.general/issues/7404, https://github.com/ansible-collections/community.general/pull/13236).
+- unicode_normalize filter plugin - remove import fallback for ansible-core versions before 2.19 (https://github.com/ansible-collections/community.general/issues/12609, https://github.com/ansible-collections/community.general/pull/13410).
+- zypper - allow ``update_cache=true`` without ``name`` to only refresh the repositories (https://github.com/ansible-collections/community.general/issues/3570, https://github.com/ansible-collections/community.general/pull/13207).
+- zypper_repository - add ``remove_others`` option to remove every other repository once the given one is present (https://github.com/ansible-collections/community.general/issues/7034, https://github.com/ansible-collections/community.general/pull/13219).
+
+Deprecated Features
+-------------------
+
+- xattr - the states ``read``, ``all``, and ``keys``, and the default value ``read`` of the ``state`` option, are deprecated and will be removed in community.general 17.0.0; use ``community.general.xattr_info`` instead (https://github.com/ansible-collections/community.general/issues/9317, https://github.com/ansible-collections/community.general/pull/13211).
+
+Bugfixes
+--------
+
+- archive - fix crash on Python 3.15 when ``format=bz2`` and the destination already exists (https://github.com/ansible-collections/community.general/issues/13319, https://github.com/ansible-collections/community.general/pull/13334).
+- btrfs_subvolume - report the actual error instead of an ``AttributeError`` when the target filesystem cannot be found or is not mounted (https://github.com/ansible-collections/community.general/issues/7098, https://github.com/ansible-collections/community.general/pull/13305).
+- cloudflare_dns - fix creating and removing null MX records (https://github.com/ansible-collections/community.general/issues/4143, https://github.com/ansible-collections/community.general/pull/13389).
+- counter_enabled callback plugin - do not display a task counter that is higher than the task total (https://github.com/ansible-collections/community.general/issues/4053, https://github.com/ansible-collections/community.general/pull/13241).
+- counter_enabled callback plugin - fix task argument formatting in task banners when ``display_args_to_stdout`` is enabled (https://github.com/ansible-collections/community.general/pull/13426).
+- crypttab - mark the ``password`` path option as ``no_log=False`` so that Ansible no longer emits the "Module did not set no_log for password" warning (https://github.com/ansible-collections/community.general/pull/13382).
+- django_manage - report validation errors for empty or malformed commands and incompatible options on custom commands (https://github.com/ansible-collections/community.general/pull/13381).
+- ini_file - fix ``exclusive=true`` having no effect when setting a value with ``allow_no_value=true`` (https://github.com/ansible-collections/community.general/issues/6173, https://github.com/ansible-collections/community.general/pull/13244).
+- listen_ports_facts - fix missing PID and process name when the ``netstat`` program name contains spaces (https://github.com/ansible-collections/community.general/issues/5109, https://github.com/ansible-collections/community.general/pull/13407).
+- lvol - fix shrinking a logical volume when ``pvs`` is set (https://github.com/ansible-collections/community.general/issues/3320, https://github.com/ansible-collections/community.general/pull/13377).
+- nmcli - fix idempotency for bridge connections with STP disabled (https://github.com/ansible-collections/community.general/issues/3216, https://github.com/ansible-collections/community.general/pull/13344).
+- nmcli - fix idempotency of the ``table`` option for VRF connections (https://github.com/ansible-collections/community.general/issues/9989, https://github.com/ansible-collections/community.general/pull/13259).
+- nmcli - leave the interface name unset when ``ifname`` is set to ``*``, instead of using ``*`` as the interface name (https://github.com/ansible-collections/community.general/issues/5284, https://github.com/ansible-collections/community.general/pull/13411).
+- nmcli - report the error from ``nmcli`` when creating a connection fails, instead of an unrelated error about an unknown connection (https://github.com/ansible-collections/community.general/issues/10015, https://github.com/ansible-collections/community.general/pull/13264).
+- opkg - fix the failure to install a package with the ``NAME=VERSION`` syntax when ``opkg list-installed`` prints only the name and the version of the package (https://github.com/ansible-collections/community.general/issues/8706, https://github.com/ansible-collections/community.general/pull/13258).
+- packer - place build options before the template path and include the template path in check-mode validation commands (https://github.com/ansible-collections/community.general/pull/13229).
+- parted - fix idempotency when resizing partitions with ``resize=true`` (https://github.com/ansible-collections/community.general/issues/3236, https://github.com/ansible-collections/community.general/pull/13345).
+- parted - warn when the number assigned to a new partition differs from ``number`` (https://github.com/ansible-collections/community.general/issues/5090, https://github.com/ansible-collections/community.general/pull/13408).
+- pnpm - do not report changes when all packages from ``package.json`` are already installed (https://github.com/ansible-collections/community.general/issues/9938, https://github.com/ansible-collections/community.general/pull/13142).
+- redis_data - fix the module always reporting a change and rewriting the key, even when the key already has the requested value. As a result, the TTL of such a key is no longer removed when ``keep_ttl`` is not set. ``old_value`` is now always returned as text (https://github.com/ansible-collections/community.general/issues/13243, https://github.com/ansible-collections/community.general/pull/13306).
+- redis_data - report ``changed=true`` in check mode when the module would set or delete the key, and fail in check mode like a real run when ``non_existing`` or ``existing`` prevents setting the key (https://github.com/ansible-collections/community.general/pull/13346).
+- scaleway_compute - fix failure when ``public_ip`` is set to a flexible IP ID, and attach that IP to the created server (https://github.com/ansible-collections/community.general/issues/11408, https://github.com/ansible-collections/community.general/pull/13261).
+- scaleway_organization_info - fix listing organizations, and return only the ID of each organization (https://github.com/ansible-collections/community.general/issues/3782, https://github.com/ansible-collections/community.general/pull/13314).
+- terraform - report replacements of resources with ``create_before_destroy`` as changes in check and diff mode (https://github.com/ansible-collections/community.general/pull/13343).
+- urpmi - fix installation of packages caused by trying to concatenate a list with a string (https://github.com/ansible-collections/community.general/pull/13231).
+- wakeonlan - send a standard 102 byte magic packet with 16 repetitions of the MAC address instead of 20, so devices that check the packet length wake up (https://github.com/ansible-collections/community.general/issues/11648, https://github.com/ansible-collections/community.general/pull/13246).
+- zypper_repository - recognize an existing repository by a URL with an empty host or a different trailing slash, and with ``state=absent`` remove every repository found instead of the given name (https://github.com/ansible-collections/community.general/pull/13304).
+- zypper_repository_info - report a missing ``xml.dom.minidom`` library with the standard message instead of failing with ``NameError`` (https://github.com/ansible-collections/community.general/pull/13260).
+
+New Modules
+-----------
+
+- community.general.internetdata_info - Retrieve location, ASN and company information of an IP address from InternetData.
+
 v14.0.1
 =======
 

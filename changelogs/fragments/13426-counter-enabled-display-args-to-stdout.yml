@@ -1,2 +1,0 @@
-bugfixes:
-  - counter_enabled callback plugin - fix task argument formatting in task banners when ``display_args_to_stdout`` is enabled (https://github.com/ansible-collections/community.general/pull/13426).
