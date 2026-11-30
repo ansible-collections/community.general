@@ -33,7 +33,7 @@
 
 - name: Create app
   ansible.builtin.command:
-    chdir: "{{ tmp_django_root.path }}/startproj/test_django_manage_1"
+    chdir: "{{ tmp_django_root.path }}/startproj"
     cmd: "{{ tmp_django_root.path }}/venv/bin/django-admin startapp app1"
 
 - name: Make manage.py executable
