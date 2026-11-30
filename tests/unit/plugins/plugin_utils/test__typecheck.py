@@ -15,9 +15,56 @@ from ansible_collections.community.general.plugins.plugin_utils._typecheck impor
     _get_type_checker,
 )
 
+
+class TDTest(t.TypedDict):
+    a: str
+    b: int
+    c: t.NotRequired[bool]
+    doo: t.NotRequired[list[str | int]]
+
+
+class TDTestRecursive(t.TypedDict):
+    a: str
+    recursive: t.NotRequired[TDTestRecursive]
+
+
 TEST__GET_TYPE_CHECKER: list[
-    tuple[t.Any, str | list[str], str | list[str], str | list[str], list[tuple[t.Any, str | None]]]
+    tuple[
+        t.Any, str | list[str], str | list[str], str | list[str], list[tuple[t.Any, str | None | Sequence[str | None]]]
+    ]
 ] = [
+    (
+        TDTest,
+        "a TDTest",
+        "TDTest",
+        "TDTests",
+        [
+            (
+                "foo",
+                "<class 'str'>",
+            ),
+            (
+                {},
+                ["missing required key 'b'", "missing required key 'a'"],
+            ),
+            (
+                {"a": "foo", "b": 23},
+                None,
+            ),
+            (
+                {"a": "foo", "b": 23, "doo": True},
+                "<class 'bool'> for key 'doo'",
+            ),
+            (
+                {"a": "foo", "b": 23, "doo": [17, "meh"]},
+                None,
+            ),
+            (
+                {"a": "foo", "b": 23, "doo": [17, "meh"], "extra": "foobar"},
+                "not allowed extra key 'extra'",
+            ),
+        ],
+    ),
     (
         t.Any,
         "anything",
@@ -761,7 +808,7 @@ def test__get_type_checker(
     expected_name_a: str | list[str],
     expected_name_one: str | list[str],
     expected_name_many: str | list[str],
-    testcases: list[tuple[t.Any, str | None]],
+    testcases: list[tuple[t.Any, str | None | Sequence[str | None]]],
 ) -> None:
     name_a, name_one, name_many, checker = _get_type_checker(annotation)
     if isinstance(expected_name_a, str):
@@ -774,8 +821,10 @@ def test__get_type_checker(
         expected_name_many = [expected_name_many]
     assert name_many in expected_name_many
     for value, expected_error in testcases:
+        if expected_error is None or isinstance(expected_error, str):
+            expected_error = [expected_error]
         error = checker(value)
-        assert error == expected_error
+        assert error in expected_error
 
 
 class Foo:
@@ -801,6 +850,12 @@ def test__get_type_checker_fail(
 ) -> None:
     with pytest.raises(TypeError, match=expected_match):
         _get_type_checker(annotation)
+
+
+def test__get_type_checker_fail_2() -> None:
+    # TODO: Handle this better.
+    with pytest.raises(RecursionError, match="^maximum recursion depth exceeded$"):
+        _get_type_checker(TDTestRecursive)
 
 
 def test__add_type_checking() -> None:
@@ -860,3 +915,22 @@ def test__add_type_checking() -> None:
         ValueError, match=r"^Keyword parameter xyz of baz foo\.bar\.f3 must be a boolean, got <class 'int'>$"
     ):
         check_f3("x", 1, 2, y=3, xyz=4)  # type: ignore[arg-type]
+
+    def f4(**kwargs: t.Unpack[TDTest]) -> bool:
+        return True
+
+    check_f4 = _add_type_checking(collection_name="foo.bar", plugin_type="baz", error_class=ValueError)(f4)
+
+    with pytest.raises(
+        ValueError,
+        match=r"^Keyword parameter [ab] of baz foo\.bar\.f4 must be (an integer|a string), but it is missing$",
+    ):
+        check_f4()  # type: ignore[call-arg,arg-type]
+
+    with pytest.raises(
+        ValueError, match=r"^Keyword parameter b of baz foo\.bar\.f4 must be an integer, got <class 'str'>$"
+    ):
+        check_f4(a="foo", b="bar")  # type: ignore[arg-type]
+
+    with pytest.raises(ValueError, match=r"^Not allowed extra parameter unexpected_extra for baz foo.bar.f4$"):
+        check_f4(a="foo", b=23, unexpected_extra=123)  # type: ignore[arg-type,call-arg]
