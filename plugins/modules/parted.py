@@ -44,6 +44,8 @@ options:
     description:
       - The partition number being affected.
       - Required when performing any action on the disk, except fetching information.
+      - When a partition is created, C(parted) assigns its number, usually the lowest available one. If that number differs
+        from O(number), the module emits a warning, and O(name) and O(flags) are not applied.
     type: int
   unit:
     description:
@@ -793,7 +795,8 @@ def main():
             script += ["mklabel", label]
 
         # Create partition if required
-        if part_type and (mklabel_needed or not part_exists(current_parts, "num", number)):
+        mkpart_needed = part_type and (mklabel_needed or not part_exists(current_parts, "num", number))
+        if mkpart_needed:
             script += ["mkpart"]
             script += [part_type]
             if fs_type is not None:
@@ -835,7 +838,16 @@ def main():
             script = []
 
             if not module.check_mode:
+                previous_nums = set() if mklabel_needed else {p["num"] for p in current_parts}
                 current_parts = get_device_info(device, unit, unit_preserve_case)["partitions"]
+                if mkpart_needed and not part_exists(current_parts, "num", number):
+                    created_nums = {p["num"] for p in current_parts} - previous_nums
+                    msg = f"Partition number {number} not found after creating the partition"
+                    if created_nums:
+                        msg += f", parted assigned number {min(created_nums)} to it"
+                    if name is not None or flags:
+                        msg += "; name and flags have not been applied"
+                    module.warn(f"{msg}.")
 
         if part_exists(current_parts, "num", number) or module.check_mode:
             if changed and module.check_mode:
