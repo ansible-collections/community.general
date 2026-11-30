@@ -2,55 +2,58 @@
 
 **Topics**
 
-- <a href="#v13-5-1">v13\.5\.1</a>
+- <a href="#v13-5-2">v13\.5\.2</a>
     - <a href="#release-summary">Release Summary</a>
-    - <a href="#minor-changes">Minor Changes</a>
     - <a href="#bugfixes">Bugfixes</a>
-- <a href="#v13-5-0">v13\.5\.0</a>
+- <a href="#v13-5-1">v13\.5\.1</a>
     - <a href="#release-summary-1">Release Summary</a>
+    - <a href="#minor-changes">Minor Changes</a>
+    - <a href="#bugfixes-1">Bugfixes</a>
+- <a href="#v13-5-0">v13\.5\.0</a>
+    - <a href="#release-summary-2">Release Summary</a>
     - <a href="#minor-changes-1">Minor Changes</a>
     - <a href="#security-fixes">Security Fixes</a>
-    - <a href="#bugfixes-1">Bugfixes</a>
+    - <a href="#bugfixes-2">Bugfixes</a>
     - <a href="#new-modules">New Modules</a>
 - <a href="#v13-4-0">v13\.4\.0</a>
-    - <a href="#release-summary-2">Release Summary</a>
+    - <a href="#release-summary-3">Release Summary</a>
     - <a href="#minor-changes-2">Minor Changes</a>
     - <a href="#deprecated-features">Deprecated Features</a>
-    - <a href="#bugfixes-2">Bugfixes</a>
+    - <a href="#bugfixes-3">Bugfixes</a>
     - <a href="#new-plugins">New Plugins</a>
         - <a href="#callback">Callback</a>
     - <a href="#new-modules-1">New Modules</a>
 - <a href="#v13-3-0">v13\.3\.0</a>
-    - <a href="#release-summary-3">Release Summary</a>
+    - <a href="#release-summary-4">Release Summary</a>
     - <a href="#minor-changes-3">Minor Changes</a>
     - <a href="#deprecated-features-1">Deprecated Features</a>
-    - <a href="#bugfixes-3">Bugfixes</a>
+    - <a href="#bugfixes-4">Bugfixes</a>
     - <a href="#new-modules-2">New Modules</a>
 - <a href="#v13-2-0">v13\.2\.0</a>
-    - <a href="#release-summary-4">Release Summary</a>
+    - <a href="#release-summary-5">Release Summary</a>
     - <a href="#minor-changes-4">Minor Changes</a>
-    - <a href="#bugfixes-4">Bugfixes</a>
+    - <a href="#bugfixes-5">Bugfixes</a>
     - <a href="#new-plugins-1">New Plugins</a>
         - <a href="#lookup">Lookup</a>
     - <a href="#new-modules-3">New Modules</a>
 - <a href="#v13-1-0">v13\.1\.0</a>
-    - <a href="#release-summary-5">Release Summary</a>
+    - <a href="#release-summary-6">Release Summary</a>
     - <a href="#minor-changes-5">Minor Changes</a>
-    - <a href="#bugfixes-5">Bugfixes</a>
+    - <a href="#bugfixes-6">Bugfixes</a>
     - <a href="#new-plugins-2">New Plugins</a>
         - <a href="#filter">Filter</a>
     - <a href="#new-modules-4">New Modules</a>
 - <a href="#v13-0-1">v13\.0\.1</a>
-    - <a href="#release-summary-6">Release Summary</a>
-    - <a href="#minor-changes-6">Minor Changes</a>
-    - <a href="#bugfixes-6">Bugfixes</a>
-- <a href="#v13-0-0">v13\.0\.0</a>
     - <a href="#release-summary-7">Release Summary</a>
+    - <a href="#minor-changes-6">Minor Changes</a>
+    - <a href="#bugfixes-7">Bugfixes</a>
+- <a href="#v13-0-0">v13\.0\.0</a>
+    - <a href="#release-summary-8">Release Summary</a>
     - <a href="#minor-changes-7">Minor Changes</a>
     - <a href="#breaking-changes--porting-guide">Breaking Changes / Porting Guide</a>
     - <a href="#deprecated-features-2">Deprecated Features</a>
     - <a href="#removed-features-previously-deprecated">Removed Features \(previously deprecated\)</a>
-    - <a href="#bugfixes-7">Bugfixes</a>
+    - <a href="#bugfixes-8">Bugfixes</a>
     - <a href="#new-plugins-3">New Plugins</a>
         - <a href="#callback-1">Callback</a>
         - <a href="#filter-1">Filter</a>
@@ -58,10 +61,54 @@
 
 This changelog describes changes after version 12\.0\.0\.
 
+<a id="v13-5-2"></a>
+## v13\.5\.2
+
+<a id="release-summary"></a>
+### Release Summary
+
+Regular bugfix release\.
+
+<a id="bugfixes"></a>
+### Bugfixes
+
+* archive \- do not add the destination archive to itself when it is located under one of the archived paths \([https\://github\.com/ansible\-collections/community\.general/issues/1420](https\://github\.com/ansible\-collections/community\.general/issues/1420)\, [https\://github\.com/ansible\-collections/community\.general/pull/13208](https\://github\.com/ansible\-collections/community\.general/pull/13208)\)\.
+* archive \- fix crash on Python 3\.15 when <code>format\=bz2</code> and the destination already exists \([https\://github\.com/ansible\-collections/community\.general/issues/13319](https\://github\.com/ansible\-collections/community\.general/issues/13319)\, [https\://github\.com/ansible\-collections/community\.general/pull/13334](https\://github\.com/ansible\-collections/community\.general/pull/13334)\)\.
+* btrfs module utils \- fix path of nested subvolumes when a parent subvolume is inside a directory \([https\://github\.com/ansible\-collections/community\.general/issues/7454](https\://github\.com/ansible\-collections/community\.general/issues/7454)\, [https\://github\.com/ansible\-collections/community\.general/pull/13071](https\://github\.com/ansible\-collections/community\.general/pull/13071)\)\.
+* btrfs\_subvolume \- report the actual error instead of an <code>AttributeError</code> when the target filesystem cannot be found or is not mounted \([https\://github\.com/ansible\-collections/community\.general/issues/7098](https\://github\.com/ansible\-collections/community\.general/issues/7098)\, [https\://github\.com/ansible\-collections/community\.general/pull/13305](https\://github\.com/ansible\-collections/community\.general/pull/13305)\)\.
+* cloudflare\_dns \- fix creating and removing null MX records \([https\://github\.com/ansible\-collections/community\.general/issues/4143](https\://github\.com/ansible\-collections/community\.general/issues/4143)\, [https\://github\.com/ansible\-collections/community\.general/pull/13389](https\://github\.com/ansible\-collections/community\.general/pull/13389)\)\.
+* counter\_enabled callback plugin \- do not display a task counter that is higher than the task total \([https\://github\.com/ansible\-collections/community\.general/issues/4053](https\://github\.com/ansible\-collections/community\.general/issues/4053)\, [https\://github\.com/ansible\-collections/community\.general/pull/13241](https\://github\.com/ansible\-collections/community\.general/pull/13241)\)\.
+* counter\_enabled callback plugin \- fix task argument formatting in task banners when <code>display\_args\_to\_stdout</code> is enabled \([https\://github\.com/ansible\-collections/community\.general/pull/13426](https\://github\.com/ansible\-collections/community\.general/pull/13426)\)\.
+* crypttab \- mark the <code>password</code> path option as <code>no\_log\=False</code> so that Ansible no longer emits the \"Module did not set no\_log for password\" warning \([https\://github\.com/ansible\-collections/community\.general/pull/13382](https\://github\.com/ansible\-collections/community\.general/pull/13382)\)\.
+* diy callback plugin \- no longer emits a deprecation warning about <code>convert\_data</code> with ansible\-core 2\.19 and later \([https\://github\.com/ansible\-collections/community\.general/issues/10544](https\://github\.com/ansible\-collections/community\.general/issues/10544)\, [https\://github\.com/ansible\-collections/community\.general/pull/13376](https\://github\.com/ansible\-collections/community\.general/pull/13376)\)\.
+* django\_manage \- report validation errors for empty or malformed commands and incompatible options on custom commands \([https\://github\.com/ansible\-collections/community\.general/pull/13381](https\://github\.com/ansible\-collections/community\.general/pull/13381)\)\.
+* ini\_file \- fix <code>exclusive\=true</code> having no effect when setting a value with <code>allow\_no\_value\=true</code> \([https\://github\.com/ansible\-collections/community\.general/issues/6173](https\://github\.com/ansible\-collections/community\.general/issues/6173)\, [https\://github\.com/ansible\-collections/community\.general/pull/13244](https\://github\.com/ansible\-collections/community\.general/pull/13244)\)\.
+* ipa module utils \- do not fail a task when the <code>failed</code> field of the API response only contains empty member lists\. This fixes failures on success in <code>ipa\_group</code>\, <code>ipa\_hbacrule</code>\, <code>ipa\_sudorule</code> and other modules that add members \([https\://github\.com/ansible\-collections/community\.general/issues/12294](https\://github\.com/ansible\-collections/community\.general/issues/12294)\, [https\://github\.com/ansible\-collections/community\.general/pull/13188](https\://github\.com/ansible\-collections/community\.general/pull/13188)\)\.
+* listen\_ports\_facts \- fix missing PID and process name when the <code>netstat</code> program name contains spaces \([https\://github\.com/ansible\-collections/community\.general/issues/5109](https\://github\.com/ansible\-collections/community\.general/issues/5109)\, [https\://github\.com/ansible\-collections/community\.general/pull/13407](https\://github\.com/ansible\-collections/community\.general/pull/13407)\)\.
+* lvm\_pv \- determine the parent disk of a partition from sysfs instead of from its name\, which fixes rescanning partitions of devices such as <code>mmcblk0p1</code> \([https\://github\.com/ansible\-collections/community\.general/issues/13212](https\://github\.com/ansible\-collections/community\.general/issues/13212)\, [https\://github\.com/ansible\-collections/community\.general/pull/13218](https\://github\.com/ansible\-collections/community\.general/pull/13218)\)\.
+* lvm\_pv \- do not warn on every run with <code>resize\=true</code> when the underlying disk has no rescan attribute\, for example virtio\-blk disks \([https\://github\.com/ansible\-collections/community\.general/issues/13212](https\://github\.com/ansible\-collections/community\.general/issues/13212)\, [https\://github\.com/ansible\-collections/community\.general/pull/13218](https\://github\.com/ansible\-collections/community\.general/pull/13218)\)\.
+* lvm\_pv \- resolve symbolic links such as <code>/dev/disk/by\-id/\.\.\.</code> before looking up the device in sysfs\, so the disk is rescanned before resizing \([https\://github\.com/ansible\-collections/community\.general/issues/13212](https\://github\.com/ansible\-collections/community\.general/issues/13212)\, [https\://github\.com/ansible\-collections/community\.general/pull/13218](https\://github\.com/ansible\-collections/community\.general/pull/13218)\)\.
+* lvol \- fix shrinking a logical volume when <code>pvs</code> is set \([https\://github\.com/ansible\-collections/community\.general/issues/3320](https\://github\.com/ansible\-collections/community\.general/issues/3320)\, [https\://github\.com/ansible\-collections/community\.general/pull/13377](https\://github\.com/ansible\-collections/community\.general/pull/13377)\)\.
+* nmcli \- fix idempotency for bridge connections with STP disabled \([https\://github\.com/ansible\-collections/community\.general/issues/3216](https\://github\.com/ansible\-collections/community\.general/issues/3216)\, [https\://github\.com/ansible\-collections/community\.general/pull/13344](https\://github\.com/ansible\-collections/community\.general/pull/13344)\)\.
+* nmcli \- fix idempotency of the <code>table</code> option for VRF connections \([https\://github\.com/ansible\-collections/community\.general/issues/9989](https\://github\.com/ansible\-collections/community\.general/issues/9989)\, [https\://github\.com/ansible\-collections/community\.general/pull/13259](https\://github\.com/ansible\-collections/community\.general/pull/13259)\)\.
+* nmcli \- leave the interface name unset when <code>ifname</code> is set to <code>\*</code>\, instead of using <code>\*</code> as the interface name \([https\://github\.com/ansible\-collections/community\.general/issues/5284](https\://github\.com/ansible\-collections/community\.general/issues/5284)\, [https\://github\.com/ansible\-collections/community\.general/pull/13411](https\://github\.com/ansible\-collections/community\.general/pull/13411)\)\.
+* nmcli \- report the error from <code>nmcli</code> when creating a connection fails\, instead of an unrelated error about an unknown connection \([https\://github\.com/ansible\-collections/community\.general/issues/10015](https\://github\.com/ansible\-collections/community\.general/issues/10015)\, [https\://github\.com/ansible\-collections/community\.general/pull/13264](https\://github\.com/ansible\-collections/community\.general/pull/13264)\)\.
+* opkg \- fix the failure to install a package with the <code>NAME\=VERSION</code> syntax when <code>opkg list\-installed</code> prints only the name and the version of the package \([https\://github\.com/ansible\-collections/community\.general/issues/8706](https\://github\.com/ansible\-collections/community\.general/issues/8706)\, [https\://github\.com/ansible\-collections/community\.general/pull/13258](https\://github\.com/ansible\-collections/community\.general/pull/13258)\)\.
+* packer \- place build options before the template path and include the template path in check\-mode validation commands \([https\://github\.com/ansible\-collections/community\.general/pull/13229](https\://github\.com/ansible\-collections/community\.general/pull/13229)\)\.
+* pamd \- keep comments and empty lines next to rules inserted with <code>state\=before</code> or <code>state\=after</code> \([https\://github\.com/ansible\-collections/community\.general/issues/9374](https\://github\.com/ansible\-collections/community\.general/issues/9374)\, [https\://github\.com/ansible\-collections/community\.general/pull/13114](https\://github\.com/ansible\-collections/community\.general/pull/13114)\)\.
+* parted \- fix idempotency when resizing partitions with <code>resize\=true</code> \([https\://github\.com/ansible\-collections/community\.general/issues/3236](https\://github\.com/ansible\-collections/community\.general/issues/3236)\, [https\://github\.com/ansible\-collections/community\.general/pull/13345](https\://github\.com/ansible\-collections/community\.general/pull/13345)\)\.
+* parted \- warn when the number assigned to a new partition differs from <code>number</code> \([https\://github\.com/ansible\-collections/community\.general/issues/5090](https\://github\.com/ansible\-collections/community\.general/issues/5090)\, [https\://github\.com/ansible\-collections/community\.general/pull/13408](https\://github\.com/ansible\-collections/community\.general/pull/13408)\)\.
+* pnpm \- do not report changes when all packages from <code>package\.json</code> are already installed \([https\://github\.com/ansible\-collections/community\.general/issues/9938](https\://github\.com/ansible\-collections/community\.general/issues/9938)\, [https\://github\.com/ansible\-collections/community\.general/pull/13142](https\://github\.com/ansible\-collections/community\.general/pull/13142)\)\.
+* scaleway\_compute \- fix failure when <code>public\_ip</code> is set to a flexible IP ID\, and attach that IP to the created server \([https\://github\.com/ansible\-collections/community\.general/issues/11408](https\://github\.com/ansible\-collections/community\.general/issues/11408)\, [https\://github\.com/ansible\-collections/community\.general/pull/13261](https\://github\.com/ansible\-collections/community\.general/pull/13261)\)\.
+* splunk callback plugin \- report <code>ansible\_check\_mode</code> per task instead of keeping it set to <code>true</code> for the rest of the run once a single task ran in check mode \([https\://github\.com/ansible\-collections/community\.general/issues/13194](https\://github\.com/ansible\-collections/community\.general/issues/13194)\, [https\://github\.com/ansible\-collections/community\.general/pull/13195](https\://github\.com/ansible\-collections/community\.general/pull/13195)\)\.
+* urpmi \- fix installation of packages caused by trying to concatenate a list with a string \([https\://github\.com/ansible\-collections/community\.general/pull/13231](https\://github\.com/ansible\-collections/community\.general/pull/13231)\)\.
+* wakeonlan \- send a standard 102 byte magic packet with 16 repetitions of the MAC address instead of 20\, so devices that check the packet length wake up \([https\://github\.com/ansible\-collections/community\.general/issues/11648](https\://github\.com/ansible\-collections/community\.general/issues/11648)\, [https\://github\.com/ansible\-collections/community\.general/pull/13246](https\://github\.com/ansible\-collections/community\.general/pull/13246)\)\.
+* zypper\_repository\_info \- report a missing <code>xml\.dom\.minidom</code> library with the standard message instead of failing with <code>NameError</code> \([https\://github\.com/ansible\-collections/community\.general/pull/13260](https\://github\.com/ansible\-collections/community\.general/pull/13260)\)\.
+
 <a id="v13-5-1"></a>
 ## v13\.5\.1
 
-<a id="release-summary"></a>
+<a id="release-summary-1"></a>
 ### Release Summary
 
 Regular bugfix release\.
@@ -71,7 +118,7 @@ Regular bugfix release\.
 
 * copr \- improve the error message when the <code>dnf</code> Python library is missing on systems where dnf5 is the default package manager \([https\://github\.com/ansible\-collections/community\.general/issues/12501](https\://github\.com/ansible\-collections/community\.general/issues/12501)\, [https\://github\.com/ansible\-collections/community\.general/pull/12913](https\://github\.com/ansible\-collections/community\.general/pull/12913)\)\.
 
-<a id="bugfixes"></a>
+<a id="bugfixes-1"></a>
 ### Bugfixes
 
 * apache2\_module \- determine <code>changed</code> from the output of <code>a2enmod</code>/<code>a2dismod</code> when <code>ignore\_configcheck\=true</code> and the Apache configuration check fails \([https\://github\.com/ansible\-collections/community\.general/issues/3510](https\://github\.com/ansible\-collections/community\.general/issues/3510)\, [https\://github\.com/ansible\-collections/community\.general/pull/13147](https\://github\.com/ansible\-collections/community\.general/pull/13147)\)\.
@@ -120,7 +167,7 @@ Regular bugfix release\.
 <a id="v13-5-0"></a>
 ## v13\.5\.0
 
-<a id="release-summary-1"></a>
+<a id="release-summary-2"></a>
 ### Release Summary
 
 Regular bugfix and feature release\.
@@ -169,7 +216,7 @@ Regular bugfix and feature release\.
 
 * proton\_pass lookup plugin \- no longer exposes the personal access token in error messages\, verbose output\, or the process list \([https\://github\.com/ansible\-collections/community\.general/issues/12710](https\://github\.com/ansible\-collections/community\.general/issues/12710)\, [https\://github\.com/ansible\-collections/community\.general/pull/12726](https\://github\.com/ansible\-collections/community\.general/pull/12726)\)\.
 
-<a id="bugfixes-1"></a>
+<a id="bugfixes-2"></a>
 ### Bugfixes
 
 * bitwarden lookup plugin \- mark the <code>bw\_session</code> option as sensitive so that ansible\-core 2\.22\+ will automatically redact its values in outputs \([https\://github\.com/ansible\-collections/community\.general/pull/12723](https\://github\.com/ansible\-collections/community\.general/pull/12723)\)\.
@@ -237,7 +284,7 @@ Regular bugfix and feature release\.
 <a id="v13-4-0"></a>
 ## v13\.4\.0
 
-<a id="release-summary-2"></a>
+<a id="release-summary-3"></a>
 ### Release Summary
 
 Regular bugfix and feature release\.
@@ -263,7 +310,7 @@ Regular bugfix and feature release\.
 
 * keycloak\_realm\_users\_info \- the module is moved to <code>middleware\_automation\.keycloak\.keycloak\_realm\_users\_info</code>\. The module will be replaced by a deprecated redirect to that module in community\.general 14\.0\.0\, and the redirect will be removed in community\.general 16\.0\.0\. If you are using the module\, please consider installing and using <code>ansible\_middleware\.keycloak</code> now \([https\://github\.com/ansible\-collections/community\.general/pull/12525](https\://github\.com/ansible\-collections/community\.general/pull/12525)\)\.
 
-<a id="bugfixes-2"></a>
+<a id="bugfixes-3"></a>
 ### Bugfixes
 
 * apache2\_module \- fix false failures when <code>ignore\_configcheck</code> is set and the configuration is broken for a reason unrelated to the module being changed \([https\://github\.com/ansible\-collections/community\.general/issues/4592](https\://github\.com/ansible\-collections/community\.general/issues/4592)\, [https\://github\.com/ansible\-collections/community\.general/pull/12597](https\://github\.com/ansible\-collections/community\.general/pull/12597)\)\.
@@ -300,7 +347,7 @@ Regular bugfix and feature release\.
 <a id="v13-3-0"></a>
 ## v13\.3\.0
 
-<a id="release-summary-3"></a>
+<a id="release-summary-4"></a>
 ### Release Summary
 
 Regular bugfix and feature release\.
@@ -358,7 +405,7 @@ Regular bugfix and feature release\.
 * keycloak\_user\_rolemapping \- the module is moved to <code>middleware\_automation\.keycloak\.keycloak\_user\_rolemapping</code>\. The module will be replaced by a deprecated redirect to that module in community\.general 14\.0\.0\, and the redirect will be removed in community\.general 16\.0\.0\. If you are using the module\, please consider installing and using <code>middleware\_automation\.keycloak</code> now \([https\://github\.com/ansible\-collections/community\.general/pull/12484](https\://github\.com/ansible\-collections/community\.general/pull/12484)\)\.
 * keycloak\_userprofile \- the module is moved to <code>middleware\_automation\.keycloak\.keycloak\_userprofile</code>\. The module will be replaced by a deprecated redirect to that module in community\.general 14\.0\.0\, and the redirect will be removed in community\.general 16\.0\.0\. If you are using the module\, please consider installing and using <code>middleware\_automation\.keycloak</code> now \([https\://github\.com/ansible\-collections/community\.general/pull/12484](https\://github\.com/ansible\-collections/community\.general/pull/12484)\)\.
 
-<a id="bugfixes-3"></a>
+<a id="bugfixes-4"></a>
 ### Bugfixes
 
 * apk \- the <code>upgrade</code> operation no longer reports <code>changed\=true</code> when nothing was upgraded but an apk commit hook \(for example <code>mrtest</code>\, or anything installed in <code>/etc/apk/commit\_hooks\.d/</code>\) printed output before the trailing <code>OK\:</code> summary line\; the change status is now derived from the packages apk actually reports upgrading \([https\://github\.com/ansible\-collections/community\.general/issues/12223](https\://github\.com/ansible\-collections/community\.general/issues/12223)\, [https\://github\.com/ansible\-collections/community\.general/pull/12376](https\://github\.com/ansible\-collections/community\.general/pull/12376)\)\.
@@ -381,7 +428,7 @@ Regular bugfix and feature release\.
 <a id="v13-2-0"></a>
 ## v13\.2\.0
 
-<a id="release-summary-4"></a>
+<a id="release-summary-5"></a>
 ### Release Summary
 
 Regular bugfix and feature release\.
@@ -398,7 +445,7 @@ Regular bugfix and feature release\.
 * passwordstore lookup plugin \- make <code>directory</code> configurable through <code>ansible\.cfg</code> \([https\://github\.com/ansible\-collections/community\.general/pull/12298](https\://github\.com/ansible\-collections/community\.general/pull/12298)\)\.
 * tss lookup plugin \- cache the <code>TSSClient</code> per process and credential identity so OAuth2 token grants are reused across lookups \(rebuilding the client and retrying the lookup once on a stale\-token 4xx\, while 5xx and other errors propagate unchanged\)\, and add a <code>token\_path\_source</code> option whose <code>auto</code> value lets <code>python\-tss\-sdk</code> auto\-detect the Secret Server or Delinea Platform token endpoint \([https\://github\.com/ansible\-collections/community\.general/pull/12328](https\://github\.com/ansible\-collections/community\.general/pull/12328)\)\.
 
-<a id="bugfixes-4"></a>
+<a id="bugfixes-5"></a>
 ### Bugfixes
 
 * composer \- restore compatibility with older compose versions when using <code>working\_dir</code> \([https\://github\.com/ansible\-collections/community\.general/issues/12293](https\://github\.com/ansible\-collections/community\.general/issues/12293)\, [https\://github\.com/ansible\-collections/community\.general/pull/12339](https\://github\.com/ansible\-collections/community\.general/pull/12339)\)\.
@@ -424,7 +471,7 @@ Regular bugfix and feature release\.
 <a id="v13-1-0"></a>
 ## v13\.1\.0
 
-<a id="release-summary-5"></a>
+<a id="release-summary-6"></a>
 ### Release Summary
 
 Regular bugfix and feature release\.
@@ -441,7 +488,7 @@ Regular bugfix and feature release\.
 * xbps \- include <code>stdout</code> and <code>stderr</code> from the last executed command in module output \([https\://github\.com/ansible\-collections/community\.general/issues/2478](https\://github\.com/ansible\-collections/community\.general/issues/2478)\, [https\://github\.com/ansible\-collections/community\.general/pull/12234](https\://github\.com/ansible\-collections/community\.general/pull/12234)\)\.
 * xenserver\_guest\_info \- add VDI <code>uuid</code> and <code>vdi\_type</code> \(VHD/QCOW2\) fields to disk info output \([https\://github\.com/ansible\-collections/community\.general/issues/11998](https\://github\.com/ansible\-collections/community\.general/issues/11998)\, [https\://github\.com/ansible\-collections/community\.general/pull/12119](https\://github\.com/ansible\-collections/community\.general/pull/12119)\)\.
 
-<a id="bugfixes-5"></a>
+<a id="bugfixes-6"></a>
 ### Bugfixes
 
 * aix\_devices \- fix <code>chdev</code> command failures being incorrectly reported as successful results\, now properly fails the task when device attribute changes cannot be applied \([https\://github\.com/ansible\-collections/community\.general/pull/12185](https\://github\.com/ansible\-collections/community\.general/pull/12185)\)\.
@@ -491,7 +538,7 @@ Regular bugfix and feature release\.
 <a id="v13-0-1"></a>
 ## v13\.0\.1
 
-<a id="release-summary-6"></a>
+<a id="release-summary-7"></a>
 ### Release Summary
 
 Bugfix release for inclusion in Ansible 14\.0\.0rc1\.
@@ -505,7 +552,7 @@ Bugfix release for inclusion in Ansible 14\.0\.0rc1\.
 * opennebula inventory plugin \- replace function\-local <code>namedtuple</code> with module\-level dataclass \([https\://github\.com/ansible\-collections/community\.general/pull/12094](https\://github\.com/ansible\-collections/community\.general/pull/12094)\)\.
 * pacman \- replace <code>namedtuple</code> with dataclass for <code>VersionTuple</code> \([https\://github\.com/ansible\-collections/community\.general/pull/12094](https\://github\.com/ansible\-collections/community\.general/pull/12094)\)\.
 
-<a id="bugfixes-6"></a>
+<a id="bugfixes-7"></a>
 ### Bugfixes
 
 * iptables\_state \- refactor code to avoid unnecessary unused variables and improve internal state handling \([https\://github\.com/ansible\-collections/community\.general/pull/12093](https\://github\.com/ansible\-collections/community\.general/pull/12093)\)\.
@@ -516,7 +563,7 @@ Bugfix release for inclusion in Ansible 14\.0\.0rc1\.
 <a id="v13-0-0"></a>
 ## v13\.0\.0
 
-<a id="release-summary-7"></a>
+<a id="release-summary-8"></a>
 ### Release Summary
 
 This is release 13\.0\.0 of <code>community\.general</code>\, released on 2026\-05\-18\.
@@ -1164,7 +1211,7 @@ This is release 13\.0\.0 of <code>community\.general</code>\, released on 2026\-
 * spotinst\_aws\_elastigroup \- the module has been removed\. Use <code>spot\.cloud\_modules\.aws\_elastigroup</code> instead \([https\://github\.com/ansible\-collections/community\.general/pull/11834](https\://github\.com/ansible\-collections/community\.general/pull/11834)\)\.
 * typetalk \- the module has been removed \([https\://github\.com/ansible\-collections/community\.general/pull/11834](https\://github\.com/ansible\-collections/community\.general/pull/11834)\)\.
 
-<a id="bugfixes-7"></a>
+<a id="bugfixes-8"></a>
 ### Bugfixes
 
 * \_filelock module utils \- add type hints\. Fix bug if <code>set\_lock\(\)</code> is called with <code>lock\_timeout\=None</code> \([https\://github\.com/ansible\-collections/community\.general/pull/11222](https\://github\.com/ansible\-collections/community\.general/pull/11222)\)\.

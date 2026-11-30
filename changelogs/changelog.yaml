@@ -3100,3 +3100,131 @@ releases:
       - 13179-apk-world-file.yml
       - 6490-terraform-state-file.yml
     release_date: '2026-11-02'
+  13.5.2:
+    changes:
+      bugfixes:
+        - archive - do not add the destination archive to itself when it is located
+          under one of the archived paths (https://github.com/ansible-collections/community.general/issues/1420,
+          https://github.com/ansible-collections/community.general/pull/13208).
+        - archive - fix crash on Python 3.15 when ``format=bz2`` and the destination
+          already exists (https://github.com/ansible-collections/community.general/issues/13319,
+          https://github.com/ansible-collections/community.general/pull/13334).
+        - btrfs module utils - fix path of nested subvolumes when a parent subvolume
+          is inside a directory (https://github.com/ansible-collections/community.general/issues/7454,
+          https://github.com/ansible-collections/community.general/pull/13071).
+        - btrfs_subvolume - report the actual error instead of an ``AttributeError``
+          when the target filesystem cannot be found or is not mounted (https://github.com/ansible-collections/community.general/issues/7098,
+          https://github.com/ansible-collections/community.general/pull/13305).
+        - cloudflare_dns - fix creating and removing null MX records (https://github.com/ansible-collections/community.general/issues/4143,
+          https://github.com/ansible-collections/community.general/pull/13389).
+        - counter_enabled callback plugin - do not display a task counter that is
+          higher than the task total (https://github.com/ansible-collections/community.general/issues/4053,
+          https://github.com/ansible-collections/community.general/pull/13241).
+        - counter_enabled callback plugin - fix task argument formatting in task banners
+          when ``display_args_to_stdout`` is enabled (https://github.com/ansible-collections/community.general/pull/13426).
+        - crypttab - mark the ``password`` path option as ``no_log=False`` so that
+          Ansible no longer emits the "Module did not set no_log for password" warning
+          (https://github.com/ansible-collections/community.general/pull/13382).
+        - diy callback plugin - no longer emits a deprecation warning about ``convert_data``
+          with ansible-core 2.19 and later (https://github.com/ansible-collections/community.general/issues/10544,
+          https://github.com/ansible-collections/community.general/pull/13376).
+        - django_manage - report validation errors for empty or malformed commands
+          and incompatible options on custom commands (https://github.com/ansible-collections/community.general/pull/13381).
+        - ini_file - fix ``exclusive=true`` having no effect when setting a value
+          with ``allow_no_value=true`` (https://github.com/ansible-collections/community.general/issues/6173,
+          https://github.com/ansible-collections/community.general/pull/13244).
+        - ipa module utils - do not fail a task when the ``failed`` field of the API
+          response only contains empty member lists. This fixes failures on success
+          in ``ipa_group``, ``ipa_hbacrule``, ``ipa_sudorule`` and other modules that
+          add members (https://github.com/ansible-collections/community.general/issues/12294,
+          https://github.com/ansible-collections/community.general/pull/13188).
+        - listen_ports_facts - fix missing PID and process name when the ``netstat``
+          program name contains spaces (https://github.com/ansible-collections/community.general/issues/5109,
+          https://github.com/ansible-collections/community.general/pull/13407).
+        - lvm_pv - determine the parent disk of a partition from sysfs instead of
+          from its name, which fixes rescanning partitions of devices such as ``mmcblk0p1``
+          (https://github.com/ansible-collections/community.general/issues/13212,
+          https://github.com/ansible-collections/community.general/pull/13218).
+        - lvm_pv - do not warn on every run with ``resize=true`` when the underlying
+          disk has no rescan attribute, for example virtio-blk disks (https://github.com/ansible-collections/community.general/issues/13212,
+          https://github.com/ansible-collections/community.general/pull/13218).
+        - lvm_pv - resolve symbolic links such as ``/dev/disk/by-id/...`` before looking
+          up the device in sysfs, so the disk is rescanned before resizing (https://github.com/ansible-collections/community.general/issues/13212,
+          https://github.com/ansible-collections/community.general/pull/13218).
+        - lvol - fix shrinking a logical volume when ``pvs`` is set (https://github.com/ansible-collections/community.general/issues/3320,
+          https://github.com/ansible-collections/community.general/pull/13377).
+        - nmcli - fix idempotency for bridge connections with STP disabled (https://github.com/ansible-collections/community.general/issues/3216,
+          https://github.com/ansible-collections/community.general/pull/13344).
+        - nmcli - fix idempotency of the ``table`` option for VRF connections (https://github.com/ansible-collections/community.general/issues/9989,
+          https://github.com/ansible-collections/community.general/pull/13259).
+        - nmcli - leave the interface name unset when ``ifname`` is set to ``*``,
+          instead of using ``*`` as the interface name (https://github.com/ansible-collections/community.general/issues/5284,
+          https://github.com/ansible-collections/community.general/pull/13411).
+        - nmcli - report the error from ``nmcli`` when creating a connection fails,
+          instead of an unrelated error about an unknown connection (https://github.com/ansible-collections/community.general/issues/10015,
+          https://github.com/ansible-collections/community.general/pull/13264).
+        - opkg - fix the failure to install a package with the ``NAME=VERSION`` syntax
+          when ``opkg list-installed`` prints only the name and the version of the
+          package (https://github.com/ansible-collections/community.general/issues/8706,
+          https://github.com/ansible-collections/community.general/pull/13258).
+        - packer - place build options before the template path and include the template
+          path in check-mode validation commands (https://github.com/ansible-collections/community.general/pull/13229).
+        - pamd - keep comments and empty lines next to rules inserted with ``state=before``
+          or ``state=after`` (https://github.com/ansible-collections/community.general/issues/9374,
+          https://github.com/ansible-collections/community.general/pull/13114).
+        - parted - fix idempotency when resizing partitions with ``resize=true`` (https://github.com/ansible-collections/community.general/issues/3236,
+          https://github.com/ansible-collections/community.general/pull/13345).
+        - parted - warn when the number assigned to a new partition differs from ``number``
+          (https://github.com/ansible-collections/community.general/issues/5090, https://github.com/ansible-collections/community.general/pull/13408).
+        - pnpm - do not report changes when all packages from ``package.json`` are
+          already installed (https://github.com/ansible-collections/community.general/issues/9938,
+          https://github.com/ansible-collections/community.general/pull/13142).
+        - scaleway_compute - fix failure when ``public_ip`` is set to a flexible IP
+          ID, and attach that IP to the created server (https://github.com/ansible-collections/community.general/issues/11408,
+          https://github.com/ansible-collections/community.general/pull/13261).
+        - splunk callback plugin - report ``ansible_check_mode`` per task instead
+          of keeping it set to ``true`` for the rest of the run once a single task
+          ran in check mode (https://github.com/ansible-collections/community.general/issues/13194,
+          https://github.com/ansible-collections/community.general/pull/13195).
+        - urpmi - fix installation of packages caused by trying to concatenate a list
+          with a string (https://github.com/ansible-collections/community.general/pull/13231).
+        - wakeonlan - send a standard 102 byte magic packet with 16 repetitions of
+          the MAC address instead of 20, so devices that check the packet length wake
+          up (https://github.com/ansible-collections/community.general/issues/11648,
+          https://github.com/ansible-collections/community.general/pull/13246).
+        - zypper_repository_info - report a missing ``xml.dom.minidom`` library with
+          the standard message instead of failing with ``NameError`` (https://github.com/ansible-collections/community.general/pull/13260).
+      release_summary: Regular bugfix release.
+    fragments:
+      - 11648-wakeonlan-magic-packet-size.yml
+      - 12294-ipa-empty-failed-member-lists.yml
+      - 13.5.2.yml
+      - 13071-btrfs-subvolume-nested-path.yml
+      - 13114-pamd-preserve-comments.yml
+      - 13142-pnpm-changed.yml
+      - 13195-splunk-check-mode.yml
+      - 13208-archive-dest-in-path.yml
+      - 13212-lvm_pv-rescan.yml
+      - 13229-packer-build-argument-order.yml
+      - 13231-urpmi-broken.yml
+      - 13241-counter-enabled-task-total.yml
+      - 13244-ini_file-exclusive-allow-no-value.yml
+      - 13258-opkg-list-installed-output.yml
+      - 13259-nmcli-vrf-table.yml
+      - 13260-zypper_repository_info-deps.yml
+      - 13261-scaleway-compute-public-ip.yml
+      - 13264-nmcli-create-error.yml
+      - 13305-btrfs_subvolume-real-error.yml
+      - 13334-archive-bz2-py315.yml
+      - 13344-nmcli-bridge-priority.yml
+      - 13345-parted-resize-idempotency.yml
+      - 13376-diy-convert-data.yml
+      - 13377-lvol-lvreduce-pvs.yml
+      - 13381-django-manage-command-validation.yml
+      - 13382-crypttab-password-no-log.yml
+      - 13389-cloudflare-dns-null-mx.yml
+      - 13407-listen_ports_facts-netstat-pid-name.yml
+      - 13408-parted-number-warning.yml
+      - 13411-nmcli-ifname-star.yml
+      - 13426-counter-enabled-display-args-to-stdout.yml
+    release_date: '2026-11-30'
