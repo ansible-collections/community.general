@@ -516,7 +516,7 @@
         option: "{{ item.option }}"
         value: ""
         allow_no_value: "{{ item.no_value | default(omit) }}"
-      loop:
+      loop: &empty_string_items
         - option: evolve
         - option: regress
         - section: foobar
@@ -539,6 +539,39 @@
   ansible.builtin.assert:
     that:
       - content20 == expected20
+
+- name: test-value 20 - Re-run tests with empty strings
+  community.general.ini_file:
+    path: "{{ output_file }}"
+    section: "{{ item.section | default('extensions') }}"
+    option: "{{ item.option }}"
+    value: ""
+    allow_no_value: "{{ item.no_value | default(omit) }}"
+  loop: *empty_string_items
+  register: result20_idem
+
+- name: test-value 20 - Set empty string value on option without value
+  community.general.ini_file:
+    path: "{{ output_file }}"
+    section: foobar
+    option: bare
+    value: "{{ item }}"
+    allow_no_value: true
+  loop: [null, ""]
+  register: result20_bare
+
+- name: test-value 20 - read content from output file after idempotency and bare option checks
+  ansible.builtin.slurp:
+    src: "{{ output_file }}"
+  register: output_content
+
+- name: test-value 20 - Verify empty string idempotency and bare option update
+  ansible.builtin.assert:
+    that:
+      - result20_idem is not changed
+      - result20_bare.results[0] is changed
+      - result20_bare.results[1] is changed
+      - (output_content.content | ansible.builtin.b64decode) == expected20 ~ "bare = \n"
 
 
 - name: test-value 21 - Create starting ini file
