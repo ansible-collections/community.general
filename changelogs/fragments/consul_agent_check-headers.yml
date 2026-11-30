@@ -1,0 +1,2 @@
+minor_changes:
+  - consul_agent_check - add the ``headers`` option to send HTTP headers with an ``http`` check (https://github.com/ansible-collections/community.general/pull/PRNUMBER).
