@@ -6,6 +6,22 @@ Community General Release Notes
 
 This changelog describes changes after version 11.0.0.
 
+v12.6.8
+=======
+
+Release Summary
+---------------
+
+Bugfix release.
+
+Bugfixes
+--------
+
+- crypttab - mark the ``password`` path option as ``no_log=False`` so that Ansible no longer emits the "Module did not set no_log for password" warning (https://github.com/ansible-collections/community.general/pull/13382).
+- diy callback plugin - no longer emits a deprecation warning about ``convert_data`` with ansible-core 2.19 and later (https://github.com/ansible-collections/community.general/issues/10544, https://github.com/ansible-collections/community.general/pull/13376).
+- urpmi - fix installation of packages caused by trying to concatenate a list with a string (https://github.com/ansible-collections/community.general/pull/13231).
+- zypper_repository_info - report a missing ``xml.dom.minidom`` library with the standard message instead of failing with ``NameError`` (https://github.com/ansible-collections/community.general/pull/13260).
+
 v12.6.7
 =======
 
