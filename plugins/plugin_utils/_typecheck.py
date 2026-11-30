@@ -19,10 +19,10 @@ from ansible.module_utils.common.collections import is_sequence
 _P = t.ParamSpec("_P")
 _R = t.TypeVar("_R")
 
+_Checker = Callable[[t.Any], str | None]
 
-def _get_iterable_checker(
-    check_type: Callable[[t.Any], bool], check_element: Callable[[t.Any], str | None]
-) -> Callable[[t.Any], str | None]:
+
+def _get_iterable_checker(check_type: Callable[[t.Any], bool], check_element: _Checker) -> _Checker:
     def checker(value: t.Any) -> str | None:
         if not check_type(value):
             return str(type(value))
@@ -36,9 +36,7 @@ def _get_iterable_checker(
     return checker
 
 
-def _get_set_checker(
-    check_type: Callable[[t.Any], bool], check_element: Callable[[t.Any], str | None]
-) -> Callable[[t.Any], str | None]:
+def _get_set_checker(check_type: Callable[[t.Any], bool], check_element: _Checker) -> _Checker:
     def checker(value: t.Any) -> str | None:
         if not check_type(value):
             return str(type(value))
@@ -54,9 +52,9 @@ def _get_set_checker(
 
 def _get_map_checker(
     check_type: Callable[[t.Any], bool],
-    check_key: Callable[[t.Any], str | None],
-    check_value: Callable[[t.Any], str | None],
-) -> Callable[[t.Any], str | None]:
+    check_key: _Checker,
+    check_value: _Checker,
+) -> _Checker:
     def checker(value: t.Any) -> str | None:
         if not check_type(value):
             return str(type(value))
@@ -73,7 +71,7 @@ def _get_map_checker(
     return checker
 
 
-def _get_type_checker(annotation: t.Any) -> tuple[str, str, str, Callable[[t.Any], str | None]]:
+def _get_type_checker(annotation: t.Any) -> tuple[str, str, str, _Checker]:
     origin = t.get_origin(annotation)
     if annotation is t.Any:
         return "anything", "anything", "anything", lambda v: None
@@ -292,7 +290,7 @@ def _add_type_checking(
 ) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
     def create_checked_f(f: Callable[_P, _R]) -> Callable[_P, _R]:
         sig = signature(f)
-        hints = t.get_type_hints(f)
+        hints = t.get_type_hints(f, include_extras=True)
         fqcn = f"{collection_name}.{name or f.__name__}"
         checkers: dict[str, Callable[[t.Any], None]] = {}
         for pname, param in sig.parameters.items():
