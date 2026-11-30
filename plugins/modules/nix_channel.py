@@ -34,7 +34,7 @@ options:
     elements: str
   url:
     description:
-      - Channel URL to subscribe to.
+      - Channel URL to subscribe to. Supports HTTP, HTTPS, and absolute file URLs.
     type: str
   state:
     description:
@@ -46,9 +46,8 @@ options:
     default: present
   update:
     description:
-      - Refresh the selected channels after managing subscriptions.
+      - Set to V(true) to refresh the selected channels after managing subscriptions. By default no refresh is performed.
     type: bool
-    default: false
 """
 
 EXAMPLES = r"""
@@ -68,6 +67,7 @@ RETURN = r"""
 
 import re
 import typing as t
+from urllib.parse import urlsplit
 
 from ansible.module_utils.basic import AnsibleModule
 
@@ -80,15 +80,16 @@ def get_argument_spec() -> ArgumentSpecT:
         name=dict(type="list", elements="str"),
         url=dict(type="str"),
         state=dict(type="str", choices=["present", "absent"], default="present"),
-        update=dict(type="bool", default=False),
+        update=dict(type="bool"),
     )
 
 
 def main() -> None:
     module = AnsibleModule(
-        argument_spec=get_argument_spec(), supports_check_mode=True, required_if=[("state", "absent", ["name"])]
+        argument_spec=get_argument_spec(),
+        supports_check_mode=True,
+        required_if=[("state", "absent", ["name"]), ("state", "present", ["url", "update"], True)],
     )
-    binary = module.get_bin_path("nix-channel", required=True)
     names = module.params["name"]
     url = module.params["url"]
     update = module.params["update"]
@@ -101,21 +102,31 @@ def main() -> None:
                 module.warn(line[len("warning: ") :])
         return stdout
 
-    if names == [] or url == "":
-        module.fail_json(msg="Channel names and URL must be nonempty when supplied.")
+    if names == []:
+        module.fail_json(msg="Channel names must be nonempty when supplied.")
     names = list(dict.fromkeys(names or []))
-    if absent and (url or update):
+    if absent and (url is not None or update):
         module.fail_json(msg="Removing subscriptions requires names only.")
-    if not absent and not (url or update):
+    if not absent and url is None and update is False:
         module.fail_json(msg="Supply a URL to subscribe, or request an update.")
-    if url:
-        if len(names) > 1 or url.startswith("-"):
-            module.fail_json(msg="A channel URL requires at most one name and cannot start with a dash.")
-        url = url.rstrip("/")
-        names = names or [re.sub(r"-(un)?stable$", "", url.rsplit("/", 1)[-1])]
+    if url is not None:
+        if len(names) > 1:
+            module.fail_json(msg="Supply at most one name when subscribing to a URL.")
+        try:
+            parsed = urlsplit(url)
+            valid = (parsed.scheme in ("http", "https") and parsed.hostname and parsed.port != 0) or (
+                parsed.scheme == "file" and url.startswith("file://") and parsed.path.startswith("/")
+            )
+        except ValueError:
+            valid = False
+        if not valid or re.search(r"[\x00-\x20\x7f\s]", url):
+            module.fail_json(msg="Expected an HTTP or HTTPS channel URL with a host, or an absolute file URL.")
+        names = names or [re.sub(r"-(un)?stable$", "", parsed.path.rstrip("/").rsplit("/", 1)[-1])]
+        url = url.rstrip("/") if not (parsed.query or parsed.fragment) else url
     if any(not re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_.-]*", name) or name in (".", "..") for name in names):
         module.fail_json(msg="Invalid channel name.")
 
+    binary = module.get_bin_path("nix-channel", required=True)
     channels = dict(line.split(None, 1) for line in run(["--list"]).splitlines())
     changed = False
     for name in names:

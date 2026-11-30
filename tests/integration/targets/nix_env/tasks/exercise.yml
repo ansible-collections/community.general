@@ -14,6 +14,26 @@
       build-users-group =
       substituters =
   block:
+    - name: Reject invalid channel arguments before looking up Nix
+      community.general.nix_channel:
+        name: "{{ item.args.name | default(omit) }}"
+        url: "{{ item.args.url | default(omit) }}"
+        update: "{{ item.args.get('update', omit) }}"
+      environment:
+        PATH: /nonexistent
+      check_mode: true
+      loop:
+        - {args: {name: [], update: true}, message: Channel names}
+        - {args: {update: false}, message: Supply a URL}
+        - {args: {url: ''}, message: Expected an HTTP}
+        - {args: {url: '-invalid'}, message: Expected an HTTP}
+        - {args: {url: '!invalid'}, message: Expected an HTTP}
+        - {args: {url: '$invalid'}, message: Expected an HTTP}
+        - {args: {url: '#invalid'}, message: Expected an HTTP}
+        - {args: {url: 'https:///missing-host'}, message: Expected an HTTP}
+      register: invalid_channel
+      failed_when: invalid_channel is not failed or item.message not in invalid_channel.msg
+
     - name: Create fixture channel directory
       ansible.builtin.file:
         path: "{{ nix_tmp.path }}/fixture"
@@ -150,7 +170,7 @@
 
     - name: Subscribe with the name derived from the URL
       community.general.nix_channel:
-        url: "file://{{ nix_tmp.path }}/next.tar.xz"
+        url: "https://example.org/next.tar.xz?version=2"
       register: derive_name
 
     - name: Remove the derived channel by name
