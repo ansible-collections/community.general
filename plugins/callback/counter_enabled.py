@@ -130,7 +130,7 @@ class CallbackModule(CallbackBase):
         # that they can secure this if they feel that their stdout is insecure
         # (shoulder surfing, logging stdout straight to a file, etc).
         if not task.no_log and C.DISPLAY_ARGS_TO_STDOUT:
-            args = ", ".join(("{k}={v}" for k, v in task.args.items()))
+            args = ", ".join(f"{k}={v}" for k, v in task.args.items())
             args = f" {args}"
         if self._task_counter > self._task_total:
             self._task_total = self._task_counter
