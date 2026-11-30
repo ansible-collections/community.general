@@ -1,0 +1,2 @@
+bugfixes:
+  - parted - warn when the number assigned to a new partition differs from ``number`` (https://github.com/ansible-collections/community.general/issues/5090, https://github.com/ansible-collections/community.general/pull/13408).

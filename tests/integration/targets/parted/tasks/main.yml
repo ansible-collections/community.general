@@ -121,3 +121,79 @@
   ansible.builtin.assert:
     that:
       - info_roundtrip.disk.unit == info_preserve_true.disk.unit
+
+- name: Create partition with a number different from the one parted assigns
+  community.general.parted:
+    device: "{{ losetup_name.stdout }}"
+    number: 3
+    state: present
+    part_end: "40%"
+  register: partition_number_differs
+
+- name: Assert a warning is emitted about the partition number
+  ansible.builtin.assert:
+    that:
+      - partition_number_differs is changed
+      - partition_number_differs.partitions | map(attribute='num') | sort == [1, 2]
+      - partition_number_differs.warnings | select('search', 'parted assigned number 1') | length == 1
+
+- name: Create GPT partition on half of the disk
+  community.general.parted:
+    device: "{{ losetup_name.stdout }}"
+    label: gpt
+    number: 1
+    state: present
+    part_end: "50%"
+
+- name: Resize GPT partition to the end of the disk
+  community.general.parted:
+    device: "{{ losetup_name.stdout }}"
+    label: gpt
+    number: 1
+    state: present
+    unit: KiB
+    part_end: "100%"
+    resize: true
+  register: resize_gpt
+
+- name: Resize GPT partition to the end of the disk (idempotency)
+  community.general.parted:
+    device: "{{ losetup_name.stdout }}"
+    label: gpt
+    number: 1
+    state: present
+    unit: KiB
+    part_end: "100%"
+    resize: true
+  register: resize_gpt_again
+
+- name: Resize GPT partition to the end of the disk (idempotency, check mode)
+  community.general.parted:
+    device: "{{ losetup_name.stdout }}"
+    label: gpt
+    number: 1
+    state: present
+    unit: KiB
+    part_end: "100%"
+    resize: true
+  check_mode: true
+  register: resize_gpt_check
+
+- name: Resize GPT partition to the end of the disk (idempotency, unit s)
+  community.general.parted:
+    device: "{{ losetup_name.stdout }}"
+    label: gpt
+    number: 1
+    state: present
+    unit: s
+    part_end: "100%"
+    resize: true
+  register: resize_gpt_sectors
+
+- name: Assert GPT resize results
+  ansible.builtin.assert:
+    that:
+      - resize_gpt is changed
+      - resize_gpt_again is not changed
+      - resize_gpt_check is not changed
+      - resize_gpt_sectors is not changed

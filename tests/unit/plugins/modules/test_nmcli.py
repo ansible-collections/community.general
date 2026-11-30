@@ -851,6 +851,39 @@ bridge.priority:                        128
 bridge.forward-delay:                   15
 """
 
+TESTCASE_BRIDGE_NO_STP = [
+    {
+        "type": "bridge",
+        "conn_name": "non_existent_nw_device",
+        "ifname": "br0_non_existant",
+        "method4": "disabled",
+        "method6": "ignore",
+        "stp": False,
+        "state": "present",
+        "_ansible_check_mode": False,
+    }
+]
+
+TESTCASE_BRIDGE_NO_STP_SHOW_OUTPUT = """\
+connection.id:                          non_existent_nw_device
+connection.interface-name:              br0_non_existant
+connection.autoconnect:                 yes
+ipv4.method:                            disabled
+ipv4.ignore-auto-dns:                   no
+ipv4.ignore-auto-routes:                no
+ipv4.never-default:                     no
+ipv4.may-fail:                          yes
+ipv6.method:                            ignore
+ipv6.ignore-auto-dns:                   no
+ipv6.ignore-auto-routes:                no
+bridge.stp:                             no
+bridge.max-age:                         20
+bridge.ageing-time:                     300
+bridge.hello-time:                      2
+bridge.priority:                        32768
+bridge.forward-delay:                   15
+"""
+
 TESTCASE_BRIDGE_SLAVE = [
     {
         "type": "bridge-slave",
@@ -1194,6 +1227,22 @@ ipv6.method:                            auto
 ipv6.ignore-auto-dns:                   no
 ipv6.ignore-auto-routes:                no
 """
+
+TESTCASE_ETHERNET_DHCP_ANY_IFNAME = [
+    {
+        "type": "ethernet",
+        "conn_name": "non_existent_nw_device",
+        "ifname": "*",
+        "dhcp_client_id": "00:11:22:AA:BB:CC:DD",
+        "state": "present",
+        "_ansible_check_mode": False,
+    }
+]
+
+TESTCASE_ETHERNET_DHCP_ANY_IFNAME_SHOW_OUTPUT = TESTCASE_ETHERNET_DHCP_SHOW_OUTPUT.replace(
+    "connection.interface-name:              ethernet_non_existant",
+    "connection.interface-name:              --",
+)
 
 TESTCASE_ETHERNET_STATIC = [
     {
@@ -2050,6 +2099,11 @@ def mocked_bridge_connection_unchanged(mocker):
 
 
 @pytest.fixture
+def mocked_bridge_no_stp_connection_unchanged(mocker):
+    mocker_set(mocker, connection_exists=True, execute_return=(0, TESTCASE_BRIDGE_NO_STP_SHOW_OUTPUT, ""))
+
+
+@pytest.fixture
 def mocked_bridge_slave_unchanged(mocker):
     mocker_set(mocker, connection_exists=True, execute_return=(0, TESTCASE_BRIDGE_SLAVE_SHOW_OUTPUT, ""))
 
@@ -2265,6 +2319,24 @@ def mocked_ethernet_connection_dhcp_to_static(mocker):
             (0, "", ""),
         ),
     )
+
+
+@pytest.fixture
+def mocked_ethernet_connection_dhcp_any_ifname_modify(mocker):
+    mocker_set(
+        mocker,
+        connection_exists=True,
+        execute_return=None,
+        execute_side_effect=(
+            (0, TESTCASE_ETHERNET_DHCP_SHOW_OUTPUT, ""),
+            (0, "", ""),
+        ),
+    )
+
+
+@pytest.fixture
+def mocked_ethernet_connection_dhcp_any_ifname_unchanged(mocker):
+    mocker_set(mocker, connection_exists=True, execute_return=(0, TESTCASE_ETHERNET_DHCP_ANY_IFNAME_SHOW_OUTPUT, ""))
 
 
 @pytest.fixture
@@ -3225,6 +3297,40 @@ def test_bridge_connection_unchanged(mocked_bridge_connection_unchanged, capfd):
     assert not results["changed"]
 
 
+@pytest.mark.parametrize("patch_ansible_module", TESTCASE_BRIDGE_NO_STP, indirect=["patch_ansible_module"])
+def test_create_bridge_no_stp(mocked_generic_connection_create, capfd):
+    """
+    Test if Bridge without STP is created without setting priority
+    """
+    with pytest.raises(SystemExit):
+        nmcli.main()
+
+    assert nmcli.Nmcli.execute_command.call_count == 1
+    args, kwargs = nmcli.Nmcli.execute_command.call_args_list[0]
+    args_text = [to_text(x) for x in args[0]]
+    assert "bridge.stp" in args_text
+    assert "bridge.priority" not in args_text
+
+    out, err = capfd.readouterr()
+    results = json.loads(out)
+    assert not results.get("failed")
+    assert results["changed"]
+
+
+@pytest.mark.parametrize("patch_ansible_module", TESTCASE_BRIDGE_NO_STP, indirect=["patch_ansible_module"])
+def test_bridge_no_stp_connection_unchanged(mocked_bridge_no_stp_connection_unchanged, capfd):
+    """
+    Test : Bridge connection without STP unchanged
+    """
+    with pytest.raises(SystemExit):
+        nmcli.main()
+
+    out, err = capfd.readouterr()
+    results = json.loads(out)
+    assert not results.get("failed")
+    assert not results["changed"]
+
+
 @pytest.mark.parametrize("patch_ansible_module", TESTCASE_BRIDGE_SLAVE, indirect=["patch_ansible_module"])
 def test_create_bridge_slave(mocked_generic_connection_create, capfd):
     """
@@ -3978,6 +4084,66 @@ def test_modify_ethernet_dhcp_to_static(mocked_ethernet_connection_dhcp_to_stati
     results = json.loads(out)
     assert not results.get("failed")
     assert results["changed"]
+
+
+@pytest.mark.parametrize("patch_ansible_module", TESTCASE_ETHERNET_DHCP_ANY_IFNAME, indirect=["patch_ansible_module"])
+def test_create_ethernet_any_ifname(mocked_generic_connection_create, capfd):
+    """
+    Test : Create ethernet connection not bound to any interface name
+    """
+    with pytest.raises(SystemExit):
+        nmcli.main()
+
+    assert nmcli.Nmcli.execute_command.call_count == 1
+    args, kwargs = nmcli.Nmcli.execute_command.call_args_list[0]
+    add_args = args[0]
+    assert add_args[1:3] == ["con", "add"]
+    assert "connection.interface-name" not in add_args
+    ifname_idx = add_args.index("ifname")
+    assert add_args[ifname_idx + 1] == "*"
+
+    out, err = capfd.readouterr()
+    results = json.loads(out)
+    assert not results.get("failed")
+    assert results["changed"]
+
+
+@pytest.mark.parametrize("patch_ansible_module", TESTCASE_ETHERNET_DHCP_ANY_IFNAME, indirect=["patch_ansible_module"])
+def test_modify_ethernet_to_any_ifname(mocked_ethernet_connection_dhcp_any_ifname_modify, capfd):
+    """
+    Test : Modify ethernet connection bound to an interface name so that it is not bound to any
+    """
+    with pytest.raises(SystemExit):
+        nmcli.main()
+
+    assert nmcli.Nmcli.execute_command.call_count == 2
+    args, kwargs = nmcli.Nmcli.execute_command.call_args_list[1]
+    modify_args = args[0]
+    assert modify_args[1:4] == ["con", "modify", "non_existent_nw_device"]
+    assert "connection.interface-name" not in modify_args
+    ifname_idx = modify_args.index("ifname")
+    assert modify_args[ifname_idx + 1] == "*"
+
+    out, err = capfd.readouterr()
+    results = json.loads(out)
+    assert not results.get("failed")
+    assert results["changed"]
+
+
+@pytest.mark.parametrize("patch_ansible_module", TESTCASE_ETHERNET_DHCP_ANY_IFNAME, indirect=["patch_ansible_module"])
+def test_ethernet_any_ifname_unchanged(mocked_ethernet_connection_dhcp_any_ifname_unchanged, capfd):
+    """
+    Test : Ethernet connection not bound to any interface name is unchanged
+    """
+    with pytest.raises(SystemExit):
+        nmcli.main()
+
+    assert nmcli.Nmcli.execute_command.call_count == 1
+
+    out, err = capfd.readouterr()
+    results = json.loads(out)
+    assert not results.get("failed")
+    assert not results["changed"]
 
 
 @pytest.mark.parametrize("patch_ansible_module", TESTCASE_ETHERNET_STATIC, indirect=["patch_ansible_module"])

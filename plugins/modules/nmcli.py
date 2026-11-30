@@ -1877,7 +1877,6 @@ class Nmcli:
                     "bridge.forward-delay": self.forwarddelay,
                     "bridge.hello-time": self.hellotime,
                     "bridge.max-age": self.maxage,
-                    "bridge.priority": self.priority,
                     "bridge.stp": self.stp,
                 }
             )
@@ -2379,9 +2378,11 @@ class Nmcli:
         else:
             ifname = self.ifname
 
-        options = {
-            "connection.interface-name": ifname,
-        }
+        # nmcli only turns the special value '*' into "no interface name" when it is passed with the 'ifname' alias.
+        if ifname == "*":
+            options = {"ifname": ifname}
+        else:
+            options = {"connection.interface-name": ifname}
 
         # VPN doesn't need an interface but if sended it must be a valid interface.
         if self.type == "vpn" and self.ifname is None:
@@ -2551,6 +2552,14 @@ class Nmcli:
         wake_on_wlan_re = re.compile("0x([0-9A-Fa-f]+)")
         vpn_data_sep_re = re.compile(r"\s*=\s*")
         for key, value in options.items():
+            if key == "connection.interface-name" and value == "*":
+                # '*' means that the connection is not bound to any interface name
+                current_value = conn_info.get(key)
+                changed |= current_value is not None
+                diff_before[key] = current_value
+                diff_after[key] = None
+                continue
+
             # We can't just do `if not value` because then if there's a value
             # of 0 specified as an integer it'll be interpreted as empty when
             # it actually isn't.

@@ -41,13 +41,8 @@ _value:
 import typing as t
 from collections.abc import Callable
 
-from ansible.errors import AnsibleFilterError
+from ansible.errors import AnsibleFilterError, AnsiblePluginRemovedError
 from ansible.plugins.loader import action_loader, module_loader
-
-try:
-    from ansible.errors import AnsiblePluginRemovedError
-except ImportError:
-    AnsiblePluginRemovedError = Exception  # type: ignore
 
 
 def a_module(term: t.Any) -> bool:
