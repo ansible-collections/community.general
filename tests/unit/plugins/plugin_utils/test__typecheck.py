@@ -137,6 +137,38 @@ TEST__GET_TYPE_CHECKER: list[
                 None,
             ),
             (
+                bytearray(),
+                "<class 'bytearray'>",
+            ),
+            (
+                "",
+                "<class 'str'>",
+            ),
+            (
+                None,
+                "<class 'NoneType'>",
+            ),
+        ],
+    ),
+    (
+        bytearray,
+        "a byte array",
+        "byte array",
+        "byte arrays",
+        [
+            (
+                b"foo",
+                "<class 'bytes'>",
+            ),
+            (
+                bytearray(),
+                None,
+            ),
+            (
+                bytearray([1, 2, 3, 4]),
+                None,
+            ),
+            (
                 "",
                 "<class 'str'>",
             ),

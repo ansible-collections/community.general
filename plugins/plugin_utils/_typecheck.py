@@ -97,6 +97,8 @@ def _get_type_checker(annotation: t.Any) -> tuple[str, str, str, _Checker]:
         return "a string", "string", "strings", lambda v: None if isinstance(v, str) else str(type(v))
     if annotation in ("bytes", bytes):
         return "a byte string", "byte string", "byte strings", lambda v: None if isinstance(v, bytes) else str(type(v))
+    if annotation in ("bytearray", bytearray):
+        return "a byte array", "byte array", "byte arrays", lambda v: None if isinstance(v, bytearray) else str(type(v))
     if annotation in ("bool", bool):
         return "a boolean", "boolean", "booleans", lambda v: None if isinstance(v, bool) else str(type(v))
     if annotation is Sequence:
