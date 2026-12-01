@@ -44,12 +44,14 @@ _value:
   type: string
 """
 
+import typing as t
 from unicodedata import normalize
 
-from ansible.errors import AnsibleFilterError, AnsibleTypeError
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 
-def unicode_normalize(data, form="NFC"):
+@filter_type_checking()
+def unicode_normalize(data: str, form: t.Literal["NFC", "NFD", "NFKC", "NFKD"] = "NFC") -> str:
     """Applies normalization to 'unicode' strings.
 
     Args:
@@ -60,13 +62,6 @@ def unicode_normalize(data, form="NFC"):
     Returns:
         A normalized unicode string of the specified 'form'.
     """
-
-    if not isinstance(data, str):
-        raise AnsibleTypeError(f"{type(data)} is not a valid input type")
-
-    if form not in ("NFC", "NFD", "NFKC", "NFKD"):
-        raise AnsibleFilterError(f"{form!r} is not a valid form")
-
     return normalize(form, data)
 
 

@@ -19,7 +19,8 @@
   ansible.builtin.assert:
     that:
       - _bad_random_mac_filter is failed
-      - "_bad_random_mac_filter.msg is search('Invalid value type (.*int.*) for random_mac .*')"
+      - >-
+        _bad_random_mac_filter.msg is search("The filter input of filter community.general.random_mac must be a string, got <class 'int'>")
 
 - name: Test random_mac filter bad argument value
   ansible.builtin.debug:
@@ -31,7 +32,8 @@
   ansible.builtin.assert:
     that:
       - _bad_random_mac_filter is failed
-      - "_bad_random_mac_filter.msg is search('Invalid value (.*) for random_mac: .* not hexa byte')"
+      - >-
+        _bad_random_mac_filter.msg is search("Invalid value (.*) for random_mac: .* not hexa byte")
 
 - name: Test random_mac filter prefix too big
   ansible.builtin.debug:

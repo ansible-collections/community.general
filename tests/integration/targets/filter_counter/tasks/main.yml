@@ -26,7 +26,7 @@
   ansible.builtin.assert:
     that:
       - res is failed
-      - res.msg is search('Argument for community.general.counter must be a sequence')
+      - res.msg is search('The filter input of filter community.general.counter must be a sequence or a string or a byte string, got')
 
 - name: test fail element not hashable
   ansible.builtin.debug:

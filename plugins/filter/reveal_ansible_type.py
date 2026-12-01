@@ -129,10 +129,15 @@ _value:
   type: str
 """
 
+import typing as t
+from collections.abc import Mapping
+
 from ansible_collections.community.general.plugins.plugin_utils._ansible_type import _ansible_type
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 
-def reveal_ansible_type(data, alias=None):
+@filter_type_checking()
+def reveal_ansible_type(data: t.Any, alias: Mapping[str, str] | None = None):
     """Returns data type"""
 
     # TODO: expose use_native_type parameter

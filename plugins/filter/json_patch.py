@@ -9,6 +9,8 @@ from json import loads
 
 from ansible.errors import AnsibleFilterError
 
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
+
 if t.TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -27,19 +29,20 @@ OPERATIONS_NEEDING_FROM = ["copy", "move"]
 OPERATIONS_NEEDING_VALUE = ["add", "replace", "test"]
 
 
+FromExtra = t.TypedDict('FromExtra', {'from': t.NotRequired[str]})
+
+
 class FilterModule:
     """Filter plugin."""
 
-    def check_json_object(self, filter_name: str, object_name: str, inp: t.Any):
+    def check_json_object(
+        self, filter_name: str, object_name: str, inp: str | list | dict | bytes | bytearray
+    ) -> t.Any:
         if isinstance(inp, (str, bytes, bytearray)):
             try:
                 return loads(inp)
             except Exception as e:
                 raise AnsibleFilterError(f"{filter_name}: could not decode JSON from {object_name}: {e}") from e
-
-        if not isinstance(inp, (list, dict)):
-            raise AnsibleFilterError(f"{filter_name}: {object_name} is not dictionary, list or string")
-
         return inp
 
     def check_patch_arguments(self, filter_name: str, args: dict):
@@ -58,13 +61,17 @@ class FilterModule:
             if not isinstance(args["from"], str):
                 raise AnsibleFilterError(f"{filter_name}: 'from' argument is not a string")
 
+    @filter_type_checking()
     def json_patch(
         self,
         inp: str | list | dict | bytes | bytearray,
         op: str,
         path: str,
         value: t.Any = None,
-        **kwargs: dict,
+        *,
+        fail_test: bool = False,
+        # We cannot use 'from' directly, since it's a Python keyword
+        **kwargs: t.Unpack[FromExtra],
     ) -> t.Any:
         if not HAS_LIB:
             raise AnsibleFilterError(
@@ -72,17 +79,10 @@ class FilterModule:
             ) from JSONPATCH_IMPORT_ERROR
 
         args: dict[str, t.Any] = {"op": op, "path": path}
-        from_arg = kwargs.pop("from", None)
-        fail_test = kwargs.pop("fail_test", False)
-
-        if kwargs:
-            raise AnsibleFilterError(f"json_patch: unexpected keywords arguments: {', '.join(sorted(kwargs))}")
-
-        if not isinstance(fail_test, bool):
-            raise AnsibleFilterError("json_patch: 'fail_test' argument is not a bool")
 
         if op in OPERATIONS_NEEDING_VALUE:
             args["value"] = value
+        from_arg = kwargs.get("from", None)
         if op in OPERATIONS_NEEDING_FROM and from_arg is not None:
             args["from"] = from_arg
 
@@ -103,6 +103,7 @@ class FilterModule:
 
         return result
 
+    @filter_type_checking()
     def json_patch_recipe(
         self,
         inp: str | list | dict | bytes | bytearray,
@@ -114,12 +115,6 @@ class FilterModule:
             raise AnsibleFilterError(
                 "You need to install 'jsonpatch' package prior to running 'json_patch_recipe' filter"
             ) from JSONPATCH_IMPORT_ERROR
-
-        if not isinstance(operations, list):
-            raise AnsibleFilterError("json_patch_recipe: 'operations' needs to be a list")
-
-        if not isinstance(fail_test, bool):
-            raise AnsibleFilterError("json_patch: 'fail_test' argument is not a bool")
 
         result = None
 
@@ -139,6 +134,7 @@ class FilterModule:
 
         return result
 
+    @filter_type_checking()
     def json_diff(
         self,
         inp: str | list | dict | bytes | bytearray,
