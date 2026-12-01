@@ -47,7 +47,7 @@
   ansible.builtin.assert:
     that:
       - _escapechar_not_string is failed
-      - _escapechar_not_string.msg is search("escapechar parameter must be a string")
+      - _escapechar_not_string.msg is search("Parameter escapechar of filter community.general.from_csv must be an optional string, got <class 'int'>")
 
 - name: Register result of invalid csv input when strict=False
   ansible.builtin.debug:

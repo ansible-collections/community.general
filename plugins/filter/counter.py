@@ -39,14 +39,12 @@ from collections.abc import Sequence
 
 from ansible.errors import AnsibleFilterError
 
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
-def counter(sequence):
+
+@filter_type_checking()
+def counter(sequence: Sequence | str | bytes) -> dict:
     """Count elements in a sequence. Returns dict with count result."""
-    if not isinstance(sequence, Sequence):
-        raise AnsibleFilterError(
-            f"Argument for community.general.counter must be a sequence (string or list). {sequence} is {type(sequence)}"
-        )
-
     try:
         result = dict(Counter(sequence))
     except TypeError as e:

@@ -64,18 +64,18 @@
     invalid_result: "{{ item.input | community.general.version_sort(item.reverse | default(false), style=item.style | default('loose')) }}"
   loop:
     - input: '2.1'
-      msg: Input must be a list of strings
+      msg: The filter input of filter community.general.version_sort must be an iterable of strings, got
     - input: ['2.1', 2]
-      msg: Input elements must be strings
+      msg: The filter input of filter community.general.version_sort must be an iterable of strings, got
     - input: ['2.1']
       reverse: 'yes'
-      msg: reverse must be a boolean
+      msg: Parameter reverse of filter community.general.version_sort must be a boolean, got
     - input: ['2.1']
       style: bogus
-      msg: style must be one of
+      msg: Parameter style of filter community.general.version_sort must be one of '
     - input: ['2.1']
       style: [natural]
-      msg: style must be one of
+      msg: Parameter style of filter community.general.version_sort must be one of '
   register: invalid_args
   ignore_errors: true
 

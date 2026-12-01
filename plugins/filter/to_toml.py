@@ -18,9 +18,10 @@ except ImportError as imp_exc:
 else:
     TOMLKIT_IMPORT_ERROR = None
 
-from ansible.errors import AnsibleError, AnsibleFilterError
+from ansible.errors import AnsibleError
 
 from ansible_collections.community.general.plugins.plugin_utils._tags import remove_all_tags
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 
 def _stringify_keys(value: t.Any) -> t.Any:
@@ -32,12 +33,11 @@ def _stringify_keys(value: t.Any) -> t.Any:
     return value
 
 
-def to_toml(value: t.Mapping, *, redact_sensitive_values: bool = False) -> str:
+@filter_type_checking()
+def to_toml(value: Mapping, *, redact_sensitive_values: bool = False) -> str:
     """Serialize input as TOML."""
     if TOMLKIT_IMPORT_ERROR:
         raise AnsibleError("tomlkit must be installed to use this plugin") from TOMLKIT_IMPORT_ERROR
-    if not isinstance(value, Mapping):
-        raise AnsibleFilterError("to_toml only accepts dictionaries.")
     return dumps(
         remove_all_tags(_stringify_keys(value), redact_sensitive_values=redact_sensitive_values),
     )

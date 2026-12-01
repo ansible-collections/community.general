@@ -223,7 +223,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a list of column names, got a int" in failure_result.msg
+            "Parameter column_order of filter community.general.to_prettytable must be an optional list of strings, got <class 'int'>" in failure_result.msg
 
 - name: Test empty data with non-list header_names (expect failure)
   block:
@@ -236,7 +236,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a list of header names, got a string" in failure_result.msg
+            "Parameter header_names of filter community.general.to_prettytable must be an optional list of strings, got <class 'str'>" in failure_result.msg
 
 - name: Test empty data with non-dictionary column_alignments (expect failure)
   block:
@@ -249,7 +249,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a dictionary for column_alignments, got a string" in failure_result.msg
+            "Parameter column_alignments of filter community.general.to_prettytable must be an optional dictionary mapping strings to strings, got <class 'str'>" in failure_result.msg
 
 - name: Test empty data with non-string values in column_alignments (expect failure)
   block:
@@ -262,7 +262,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a string for column_alignments value, got a int" in failure_result.msg
+            "Parameter column_alignments of filter community.general.to_prettytable must be an optional dictionary mapping strings to strings, got <class 'int'> for value at key 'name'" in failure_result.msg
 
 - name: Test empty data with invalid alignment value in column_alignments (expect failure)
   block:
@@ -304,7 +304,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a list of dictionaries, got a string" in failure_result.msg
+            "The filter input of filter community.general.to_prettytable must be a list of dictionaries, got <class 'str'>" in failure_result.msg
 
 - name: Test list with non-dictionary items (expect failure)
   block:
@@ -317,7 +317,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected all items in the list to be dictionaries, got a string" in failure_result.msg
+            "The filter input of filter community.general.to_prettytable must be a list of dictionaries, got <class 'str'> at index 0" in failure_result.msg
 
 - name: Test non-list column_order (expect failure)
   block:
@@ -330,7 +330,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a list of column names, got a int" in failure_result.msg
+            "Parameter column_order of filter community.general.to_prettytable must be an optional list of strings, got <class 'int'>" in failure_result.msg
 
 - name: Test non-list header_names (expect failure)
   block:
@@ -343,7 +343,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a list of header names, got a string" in failure_result.msg
+            "Parameter header_names of filter community.general.to_prettytable must be an optional list of strings, got <class 'str'>" in failure_result.msg
 
 - name: Test unknown parameters (expect failure)
   block:
@@ -356,7 +356,7 @@
         that:
           - failure_result is failed
           - >
-            "Unknown parameter(s) for to_prettytable filter: unknown_param" in failure_result.msg
+            "Cannot invoke filter community.general.to_prettytable with these parameters: got an unexpected keyword argument 'unknown_param'" in failure_result.msg
 
 - name: Test both positional args and column_order (expect failure)
   block:
@@ -382,7 +382,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a string for column name, got a int" in failure_result.msg
+            "Variable parameter column_names[2] of filter community.general.to_prettytable must be a string, got <class 'int'>" in failure_result.msg
 
 - name: Test non-string values in column_order (expect failure)
   block:
@@ -395,7 +395,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a string for column name, got a int" in failure_result.msg
+            "Parameter column_order of filter community.general.to_prettytable must be an optional list of strings, got <class 'int'> at index 1" in failure_result.msg
 
 - name: Test non-string values in header_names (expect failure)
   block:
@@ -408,7 +408,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a string for header name, got a int" in failure_result.msg
+            "Parameter header_names of filter community.general.to_prettytable must be an optional list of strings, got <class 'int'> at index 1" in failure_result.msg
 
 - name: Test mismatched sizes of column_order and header_names (expect failure)
   block:
@@ -473,7 +473,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a dictionary for column_alignments, got a string" in failure_result.msg
+            "Parameter column_alignments of filter community.general.to_prettytable must be an optional dictionary mapping strings to strings, got <class 'str'>" in failure_result.msg
 
 - name: Test non-string keys in column_alignments (expect failure)
   block:
@@ -486,7 +486,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a string for column_alignments key, got a int" in failure_result.msg
+            "Parameter column_alignments of filter community.general.to_prettytable must be an optional dictionary mapping strings to strings, got <class 'int'> as a key (value: 123)" in failure_result.msg
 
 - name: Test non-string values in column_alignments (expect failure)
   block:
@@ -499,7 +499,7 @@
         that:
           - failure_result is failed
           - >
-            "Expected a string for column_alignments value, got a int" in failure_result.msg
+            "Parameter column_alignments of filter community.general.to_prettytable must be an optional dictionary mapping strings to strings, got <class 'int'> for value at key 'name'" in failure_result.msg
 
 - name: Test invalid alignment value in column_alignments (expect failure)
   block:

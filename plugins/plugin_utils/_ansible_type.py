@@ -10,11 +10,10 @@ from __future__ import annotations
 import typing as t
 from collections.abc import Mapping
 
-from ansible.errors import AnsibleFilterError
 from ansible.module_utils.datatag import native_type_name as _native_type_name
 
 
-def _atype(data: t.Any, alias: Mapping, *, use_native_type: bool = False) -> str:
+def _atype(data: t.Any, alias: Mapping[str, str], *, use_native_type: bool = False) -> str:
     """
     Returns the name of the type class.
     """
@@ -31,16 +30,13 @@ def _atype(data: t.Any, alias: Mapping, *, use_native_type: bool = False) -> str
     return str(alias.get(data_type, data_type))
 
 
-def _ansible_type(data: t.Any, alias: t.Any, *, use_native_type: bool = False) -> str:
+def _ansible_type(data: t.Any, alias: Mapping[str, str] | None, *, use_native_type: bool = False) -> str:
     """
     Returns the Ansible data type.
     """
 
     if alias is None:
         alias = {}
-
-    if not isinstance(alias, Mapping):
-        raise AnsibleFilterError(f"The argument alias must be a dictionary. {alias!r} is {type(alias)}")
 
     data_type = _atype(data, alias, use_native_type=use_native_type)
 

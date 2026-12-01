@@ -30,6 +30,6 @@
   ansible.builtin.assert:
     that:
       - integer_result is failed
-      - integer_result.msg is search('Invalid value type')
+      - integer_result.msg is search("The filter input of filter community.general.accumulate must be a sequence or a string or a byte string, got <class 'int'>")
       - non_uniform_list_result is failed
       - non_uniform_list_result.msg is search('can only concatenate str')
