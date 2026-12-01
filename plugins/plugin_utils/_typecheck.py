@@ -79,7 +79,7 @@ class _TypedDictChecker:
         hints = t.get_type_hints(typed_dict, include_extras=True)
 
         is_total = getattr(typed_dict, "__total__", True)
-        sentinel = object()
+        sentinel = getattr(t, "NoExtraItems", object())  # NoExtraItems is Python 3.15+
         extra_items = getattr(typed_dict, "__extra_items__", sentinel)
 
         self.extra_checker: _Checker | None = None

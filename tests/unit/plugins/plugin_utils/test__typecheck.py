@@ -854,7 +854,7 @@ def test__get_type_checker_fail(
 
 def test__get_type_checker_fail_2() -> None:
     # TODO: Handle this better.
-    with pytest.raises(RecursionError, match="^maximum recursion depth exceeded$"):
+    with pytest.raises(RecursionError, match="^maximum recursion depth exceeded"):
         _get_type_checker(TDTestRecursive)
 
 
