@@ -901,6 +901,8 @@ files:
     maintainers: adralioh
   $modules/ipa_service.py:
     maintainers: cprh
+  $modules/ipa_sysaccount.py:
+    maintainers: cwchristerw
   $modules/ipa_vault.py:
     maintainers: jparrill
   $modules/ipbase_info.py:
