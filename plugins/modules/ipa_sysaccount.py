@@ -62,10 +62,6 @@ extends_documentation_fragment:
   - community.general._ipa.documentation
   - community.general._ipa.connection_notes
   - community.general._attributes
-
-requirements:
-  - base64
-  - hashlib
 """
 
 EXAMPLES = r"""
@@ -104,8 +100,6 @@ sysaccount:
   type: dict
 """
 
-import base64
-import hashlib
 import traceback
 
 from ansible.module_utils.basic import AnsibleModule
