@@ -7,19 +7,17 @@ from __future__ import annotations
 
 DOCUMENTATION = r"""
 module: drweb_ctl
-version_added: 13.6.0
+version_added: "14.0.0"
 short_description: Manage Dr.Web antivirus through drweb-ctl
 description:
   - Perform state-changing operations in Dr.Web for Unix through the
     C(drweb-ctl) command-line utility.
   - Supports virus database updates, on-demand scanning, configuration
     reload and setting configuration keys.
-  - For operations that only retrieve information (license, application
-    and virus database information, threats, quarantine, showing
-    configuration values and reading logs), use the
-    M(community.general.drweb_info) module.
 author:
   - "Aleksandr Gabidullin (@a-gabidullin)"
+seealso:
+  - module: community.general.drweb_ctl_info
 requirements:
   - drweb-ctl >= 11.0
 extends_documentation_fragment:
@@ -31,7 +29,6 @@ attributes:
         executing the command.
       - C(cfset) checks the current configuration value and reports whether
         a change would be required.
-      - C(scan) is not executed in check mode.
     support: full
   diff_mode:
     support: none
@@ -94,8 +91,9 @@ EXAMPLES = r"""
 RETURN = r"""
 drweb_version:
   description:
-    - Dr.Web version reported by C(drweb-ctl --version).
-  returned: when a command is executed
+    - Installed Dr.Web version, obtained from C(drweb-ctl --version).
+    - V(unknown) if the version cannot be determined.
+  returned: on success outside check mode
   type: str
   sample: "13.0.0"
 cmd:
@@ -108,36 +106,21 @@ cmd:
     - /opt/drweb.com/bin/drweb-ctl
     - scan
     - /opt/drweb_work/admin
-rc:
-  description:
-    - Return code of the C(drweb-ctl) invocation.
-  returned: when a command is executed
-  type: int
-stdout:
-  description:
-    - Raw stdout of the command.
-  returned: when a command is executed
-  type: str
-stderr:
-  description:
-    - Raw stderr of the command.
-  returned: when a command is executed
-  type: str
 scan_result:
   description:
     - Best-effort parsed scan summary.
-  returned: when O(command=scan)
+  returned: when O(command=scan) and check mode is disabled
   type: dict
 current_value:
   description:
     - Current value of the configuration key before change.
-  returned: when O(command=cfset)
+  returned: when O(command=cfset) and no change was applied
   type: str
   sample: "info"
 desired_value:
   description:
     - Desired value of the configuration key.
-  returned: when O(command=cfset) and check mode is enabled
+  returned: when O(command=cfset) would change the value in check mode
   type: str
   sample: "debug"
 """
@@ -147,11 +130,10 @@ import re
 
 from ansible.module_utils.basic import AnsibleModule
 
-VERSION_RE = re.compile(r"(\d+\.\d+(?:\.\d+){0,2})")
-KV_RE = re.compile(r"^\s*([^:=]+?)\s*[:=]\s*(.*?)\s*$")
+from ansible_collections.community.general.plugins.module_utils.drweb import get_drweb_version, iter_config_values
 
 
-class DrwebCtlModule:
+class DrWebCtlModule:
     """Dr.Web controller using drweb-ctl (state-changing commands only)."""
 
     SIDE_EFFECT_COMMANDS = {"update", "reload"}
@@ -165,43 +147,20 @@ class DrwebCtlModule:
         self.parameter = self.params["parameter"]
         self.value = self.params["value"]
 
-    def get_drweb_version(self) -> str:
-        rc, stdout, _stderr = self.module.run_command(
-            [self.drweb_bin, "--version"],
-            check_rc=False,
-        )
-        if rc == 0 and stdout:
-            match = VERSION_RE.search(stdout)
-            if match:
-                return match.group(1)
-        return "unknown"
-
     def validate_parameters(self) -> None:
+        if self.command == "scan" and not os.path.exists(self.path):
+            self.module.fail_json(msg=f"Scan path does not exist: {self.path}")
+
+        if self.command == "cfset" and not self.parameter.strip():
+            self.module.fail_json(msg="'parameter' must not be empty when command=cfset")
+
+    def build_command(self) -> list[str]:
+        cmd = [self.drweb_bin, self.command]
         if self.command == "scan":
-            if not self.path:
-                self.module.fail_json(msg="'path' is required when command=scan")
-            if not os.path.exists(self.path):
-                self.module.fail_json(msg=f"Scan path does not exist: {self.path}")
-
-        if self.command == "cfset":
-            if not self.parameter:
-                self.module.fail_json(msg="'parameter' is required when command=cfset")
-            if self.value is None:
-                self.module.fail_json(msg="'value' is required when command=cfset")
-
-    def build_command(self, command: str | None = None) -> list[str]:
-        command = command or self.command
-
-        if command in self.SIDE_EFFECT_COMMANDS:
-            return [self.drweb_bin, command]
-
-        if command == "scan":
-            return [self.drweb_bin, "scan", self.path]
-
-        if command == "cfset":
-            return [self.drweb_bin, "cfset", self.parameter, str(self.value)]
-
-        self.module.fail_json(msg=f"Unsupported command: {command}")
+            cmd.append(self.path)
+        elif self.command == "cfset":
+            cmd.extend([self.parameter, self.value])
+        return cmd
 
     @staticmethod
     def parse_scan(stdout: str) -> dict[str, object]:
@@ -236,14 +195,13 @@ class DrwebCtlModule:
     @staticmethod
     def parse_cfvalue(stdout: str, parameter: str) -> str | None:
         expected = parameter.strip()
-        for line in stdout.splitlines():
-            match = KV_RE.match(line)
-            if match and match.group(1).strip() == expected:
-                return match.group(2).strip()
+        for key, value in iter_config_values(stdout):
+            if key == expected:
+                return value
         return None
 
     def get_current_cfvalue(self) -> str | None:
-        _rc, stdout, _stderr = self.module.run_command(
+        dummy, stdout, dummy = self.module.run_command(
             [self.drweb_bin, "cfshow", self.parameter],
             check_rc=True,
         )
@@ -259,7 +217,7 @@ class DrwebCtlModule:
             "stdout": stdout,
             "stderr": stderr,
             "cmd": cmd,
-            "drweb_version": self.get_drweb_version(),
+            "drweb_version": get_drweb_version(self.module, self.drweb_bin),
         }
 
         if self.command == "scan":
@@ -269,8 +227,8 @@ class DrwebCtlModule:
 
     def execute_cfset(self) -> dict[str, object]:
         current_value = self.get_current_cfvalue()
-        desired_value = str(self.value)
-        cmd = self.build_command("cfset")
+        desired_value = self.value
+        cmd = self.build_command()
 
         if current_value == desired_value:
             result: dict[str, object] = {
@@ -279,7 +237,7 @@ class DrwebCtlModule:
                 "current_value": current_value,
             }
             if not self.module.check_mode:
-                result["drweb_version"] = self.get_drweb_version()
+                result["drweb_version"] = get_drweb_version(self.module, self.drweb_bin)
             return result
 
         if self.module.check_mode:
@@ -297,7 +255,7 @@ class DrwebCtlModule:
             "stdout": stdout,
             "stderr": stderr,
             "cmd": cmd,
-            "drweb_version": self.get_drweb_version(),
+            "drweb_version": get_drweb_version(self.module, self.drweb_bin),
         }
 
     def apply(self) -> dict[str, object]:
@@ -337,11 +295,15 @@ def main() -> None:
             parameter=dict(type="str"),
             value=dict(type="str"),
         ),
+        required_if=[
+            ("command", "scan", ["path"]),
+            ("command", "cfset", ["parameter", "value"]),
+        ],
         supports_check_mode=True,
     )
 
     drweb_bin = module.get_bin_path("drweb-ctl", required=True)
-    drweb_module = DrwebCtlModule(module, drweb_bin)
+    drweb_module = DrWebCtlModule(module, drweb_bin)
     result = drweb_module.apply()
     module.exit_json(**result)
 

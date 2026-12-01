@@ -7,30 +7,13 @@ from __future__ import annotations
 import unittest
 from unittest.mock import Mock, patch
 
-from ansible_collections.community.general.plugins.modules import drweb_info
+from ansible_collections.community.general.plugins.modules import drweb_ctl_info
 
 
-class TestDrwebCtlInfoModule(unittest.TestCase):
-    """Unit tests for the drweb_info module."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.mock_ansible_basic = Mock()
-        cls.mock_ansible_basic.AnsibleModule = Mock()
-
-        cls.patcher_basic = patch.dict(
-            "sys.modules",
-            {"ansible.module_utils.basic": cls.mock_ansible_basic},
-        )
-        cls.patcher_basic.start()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.patcher_basic.stop()
+class TestDrWebCtlInfoModule(unittest.TestCase):
+    """Unit tests for the drweb_ctl_info module."""
 
     def setUp(self):
-        self.mock_ansible_basic.AnsibleModule.reset_mock()
-
         self.mock_module = Mock()
         self.mock_module.params = {}
         self.mock_module.fail_json = Mock(side_effect=Exception("fail_json called"))
@@ -38,8 +21,6 @@ class TestDrwebCtlInfoModule(unittest.TestCase):
         self.mock_module.check_mode = False
         self.mock_module.get_bin_path = Mock(return_value="/opt/drweb.com/bin/drweb-ctl")
         self.mock_module.run_command = Mock(return_value=(0, "", ""))
-
-        self.mock_ansible_basic.AnsibleModule.return_value = self.mock_module
 
     def _setup_module_params(self, **params):
         default_params = {
@@ -51,7 +32,7 @@ class TestDrwebCtlInfoModule(unittest.TestCase):
         self.mock_module.params = default_params
 
     def _module(self):
-        return drweb_info.DrwebCtlInfoModule(
+        return drweb_ctl_info.DrWebCtlInfoModule(
             self.mock_module,
             self.mock_module.get_bin_path.return_value,
         )
@@ -164,6 +145,32 @@ class TestDrwebCtlInfoModule(unittest.TestCase):
             ["/opt/drweb.com/bin/drweb-ctl", "cfshow", "Update.LogLevel"],
         )
 
+    def test_cfshow_without_parameter(self):
+        self._setup_module_params(command="cfshow")
+        self.mock_module.run_command.side_effect = [
+            (0, "Update.LogLevel = info\nScan.LogLevel: debug\n", ""),
+            (0, "Dr.Web 13.0.0", ""),
+        ]
+
+        result = self._module().apply()
+
+        self.assertEqual(result["cfvalue"], "Update.LogLevel = info\nScan.LogLevel: debug")
+        self.assertEqual(self._command(), ["/opt/drweb.com/bin/drweb-ctl", "cfshow"])
+
+    def test_appinfo_in_check_mode(self):
+        self._setup_module_params(command="appinfo")
+        self.mock_module.check_mode = True
+        self.mock_module.run_command.side_effect = [
+            (0, "Version = 13.0.0\n", ""),
+            (0, "Dr.Web 13.0.0", ""),
+        ]
+
+        result = self._module().apply()
+
+        self.assertFalse(result["changed"])
+        self.assertEqual(result["appinfo"], {"Version": "13.0.0"})
+        self.assertEqual(self._command(), ["/opt/drweb.com/bin/drweb-ctl", "appinfo"])
+
     def test_cfshow_empty_parameter(self):
         self._setup_module_params(command="cfshow", parameter="")
         with self.assertRaises(Exception) as context:
@@ -212,7 +219,7 @@ class TestDrwebCtlInfoModule(unittest.TestCase):
 
     # -------------------------------------------------------------------- bin
 
-    @patch("ansible_collections.community.general.plugins.modules.drweb_info.AnsibleModule")
+    @patch("ansible_collections.community.general.plugins.modules.drweb_ctl_info.AnsibleModule")
     def test_drweb_ctl_not_installed(self, mock_ansible_module):
         mock_module = Mock()
 
@@ -225,6 +232,6 @@ class TestDrwebCtlInfoModule(unittest.TestCase):
         mock_ansible_module.return_value = mock_module
 
         with self.assertRaises(SystemExit) as context:
-            drweb_info.main()
+            drweb_ctl_info.main()
 
         self.assertIn("fail_json called", str(context.exception))

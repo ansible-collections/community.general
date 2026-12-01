@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-import os
-import shutil
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -13,31 +11,10 @@ from unittest.mock import Mock, patch
 from ansible_collections.community.general.plugins.modules import drweb_ctl
 
 
-class TestDrwebCtlModule(unittest.TestCase):
+class TestDrWebCtlModule(unittest.TestCase):
     """Unit tests for the drweb_ctl module."""
 
-    @classmethod
-    def setUpClass(cls):
-        cls.test_dir = tempfile.mkdtemp()
-
-        cls.mock_ansible_basic = Mock()
-        cls.mock_ansible_basic.AnsibleModule = Mock()
-
-        cls.patcher_basic = patch.dict(
-            "sys.modules",
-            {"ansible.module_utils.basic": cls.mock_ansible_basic},
-        )
-        cls.patcher_basic.start()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.patcher_basic.stop()
-        if os.path.exists(cls.test_dir):
-            shutil.rmtree(cls.test_dir)
-
     def setUp(self):
-        self.mock_ansible_basic.AnsibleModule.reset_mock()
-
         self.mock_module = Mock()
         self.mock_module.params = {}
         self.mock_module.fail_json = Mock(side_effect=Exception("fail_json called"))
@@ -46,10 +23,9 @@ class TestDrwebCtlModule(unittest.TestCase):
         self.mock_module.get_bin_path = Mock(return_value="/opt/drweb.com/bin/drweb-ctl")
         self.mock_module.run_command = Mock(return_value=(0, "", ""))
 
-        self.mock_ansible_basic.AnsibleModule.return_value = self.mock_module
-
-        self.scan_path = os.path.join(self.test_dir, "scanme")
-        os.makedirs(self.scan_path, exist_ok=True)
+        test_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(test_dir.cleanup)
+        self.scan_path = test_dir.name
 
     def _setup_module_params(self, **params):
         default_params = {
@@ -62,7 +38,7 @@ class TestDrwebCtlModule(unittest.TestCase):
         self.mock_module.params = default_params
 
     def _module(self):
-        return drweb_ctl.DrwebCtlModule(
+        return drweb_ctl.DrWebCtlModule(
             self.mock_module,
             self.mock_module.get_bin_path.return_value,
         )
@@ -83,6 +59,7 @@ class TestDrwebCtlModule(unittest.TestCase):
 
         self.assertTrue(result["changed"])
         self.assertEqual(result["rc"], 0)
+        self.assertEqual(result["drweb_version"], "13.0.0")
         self.assertEqual(
             self._command(),
             ["/opt/drweb.com/bin/drweb-ctl", "update"],
@@ -130,13 +107,6 @@ class TestDrwebCtlModule(unittest.TestCase):
             ["/opt/drweb.com/bin/drweb-ctl", "scan", self.scan_path],
         )
         self.mock_module.run_command.assert_not_called()
-
-    def test_scan_missing_path(self):
-        self._setup_module_params(command="scan", path=None)
-        with self.assertRaises(Exception) as context:
-            self._module().apply()
-        self.assertIn("fail_json called", str(context.exception))
-        self.mock_module.fail_json.assert_called_with(msg="'path' is required when command=scan")
 
     def test_scan_nonexistent_path(self):
         self._setup_module_params(command="scan", path="/nonexistent/path")
@@ -223,20 +193,6 @@ class TestDrwebCtlModule(unittest.TestCase):
         self.assertEqual(result["current_value"], "debug")
         self.assertEqual(self.mock_module.run_command.call_count, 1)
 
-    def test_cfset_missing_parameter(self):
-        self._setup_module_params(command="cfset", parameter=None, value="debug")
-        with self.assertRaises(Exception) as context:
-            self._module().apply()
-        self.assertIn("fail_json called", str(context.exception))
-        self.mock_module.fail_json.assert_called_with(msg="'parameter' is required when command=cfset")
-
-    def test_cfset_missing_value(self):
-        self._setup_module_params(command="cfset", parameter="Update.LogLevel", value=None)
-        with self.assertRaises(Exception) as context:
-            self._module().apply()
-        self.assertIn("fail_json called", str(context.exception))
-        self.mock_module.fail_json.assert_called_with(msg="'value' is required when command=cfset")
-
     # ---------------------------------------------------------------- reload
 
     def test_reload(self):
@@ -260,6 +216,35 @@ class TestDrwebCtlModule(unittest.TestCase):
         self.assertTrue(result["changed"])
         self.assertEqual(result["cmd"], ["/opt/drweb.com/bin/drweb-ctl", "reload"])
         self.mock_module.run_command.assert_not_called()
+
+    def test_update_when_version_is_unavailable(self):
+        self._setup_module_params(command="update")
+        self.mock_module.run_command.side_effect = [(0, "", ""), (1, "", "version unavailable")]
+
+        result = self._module().apply()
+
+        self.assertTrue(result["changed"])
+        self.assertEqual(result["drweb_version"], "unknown")
+
+    def test_cfset_rejects_blank_parameter(self):
+        self._setup_module_params(command="cfset", parameter=" ", value="debug")
+        with self.assertRaisesRegex(Exception, "fail_json called"):
+            self._module().apply()
+        self.mock_module.fail_json.assert_called_once_with(msg="'parameter' must not be empty when command=cfset")
+        self.mock_module.run_command.assert_not_called()
+
+    @patch.object(drweb_ctl, "AnsibleModule")
+    def test_main_declares_required_if(self, mock_ansible_module):
+        self._setup_module_params(command="update")
+        mock_ansible_module.return_value = self.mock_module
+
+        drweb_ctl.main()
+
+        self.assertEqual(
+            mock_ansible_module.call_args.kwargs["required_if"],
+            [("command", "scan", ["path"]), ("command", "cfset", ["parameter", "value"])],
+        )
+        self.mock_module.exit_json.assert_called_once()
 
     # -------------------------------------------------------------------- bin
 

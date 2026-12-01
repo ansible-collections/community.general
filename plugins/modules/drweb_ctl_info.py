@@ -6,19 +6,18 @@
 from __future__ import annotations
 
 DOCUMENTATION = r"""
-module: drweb_info
-version_added: 13.6.0
+module: drweb_ctl_info
+version_added: "14.0.0"
 short_description: Query Dr.Web antivirus through drweb-ctl
 description:
   - Retrieve information from Dr.Web for Unix through the C(drweb-ctl)
     command-line utility.
   - Supports license, application, virus database, threat, quarantine,
     configuration and log information.
-  - For operations that change state (updating virus databases, scanning,
-    reloading configuration, setting configuration keys), use the
-    M(community.general.drweb_ctl) module.
 author:
   - "Aleksandr Gabidullin (@a-gabidullin)"
+seealso:
+  - module: community.general.drweb_ctl
 requirements:
   - drweb-ctl >= 11.0
 extends_documentation_fragment:
@@ -60,36 +59,36 @@ options:
 
 EXAMPLES = r"""
 - name: Get Dr.Web license information
-  community.general.drweb_info:
+  community.general.drweb_ctl_info:
     command: license
   register: drweb_license
 
 - name: Show installed Dr.Web application information
-  community.general.drweb_info:
+  community.general.drweb_ctl_info:
     command: appinfo
 
 - name: Show virus database information
-  community.general.drweb_info:
+  community.general.drweb_ctl_info:
     command: baseinfo
   register: baseinfo
 
 - name: Show detected threats
-  community.general.drweb_info:
+  community.general.drweb_ctl_info:
     command: threats
   register: threats
 
 - name: Show quarantine
-  community.general.drweb_info:
+  community.general.drweb_ctl_info:
     command: quarantine
 
 - name: Show one configuration value
-  community.general.drweb_info:
+  community.general.drweb_ctl_info:
     command: cfshow
     parameter: Update.LogLevel
   register: cf
 
 - name: Show the last 50 log lines
-  community.general.drweb_info:
+  community.general.drweb_ctl_info:
     command: log
     lines: 50
   register: drweb_log
@@ -98,8 +97,9 @@ EXAMPLES = r"""
 RETURN = r"""
 drweb_version:
   description:
-    - Dr.Web version reported by C(drweb-ctl --version).
-  returned: always
+    - Installed Dr.Web version, obtained from C(drweb-ctl --version).
+    - V(unknown) if the version cannot be determined.
+  returned: on success
   type: str
   sample: "13.0.0"
 license:
@@ -142,15 +142,12 @@ log_lines:
   elements: str
 """
 
-import re
-
 from ansible.module_utils.basic import AnsibleModule
 
-VERSION_RE = re.compile(r"(\d+\.\d+(?:\.\d+){0,2})")
-KV_RE = re.compile(r"^\s*([^:=]+?)\s*[:=]\s*(.*?)\s*$")
+from ansible_collections.community.general.plugins.module_utils.drweb import get_drweb_version, iter_config_values
 
 
-class DrwebCtlInfoModule:
+class DrWebCtlInfoModule:
     """Dr.Web information module using drweb-ctl (read-only commands)."""
 
     def __init__(self, module: AnsibleModule, drweb_bin: str) -> None:
@@ -161,17 +158,6 @@ class DrwebCtlInfoModule:
         self.parameter = self.params["parameter"]
         self.lines = self.params["lines"]
 
-    def get_drweb_version(self) -> str:
-        rc, stdout, _stderr = self.module.run_command(
-            [self.drweb_bin, "--version"],
-            check_rc=False,
-        )
-        if rc == 0 and stdout:
-            match = VERSION_RE.search(stdout)
-            if match:
-                return match.group(1)
-        return "unknown"
-
     def validate_parameters(self) -> None:
         if self.command == "cfshow":
             if self.parameter is not None and not self.parameter:
@@ -181,33 +167,17 @@ class DrwebCtlInfoModule:
             self.module.fail_json(msg="'lines' must be greater than zero when command=log")
 
     def build_command(self) -> list[str]:
-        if self.command in {"license", "appinfo", "baseinfo", "threats", "quarantine"}:
-            return [self.drweb_bin, self.command]
-
-        if self.command == "cfshow":
-            cmd = [self.drweb_bin, "cfshow"]
-            if self.parameter:
-                cmd.append(self.parameter)
-            return cmd
-
-        if self.command == "log":
-            return [self.drweb_bin, "log", "-s", str(self.lines)]
-
-        self.module.fail_json(msg=f"Unsupported command: {self.command}")
-
-    @staticmethod
-    def parse_kv(stdout: str) -> dict[str, str]:
-        result: dict[str, str] = {}
-        for line in stdout.splitlines():
-            match = KV_RE.match(line)
-            if match:
-                result[match.group(1).strip()] = match.group(2).strip()
-        return result
+        cmd = [self.drweb_bin, self.command]
+        if self.command == "cfshow" and self.parameter is not None:
+            cmd.append(self.parameter)
+        elif self.command == "log":
+            cmd.extend(["-s", str(self.lines)])
+        return cmd
 
     @staticmethod
     def parse_baseinfo(stdout: str) -> dict[str, object]:
         result: dict[str, object] = {}
-        result.update(DrwebCtlInfoModule.parse_kv(stdout))
+        result.update(iter_config_values(stdout))
         result["loaded"] = "Virus databases are not loaded" not in stdout
         return result
 
@@ -239,17 +209,17 @@ class DrwebCtlInfoModule:
 
     def execute(self) -> dict[str, object]:
         cmd = self.build_command()
-        _rc, stdout, _stderr = self.module.run_command(cmd, check_rc=False)
+        dummy, stdout, dummy = self.module.run_command(cmd, check_rc=False)
 
         result: dict[str, object] = {
             "changed": False,
-            "drweb_version": self.get_drweb_version(),
+            "drweb_version": get_drweb_version(self.module, self.drweb_bin),
         }
 
         if self.command == "license":
-            result["license"] = self.parse_kv(stdout)
+            result["license"] = dict(iter_config_values(stdout))
         elif self.command == "appinfo":
-            result["appinfo"] = self.parse_kv(stdout)
+            result["appinfo"] = dict(iter_config_values(stdout))
         elif self.command == "baseinfo":
             result["baseinfo"] = self.parse_baseinfo(stdout)
         elif self.command == "threats":
@@ -291,7 +261,7 @@ def main() -> None:
     )
 
     drweb_bin = module.get_bin_path("drweb-ctl", required=True)
-    drweb_module = DrwebCtlInfoModule(module, drweb_bin)
+    drweb_module = DrWebCtlInfoModule(module, drweb_bin)
     result = drweb_module.apply()
     module.exit_json(**result)
 
