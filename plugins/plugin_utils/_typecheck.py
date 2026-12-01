@@ -78,17 +78,16 @@ class _TypedDictChecker:
         self.strict = strict
         hints = t.get_type_hints(typed_dict, include_extras=True)
 
-        is_total = getattr(typed_dict, "__total__", True)
-        sentinel = getattr(t, "NoExtraItems", object())  # NoExtraItems is Python 3.15+
-        extra_items = getattr(typed_dict, "__extra_items__", sentinel)
-
         self.extra_checker: _Checker | None = None
         self.extra_name = ""
+        sentinel = getattr(t, "NoExtraItems", object())  # NoExtraItems is Python 3.15+
+        extra_items = getattr(typed_dict, "__extra_items__", sentinel)  # __extra_items is Python 3.15+
         if extra_items is not sentinel:
             self.extra_name, _name_one, _name_many, self.extra_checker = _get_type_checker(extra_items)
 
         keys: dict[str, tuple[bool, str, _Checker]] = {}
         required_keys: list[str] = []
+        is_total = getattr(typed_dict, "__total__", True)  # should always be there
         for key, annotation in hints.items():
             origin = t.get_origin(annotation)
             required = is_total
@@ -325,21 +324,12 @@ def _create_checker(
     if type_hint is _no_type_hint or type_hint is t.Any:
         return None
 
-    def wrap(call: t.Callable[[], _R]) -> _R:
-        try:
-            return call()
-        except (TypeError, RecursionError) as exc:
-            raise TypeError(
-                f"Unsupported type annotation {parameter.annotation!r} ({type_hint!r})"
-                f" for parameter {parameter.name} of {plugin_type} {fqcn}: {exc}"
-            ) from exc
-
     if parameter.kind == Parameter.VAR_KEYWORD:
         origin = t.get_origin(type_hint)
         if origin is t.Unpack:
             packed = t.get_args(type_hint)[0]
             if t.is_typeddict(packed):
-                td_checker = wrap(lambda: _TypedDictChecker(packed))
+                td_checker = _TypedDictChecker(packed)
                 _name_a, name_one, _name_many = td_checker.get_names()
 
                 def td_kwargs_checker(value: Mapping[str, t.Any]) -> None:
@@ -352,7 +342,7 @@ def _create_checker(
 
                 return td_kwargs_checker
 
-    name_a, _name_one, _name_many, checker = wrap(lambda: _get_type_checker(type_hint))
+    name_a, _name_one, _name_many, checker = _get_type_checker(type_hint)
     if parameter.kind == Parameter.VAR_POSITIONAL:
 
         def args_checker(value: tuple[t.Any, ...]) -> None:
@@ -406,16 +396,23 @@ def _add_type_checking(
         fqcn = f"{collection_name}.{name or f.__name__}"
         checkers: dict[str, Callable[[t.Any], None]] = {}
         for index, (pname, param) in enumerate(sig.parameters.items()):
-            checker = _create_checker(
-                param,
-                hints.get(pname, _no_type_hint),
-                fqcn=fqcn,
-                plugin_type=plugin_type,
-                error_class=error_class,
-                input_name=first_parameter_input_name
-                if index == 0 and param.kind in (Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
-                else None,
-            )
+            type_hint = hints.get(pname, _no_type_hint)
+            try:
+                checker = _create_checker(
+                    param,
+                    type_hint,
+                    fqcn=fqcn,
+                    plugin_type=plugin_type,
+                    error_class=error_class,
+                    input_name=first_parameter_input_name
+                    if index == 0 and param.kind in (Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+                    else None,
+                )
+            except (TypeError, RecursionError) as exc:
+                raise TypeError(
+                    f"Unsupported type annotation {param.annotation!r} ({type_hint!r})"
+                    f" for parameter {pname} of {plugin_type} {fqcn}: {exc}"
+                ) from exc
             if checker is not None:
                 checkers[pname] = checker
 
