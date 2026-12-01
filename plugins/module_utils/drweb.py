@@ -14,7 +14,7 @@ KV_RE = re.compile(r"^\s*([^:=]+?)\s*[:=]\s*(.*?)\s*$")
 
 def get_drweb_version(module: AnsibleModule, drweb_bin: str) -> str:
     """Return the installed Dr.Web version, or 'unknown' if unavailable."""
-    rc, stdout, _ = module.run_command([drweb_bin, "--version"], check_rc=False)
+    rc, stdout, dummy = module.run_command([drweb_bin, "--version"], check_rc=False)
     if rc == 0 and stdout:
         match = VERSION_RE.search(stdout)
         if match:
