@@ -560,6 +560,8 @@ files:
   $module_utils/_xml.py:
     labels: xml
     maintainers: Shreyashxredhat dagwieers magnus919 tbielawa
+  $module_utils/drweb.py:
+    maintainers: a-gabidullin
   $modules/aerospike_migrations.py:
     maintainers: Alb0t
   $modules/airbrake_deployment.py:
