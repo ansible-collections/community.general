@@ -164,6 +164,7 @@ def get_user_diff(client, ipa_sysaccount, module_sysaccount):
     result = client.get_diff(ipa_data=ipa_sysaccount, module_data=module_sysaccount)
     return result
 
+
 def ensure(module, client):
     state = module.params["state"]
     name = module.params["uid"]
