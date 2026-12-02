@@ -386,9 +386,9 @@ def _post_monitor(module, options):
 
 
 def _equal_dicts(a, b, ignore_keys):
-    ka = set(a).difference(ignore_keys)
-    kb = set(b).difference(ignore_keys)
-    return ka == kb and all(a[k] == b[k] for k in ka)
+    # The update and list endpoints do not return the same keys, compare the shared ones.
+    keys = set(a).intersection(b).difference(ignore_keys)
+    return all(a[k] == b[k] for k in keys)
 
 
 def _update_monitor(module, monitor, options):
