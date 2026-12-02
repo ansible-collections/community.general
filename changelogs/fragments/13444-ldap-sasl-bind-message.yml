@@ -1,0 +1,2 @@
+minor_changes:
+  - ldap_* modules - state in the failure message that a SASL bind is attempted when ``bind_dn`` is not set, and warn when ``bind_pw`` is ignored (https://github.com/ansible-collections/community.general/issues/4102, https://github.com/ansible-collections/community.general/pull/13444).
