@@ -73,7 +73,10 @@ def test_from_prettytable_empty() -> None:
         ("| a | b |", "expected at least top border"),
         ("+---+\n| a |\n| 1 |\n+---+", "missing or malformed border lines"),
         ("+---+---+\n| a | b |\n+---+\n| 1 | 2 |\n+---+---+", "inconsistent column count in borders"),
-        ("+---+---+\n| a | b |\n+---+---+\n+---+---+---+\n| 1 | 2 |\n+---+---+", "inconsistent column count in row border"),
+        (
+            "+---+---+\n| a | b |\n+---+---+\n+---+---+---+\n| 1 | 2 |\n+---+---+",
+            "inconsistent column count in row border",
+        ),
         ("+---+---+\n| a | b |\n+---+---+\nnot a row\n+---+---+", "Invalid PrettyTable row format"),
         ("+---+---+\n| a | b |\n+---+---+\n| 1 |\n+---+---+", "Column count mismatch"),
         ("+---+---+\n| a | a |\n+---+---+\n| 1 | 2 |\n+---+---+", "Duplicate column names"),

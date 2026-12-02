@@ -84,17 +84,13 @@ def parse_row(line: str, expected_cols: int) -> list[str]:
         raise AnsibleFilterError(f"Invalid PrettyTable row format: {line!r}")
     cells = [cell.strip() for cell in line[1:-1].split("|")]
     if len(cells) != expected_cols:
-        raise AnsibleFilterError(
-            f"Column count mismatch in row {line!r}: expected {expected_cols}, got {len(cells)}"
-        )
+        raise AnsibleFilterError(f"Column count mismatch in row {line!r}: expected {expected_cols}, got {len(cells)}")
     return cells
 
 
 def from_prettytable(data: t.Any, header_names: t.Any = None) -> list[dict[str, str]]:
     if not isinstance(data, str):
-        raise AnsibleFilterError(
-            f"Input for from_prettytable must be a string, got {type(data).__name__}"
-        )
+        raise AnsibleFilterError(f"Input for from_prettytable must be a string, got {type(data).__name__}")
 
     custom_headers: list[str] | None = None
     if header_names is not None:
@@ -112,9 +108,7 @@ def from_prettytable(data: t.Any, header_names: t.Any = None) -> list[dict[str, 
         )
 
     if not BORDER_LINE_RE.match(lines[0]) or not BORDER_LINE_RE.match(lines[2]) or not BORDER_LINE_RE.match(lines[-1]):
-        raise AnsibleFilterError(
-            "Invalid PrettyTable format: missing or malformed border lines"
-        )
+        raise AnsibleFilterError("Invalid PrettyTable format: missing or malformed border lines")
 
     num_cols = lines[0].count("+") - 1
     if lines[2].count("+") - 1 != num_cols or lines[-1].count("+") - 1 != num_cols:
@@ -131,9 +125,7 @@ def from_prettytable(data: t.Any, header_names: t.Any = None) -> list[dict[str, 
         headers = raw_headers
 
     if len(set(headers)) != len(headers):
-        raise AnsibleFilterError(
-            "Duplicate column names found in table header; provide unique header_names"
-        )
+        raise AnsibleFilterError("Duplicate column names found in table header; provide unique header_names")
 
     results: list[dict[str, str]] = []
     for line in lines[3:-1]:
