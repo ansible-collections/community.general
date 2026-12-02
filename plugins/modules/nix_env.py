@@ -8,7 +8,7 @@ from __future__ import annotations
 DOCUMENTATION = r"""
 module: nix_env
 short_description: Manage packages in a Nix user profile
-version_added: "14.1.0"
+version_added: "14.2.0"
 description:
   - Manage packages in a Nix user profile using C(nix-env) as the effective user.
 author:

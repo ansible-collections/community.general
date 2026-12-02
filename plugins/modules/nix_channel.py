@@ -8,7 +8,7 @@ from __future__ import annotations
 DOCUMENTATION = r"""
 module: nix_channel
 short_description: Manage Nix channel subscriptions
-version_added: "14.1.0"
+version_added: "14.2.0"
 description:
   - Manage Nix channel subscriptions using C(nix-channel) as the effective user.
 author:
