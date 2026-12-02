@@ -1,0 +1,80 @@
+---
+# Copyright (c) 2026, Christian Prentice <christian.prentice@proton.me>
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Parse a basic PrettyTable
+  ansible.builtin.assert:
+    that:
+      - table_output | community.general.from_prettytable == expected_rows
+  vars:
+    table_output: |
+      +----+-------+-------+
+      | id | name  | role  |
+      +----+-------+-------+
+      | 1  | Alice | admin |
+      | 2  | Bob   | user  |
+      +----+-------+-------+
+    expected_rows:
+      - id: "1"
+        name: Alice
+        role: admin
+      - id: "2"
+        name: Bob
+        role: user
+
+- name: Parse a PrettyTable with rules between every row
+  ansible.builtin.assert:
+    that:
+      - table_output | community.general.from_prettytable == expected_rows
+  vars:
+    table_output: |
+      +----+-------+
+      | id | name  |
+      +----+-------+
+      | 1  | Alice |
+      +----+-------+
+      | 2  | Bob   |
+      +----+-------+
+    expected_rows:
+      - id: "1"
+        name: Alice
+      - id: "2"
+        name: Bob
+
+- name: Parse a PrettyTable with custom header names
+  ansible.builtin.assert:
+    that:
+      - table_output | community.general.from_prettytable(header_names=['user_id', 'user_name']) == expected_rows
+  vars:
+    table_output: |
+      +----+-------+
+      | id | name  |
+      +----+-------+
+      | 1  | Alice |
+      +----+-------+
+    expected_rows:
+      - user_id: "1"
+        user_name: Alice
+
+- name: Parse an empty PrettyTable
+  ansible.builtin.assert:
+    that:
+      - empty_output | community.general.from_prettytable == []
+  vars:
+    empty_output: ""
+
+- name: Try parsing an invalid table
+  ansible.builtin.debug:
+    var: invalid_output | community.general.from_prettytable
+  vars:
+    invalid_output: |
+      This is not a PrettyTable.
+  register: invalid_result
+  ignore_errors: true
+
+- name: Ensure parsing an invalid table raised an error
+  ansible.builtin.assert:
+    that:
+      - invalid_result is failed
+      - "'Invalid PrettyTable format' in invalid_result.msg"
