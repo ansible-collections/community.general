@@ -7,7 +7,7 @@ from __future__ import annotations
 
 DOCUMENTATION = r"""
 module: drweb_ctl_info
-version_added: "14.0.0"
+version_added: "14.2.0"
 short_description: Query Dr.Web antivirus through drweb-ctl
 description:
   - Retrieve information from Dr.Web for Unix through the C(drweb-ctl)
@@ -131,7 +131,8 @@ quarantine:
   elements: str
 cfvalue:
   description:
-    - Value returned by C(cfshow).
+    - Value of O(parameter), or V(null) if the key does not appear in the command output.
+    - Raw C(cfshow) output with leading and trailing whitespace removed when O(parameter) is omitted.
   returned: when O(command=cfshow)
   type: str
 log_lines:
@@ -144,33 +145,34 @@ log_lines:
 
 from ansible.module_utils.basic import AnsibleModule
 
-from ansible_collections.community.general.plugins.module_utils.drweb import get_drweb_version, iter_config_values
+from ansible_collections.community.general.plugins.module_utils._drweb import (
+    DrWebModule,
+    get_config_value,
+    get_drweb_version,
+    iter_config_values,
+    read_output,
+    validate_config_parameter,
+)
 
 
-class DrWebCtlInfoModule:
+class DrWebCtlInfoModule(DrWebModule):
     """Dr.Web information module using drweb-ctl (read-only commands)."""
 
-    def __init__(self, module: AnsibleModule, drweb_bin: str) -> None:
-        self.module = module
-        self.params = module.params
-        self.drweb_bin = drweb_bin
-        self.command = self.params["command"]
-        self.parameter = self.params["parameter"]
-        self.lines = self.params["lines"]
+    def __init__(self, module: AnsibleModule) -> None:
+        super().__init__(module)
+        self.parameter = module.params["parameter"]
+        self.lines = module.params["lines"]
 
     def validate_parameters(self) -> None:
-        if self.command == "cfshow":
-            if self.parameter is not None and not self.parameter:
-                self.module.fail_json(msg="'parameter' must not be empty when command=cfshow")
+        if self.command == "cfshow" and self.parameter is not None:
+            self.parameter = validate_config_parameter(self.module, self.parameter)
 
         if self.command == "log" and self.lines < 1:
             self.module.fail_json(msg="'lines' must be greater than zero when command=log")
 
     def build_command(self) -> list[str]:
-        cmd = [self.drweb_bin, self.command]
-        if self.command == "cfshow" and self.parameter is not None:
-            cmd.append(self.parameter)
-        elif self.command == "log":
+        cmd = super().build_command()
+        if self.command == "log":
             cmd.extend(["-s", str(self.lines)])
         return cmd
 
@@ -208,9 +210,15 @@ class DrWebCtlInfoModule:
         return result
 
     def execute(self) -> dict[str, object]:
-        cmd = self.build_command()
-        dummy, stdout, dummy = self.module.run_command(cmd, check_rc=False)
+        if self.command == "cfshow" and self.parameter is not None:
+            value = get_config_value(self.module, self.drweb_bin, self.parameter)
+            return {
+                "changed": False,
+                "drweb_version": get_drweb_version(self.module, self.drweb_bin),
+                "cfvalue": value,
+            }
 
+        stdout = read_output(self.module, self.build_command())
         result: dict[str, object] = {
             "changed": False,
             "drweb_version": get_drweb_version(self.module, self.drweb_bin),
@@ -260,10 +268,7 @@ def main() -> None:
         supports_check_mode=True,
     )
 
-    drweb_bin = module.get_bin_path("drweb-ctl", required=True)
-    drweb_module = DrWebCtlInfoModule(module, drweb_bin)
-    result = drweb_module.apply()
-    module.exit_json(**result)
+    DrWebCtlInfoModule(module).run()
 
 
 if __name__ == "__main__":

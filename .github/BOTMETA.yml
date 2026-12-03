@@ -560,7 +560,7 @@ files:
   $module_utils/_xml.py:
     labels: xml
     maintainers: Shreyashxredhat dagwieers magnus919 tbielawa
-  $module_utils/drweb.py:
+  $module_utils/_drweb.py:
     maintainers: a-gabidullin
   $modules/aerospike_migrations.py:
     maintainers: Alb0t
@@ -702,9 +702,9 @@ files:
     maintainers: briceburg
   $modules/dpkg_divert.py:
     maintainers: quidame
-  $modules/drweb_ctl:
+  $modules/drweb_ctl.py:
     maintainers: a-gabidullin
-  $modules/drweb_ctl_info:
+  $modules/drweb_ctl_info.py:
     maintainers: a-gabidullin
   $modules/easy_install.py:
     maintainers: mattupstate

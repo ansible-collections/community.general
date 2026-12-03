@@ -7,7 +7,7 @@ from __future__ import annotations
 
 DOCUMENTATION = r"""
 module: drweb_ctl
-version_added: "14.0.0"
+version_added: "14.2.0"
 short_description: Manage Dr.Web antivirus through drweb-ctl
 description:
   - Perform state-changing operations in Dr.Web for Unix through the
@@ -114,6 +114,7 @@ scan_result:
 current_value:
   description:
     - Current value of the configuration key before change.
+    - V(null) if the key does not appear in the command output.
   returned: when O(command=cfset) and no change was applied
   type: str
   sample: "info"
@@ -130,32 +131,34 @@ import re
 
 from ansible.module_utils.basic import AnsibleModule
 
-from ansible_collections.community.general.plugins.module_utils.drweb import get_drweb_version, iter_config_values
+from ansible_collections.community.general.plugins.module_utils._drweb import (
+    DrWebModule,
+    get_config_value,
+    get_drweb_version,
+    validate_config_parameter,
+)
 
 
-class DrWebCtlModule:
+class DrWebCtlModule(DrWebModule):
     """Dr.Web controller using drweb-ctl (state-changing commands only)."""
 
     SIDE_EFFECT_COMMANDS = {"update", "reload"}
 
-    def __init__(self, module: AnsibleModule, drweb_bin: str) -> None:
-        self.module = module
-        self.params = module.params
-        self.drweb_bin = drweb_bin
-        self.command = self.params["command"]
-        self.path = self.params["path"]
-        self.parameter = self.params["parameter"]
-        self.value = self.params["value"]
+    def __init__(self, module: AnsibleModule) -> None:
+        super().__init__(module)
+        self.path = module.params["path"]
+        self.parameter = module.params["parameter"]
+        self.value = module.params["value"]
 
     def validate_parameters(self) -> None:
         if self.command == "scan" and not os.path.exists(self.path):
             self.module.fail_json(msg=f"Scan path does not exist: {self.path}")
 
-        if self.command == "cfset" and not self.parameter.strip():
-            self.module.fail_json(msg="'parameter' must not be empty when command=cfset")
+        if self.command == "cfset":
+            self.parameter = validate_config_parameter(self.module, self.parameter)
 
     def build_command(self) -> list[str]:
-        cmd = [self.drweb_bin, self.command]
+        cmd = super().build_command()
         if self.command == "scan":
             cmd.append(self.path)
         elif self.command == "cfset":
@@ -192,21 +195,6 @@ class DrWebCtlModule:
 
         return result
 
-    @staticmethod
-    def parse_cfvalue(stdout: str, parameter: str) -> str | None:
-        expected = parameter.strip()
-        for key, value in iter_config_values(stdout):
-            if key == expected:
-                return value
-        return None
-
-    def get_current_cfvalue(self) -> str | None:
-        dummy, stdout, dummy = self.module.run_command(
-            [self.drweb_bin, "cfshow", self.parameter],
-            check_rc=True,
-        )
-        return self.parse_cfvalue(stdout, self.parameter)
-
     def execute_command(self) -> dict[str, object]:
         cmd = self.build_command()
         rc, stdout, stderr = self.module.run_command(cmd, check_rc=True)
@@ -226,7 +214,7 @@ class DrWebCtlModule:
         return result
 
     def execute_cfset(self) -> dict[str, object]:
-        current_value = self.get_current_cfvalue()
+        current_value = get_config_value(self.module, self.drweb_bin, self.parameter)
         desired_value = self.value
         cmd = self.build_command()
 
@@ -302,10 +290,7 @@ def main() -> None:
         supports_check_mode=True,
     )
 
-    drweb_bin = module.get_bin_path("drweb-ctl", required=True)
-    drweb_module = DrWebCtlModule(module, drweb_bin)
-    result = drweb_module.apply()
-    module.exit_json(**result)
+    DrWebCtlModule(module).run()
 
 
 if __name__ == "__main__":
