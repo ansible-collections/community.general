@@ -386,9 +386,9 @@ def _post_monitor(module, options):
 
 
 def _equal_dicts(a, b, ignore_keys):
-    # The update and list endpoints do not return the same keys, compare the shared ones.
-    keys = set(a).intersection(b).difference(ignore_keys)
-    return all(a[k] == b[k] for k in keys)
+    ka = set(a).difference(ignore_keys)
+    kb = set(b).difference(ignore_keys)
+    return ka == kb and all(a[k] == b[k] for k in ka)
 
 
 def _update_monitor(module, monitor, options):
@@ -409,7 +409,18 @@ def _update_monitor(module, monitor, options):
         if "errors" in msg:
             module.fail_json(msg=str(msg["errors"]))
         elif _equal_dicts(
-            msg, monitor, ["creator", "overall_state", "modified", "matching_downtimes", "overall_state_modified"]
+            msg,
+            monitor,
+            [
+                "creator",
+                "overall_state",
+                "modified",
+                "matching_downtimes",
+                "overall_state_modified",
+                # returned by the update endpoint, not by the list endpoint
+                "assets",
+                "restriction_policy",
+            ],
         ):
             module.exit_json(changed=False, msg=msg)
         else:
