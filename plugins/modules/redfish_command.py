@@ -113,7 +113,9 @@ options:
     version_added: 3.5.0
   uefi_target:
     description:
-      - UEFI boot target when bootdevice is "UefiTarget".
+      - UEFI boot target when O(bootdevice=UefiTarget).
+      - The value is a UEFI device path in the text representation defined in the UEFI specification.
+        The device paths accepted depend on the UEFI implementation of the system.
     type: str
   boot_next:
     description:
@@ -349,13 +351,13 @@ EXAMPLES = r"""
     username: "{{ username }}"
     password: "{{ password }}"
 
-- name: Set one-time boot device to UefiTarget of "/0x31/0x33/0x01/0x01"
+- name: Set one-time boot device to a UEFI device path
   community.general.redfish_command:
     category: Systems
     command: SetOneTimeBoot
     resource_id: 437XR1138R2
     bootdevice: "UefiTarget"
-    uefi_target: "/0x31/0x33/0x01/0x01"
+    uefi_target: "PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)"
     baseuri: "{{ baseuri }}"
     username: "{{ username }}"
     password: "{{ password }}"
