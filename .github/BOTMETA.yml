@@ -417,8 +417,8 @@ files:
     maintainers: russoz
   $module_utils/_django.py:
     maintainers: russoz
-  $module_utils/_drweb.py: 
-    maintainers: a-gabidullin    
+  $module_utils/_drweb.py:
+    maintainers: a-gabidullin
   $module_utils/_emc_vnx.py:
     maintainers: russoz
   $module_utils/_filelock.py:
