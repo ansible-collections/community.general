@@ -109,9 +109,6 @@ from ansible_collections.community.general.plugins.module_utils._ipa import IPAC
 
 
 class SysAccountIPAClient(IPAClient):
-    def __init__(self, module, host, port, protocol):
-        super().__init__(module, host, port, protocol)
-
     def sysaccount_find(self, name):
         return self._post_json(method="sysaccount_find", name=None, item={"all": True, "uid": name})
 
