@@ -13,7 +13,7 @@ description:
   - Add, modify and delete system account within IPA server.
 attributes:
   check_mode:
-    support: full
+    support: partial
   diff_mode:
     support: none
 options:
