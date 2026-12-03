@@ -48,7 +48,7 @@ options:
         - Whether an existing disabled sysaccount is enabled depends on O(enable_on_present).
     type: str
   uid:
-    description: Uid of the sysaccount.
+    description: UID of the sysaccount.
     required: true
     aliases: ["name"]
     type: str
