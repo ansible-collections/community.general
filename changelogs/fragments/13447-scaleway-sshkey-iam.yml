@@ -1,0 +1,2 @@
+bugfixes:
+  - scaleway_sshkey - fix managing SSH keys, and add the ``project_id`` option required to create them (https://github.com/ansible-collections/community.general/issues/5376, https://github.com/ansible-collections/community.general/pull/13447).
