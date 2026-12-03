@@ -55,6 +55,7 @@ options:
   update_password:
     description:
       - Set password for a sysaccount.
+      - Module isn't indepondent when using O(update_password=always) or by default.
     type: str
     default: 'always'
     choices: [always, on_create]
