@@ -200,7 +200,7 @@ def test_password_change_resends_unchanged_expiration(capfd, post_json):
         capfd,
         post_json,
         {"state": "present", "password": "n3wpassw0rd", "krbpasswordexpiration": "20300101000000"},
-        ipa_user_entry(krbpasswordexpiration=["20300101000000Z"]),
+        ipa_user_entry(krbpasswordexpiration=[{"__datetime__": "20300101000000Z"}]),
     )
 
     assert result["changed"] is True
