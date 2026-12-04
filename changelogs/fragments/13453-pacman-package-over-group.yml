@@ -1,0 +1,2 @@
+minor_changes:
+  - pacman - resolve a name that matches both a package and a package group as the package, like ``pacman`` does (https://github.com/ansible-collections/community.general/issues/6290, https://github.com/ansible-collections/community.general/pull/13453).
