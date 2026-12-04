@@ -13,7 +13,7 @@ description:
   - Retrieve information from Dr.Web for Unix through the C(drweb-ctl)
     command-line utility.
   - Supports license, application, virus database, threat, quarantine,
-    configuration and log information.
+    configuration and log information, as well as on-demand scans.
 author:
   - "Aleksandr Gabidullin (@a-gabidullin)"
 seealso:
@@ -45,6 +45,15 @@ options:
           or all configuration values otherwise.
       log:
         - Show the last O(lines) lines of the Dr.Web log.
+      scan:
+        - Scan a file or directory and report detected threats without requesting remediation.
+        - Also runs in check mode.
+        - Requires O(path).
+  path:
+    description:
+      - Path to scan.
+      - Required when O(command=scan).
+    type: path
   parameter:
     description:
       - Configuration key to show.
@@ -58,6 +67,12 @@ options:
 """
 
 EXAMPLES = r"""
+- name: Scan a mounted directory
+  community.general.drweb_ctl_info:
+    command: scan
+    path: /opt/drweb_work/admin
+  register: scan_result
+
 - name: Get Dr.Web license information
   community.general.drweb_ctl_info:
     command: license
@@ -95,6 +110,22 @@ EXAMPLES = r"""
 """
 
 RETURN = r"""
+cmd:
+  description:
+    - Command used to run the scan.
+  returned: when O(command=scan)
+  type: list
+  elements: str
+  sample:
+    - /opt/drweb.com/bin/drweb-ctl
+    - scan
+    - /opt/drweb_work/admin
+scan_result:
+  description:
+    - Parsed scan counters and the first matching summary line.
+    - If no summary line matches the expected format, counters are zero and the summary line is empty.
+  returned: when O(command=scan)
+  type: dict
 drweb_version:
   description:
     - Installed Dr.Web version, obtained from C(drweb-ctl --version).
@@ -143,6 +174,8 @@ log_lines:
   elements: str
 """
 
+import os
+import re
 from typing import TYPE_CHECKING
 
 from ansible.module_utils.basic import AnsibleModule
@@ -157,11 +190,24 @@ from ansible_collections.community.general.plugins.module_utils._drweb import (
 )
 
 if TYPE_CHECKING:
-    from typing import NotRequired
+    from typing import NotRequired, TypedDict
 
     from ansible_collections.community.general.plugins.module_utils._drweb import ResultDict as DrWebResultDict
+    from ansible_collections.community.general.plugins.module_utils._typing import (
+        ModuleReturnRc,
+        ModuleReturnStderr,
+        ModuleReturnStdout,
+    )
 
-    class ResultDict(DrWebResultDict):
+    class ScanSummary(TypedDict):
+        scanned: int
+        infected: int
+        suspicious: int
+        raw_summary: str
+
+    class ResultDict(DrWebResultDict, ModuleReturnRc, ModuleReturnStderr, ModuleReturnStdout):
+        cmd: NotRequired[list[str]]
+        scan_result: NotRequired[ScanSummary]
         license: NotRequired[dict[str, str]]
         appinfo: NotRequired[dict[str, str]]
         baseinfo: NotRequired[dict[str, str | bool]]
@@ -171,6 +217,14 @@ if TYPE_CHECKING:
         log_lines: NotRequired[list[str]]
 
 
+SCAN_SUMMARY_RE = re.compile(
+    r"(?:scanned|total):\s+(?P<scanned>\d+)\s+"
+    r"infected:\s+(?P<infected>\d+)\s+"
+    r"suspicious:\s+(?P<suspicious>\d+)",
+    re.IGNORECASE,
+)
+
+
 class DrWebCtlInfoModule(DrWebModule):
     """Dr.Web information module using drweb-ctl (read-only commands)."""
 
@@ -178,8 +232,12 @@ class DrWebCtlInfoModule(DrWebModule):
         super().__init__(module)
         self.parameter = module.params["parameter"]
         self.lines = module.params["lines"]
+        self.path = module.params["path"]
 
     def validate_parameters(self) -> None:
+        if self.command == "scan" and not os.path.exists(self.path):
+            self.module.fail_json(msg=f"Scan path does not exist: {self.path}")
+
         if self.command == "cfshow" and self.parameter is not None:
             self.parameter = validate_config_parameter(self.module, self.parameter)
 
@@ -188,7 +246,9 @@ class DrWebCtlInfoModule(DrWebModule):
 
     def build_command(self) -> list[str]:
         cmd = super().build_command()
-        if self.command == "log":
+        if self.command == "scan":
+            cmd.append(self.path)
+        elif self.command == "log":
             cmd.extend(["-s", str(self.lines)])
         return cmd
 
@@ -225,7 +285,37 @@ class DrWebCtlInfoModule(DrWebModule):
             result.append(line)
         return result
 
+    @staticmethod
+    def parse_scan(stdout: str) -> ScanSummary:
+        for line in stdout.splitlines():
+            stripped = line.strip()
+            match = SCAN_SUMMARY_RE.fullmatch(stripped)
+            if match:
+                return {
+                    "scanned": int(match.group("scanned")),
+                    "infected": int(match.group("infected")),
+                    "suspicious": int(match.group("suspicious")),
+                    "raw_summary": stripped,
+                }
+        return {"scanned": 0, "infected": 0, "suspicious": 0, "raw_summary": ""}
+
+    def execute_scan(self) -> ResultDict:
+        cmd = self.build_command()
+        rc, stdout, stderr = self.module.run_command(cmd, check_rc=True)
+        return {
+            "changed": False,
+            "cmd": cmd,
+            "rc": rc,
+            "stdout": stdout,
+            "stderr": stderr,
+            "scan_result": self.parse_scan(stdout),
+            "drweb_version": get_drweb_version(self.module, self.drweb_bin),
+        }
+
     def execute(self) -> ResultDict:
+        if self.command == "scan":
+            return self.execute_scan()
+
         if self.command == "cfshow" and self.parameter is not None:
             value = get_config_value(self.module, self.drweb_bin, self.parameter)
             return {
@@ -276,11 +366,14 @@ def main() -> None:
                     "quarantine",
                     "cfshow",
                     "log",
+                    "scan",
                 ],
             ),
             parameter=dict(type="str"),
             lines=dict(type="int", default=20),
+            path=dict(type="path"),
         ),
+        required_if=[("command", "scan", ["path"])],
         supports_check_mode=True,
     )
 

@@ -115,3 +115,51 @@ def test_failed_command(run_command, run_module, params, args, stderr, expected_
     assert result["stdout"] == "partial output"
     assert result["stderr"] == stderr
     run_command.assert_called_once_with([BIN, *args], check_rc=False)
+
+
+@pytest.mark.parametrize("check_mode", [False, True])
+def test_scan(run_command, run_module, tmp_path, check_mode):
+    path = str(tmp_path)
+    run_command.side_effect = [(0, "Total: 100 Infected: 2 Suspicious: 1\n", ""), VERSION]
+    result = run_module({"command": "scan", "path": path, "_ansible_check_mode": check_mode})
+    assert result["changed"] is False
+    assert result["cmd"] == [BIN, "scan", path]
+    assert result["scan_result"]["scanned"] == 100
+    assert result["scan_result"]["infected"] == 2
+    assert result["scan_result"]["suspicious"] == 1
+    assert [call.args[0] for call in run_command.call_args_list] == [[BIN, "scan", path], [BIN, "--version"]]
+
+
+@pytest.mark.parametrize(
+    "summary, scanned, infected, suspicious, raw_summary",
+    [
+        ("Scanned: 12 INFECTED: 3 Suspicious: 4", 12, 3, 4, "Scanned: 12 INFECTED: 3 Suspicious: 4"),
+        (
+            "Total: 9 Infected: 1 Suspicious: 0\nTotal: 30 Infected: 8 Suspicious: 7",
+            9,
+            1,
+            0,
+            "Total: 9 Infected: 1 Suspicious: 0",
+        ),
+        ("Total:12 Infected:3 Suspicious:4", 0, 0, 0, ""),
+        ("Total: 12 Uninfected: 3 Suspicious: 4", 0, 0, 0, ""),
+    ],
+)
+def test_scan_summary_format(run_command, run_module, tmp_path, summary, scanned, infected, suspicious, raw_summary):
+    stdout = f"Scanning files\n{summary}\nScan finished\n"
+    run_command.side_effect = [(0, stdout, ""), VERSION]
+    result = run_module({"command": "scan", "path": str(tmp_path)})
+    assert result["scan_result"] == {
+        "scanned": scanned,
+        "infected": infected,
+        "suspicious": suspicious,
+        "raw_summary": raw_summary,
+    }
+    assert result["stdout"] == stdout
+
+
+def test_scan_missing_file(run_command, run_module, tmp_path):
+    path = str(tmp_path / "missing")
+    result = run_module({"command": "scan", "path": path}, expected_exit=1)
+    assert result["msg"] == f"Scan path does not exist: {path}"
+    run_command.assert_not_called()

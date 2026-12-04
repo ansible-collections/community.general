@@ -36,60 +36,15 @@ def run_module(capfd):
 @pytest.mark.parametrize("command", ["update", "reload"])
 @pytest.mark.parametrize("check_mode", [False, True])
 def test_state_command(run_command, run_module, command, check_mode):
-    if not check_mode:
-        run_command.side_effect = [(0, "Done\n", ""), VERSION]
+    run_command.side_effect = [VERSION] if check_mode else [(0, "Done\n", ""), VERSION]
     result = run_module({"command": command, "_ansible_check_mode": check_mode})
     assert result["changed"] is True
     assert result["cmd"] == [BIN, command]
+    assert result["drweb_version"] == "13.0.0"
     if check_mode:
-        run_command.assert_not_called()
+        run_command.assert_called_once_with([BIN, "--version"], check_rc=False)
     else:
-        assert result["drweb_version"] == "13.0.0"
         assert [c.args[0] for c in run_command.call_args_list] == [[BIN, command], [BIN, "--version"]]
-
-
-@pytest.mark.parametrize("check_mode", [False, True])
-def test_scan(run_command, run_module, tmp_path, check_mode):
-    path = str(tmp_path)
-    if not check_mode:
-        run_command.side_effect = [(0, "Total: 100 Infected: 2 Suspicious: 1\n", ""), VERSION]
-    result = run_module({"command": "scan", "path": path, "_ansible_check_mode": check_mode})
-    assert result["changed"] is False
-    assert result["cmd"] == [BIN, "scan", path]
-    if check_mode:
-        run_command.assert_not_called()
-    else:
-        assert result["scan_result"]["scanned"] == 100
-        assert result["scan_result"]["infected"] == 2
-        assert result["scan_result"]["suspicious"] == 1
-
-
-@pytest.mark.parametrize(
-    "summary, scanned, infected, suspicious, raw_summary",
-    [
-        ("Scanned: 12 INFECTED: 3 Suspicious: 4", 12, 3, 4, "Scanned: 12 INFECTED: 3 Suspicious: 4"),
-        ("Total:12 Infected:3 Suspicious:4", 0, 0, 0, ""),
-        ("Total: 12 Uninfected: 3 Suspicious: 4", 0, 0, 0, ""),
-    ],
-)
-def test_scan_summary_format(run_command, run_module, tmp_path, summary, scanned, infected, suspicious, raw_summary):
-    stdout = f"Scanning files\n{summary}\nScan finished\n"
-    run_command.side_effect = [(0, stdout, ""), VERSION]
-    result = run_module({"command": "scan", "path": str(tmp_path)})
-    assert result["scan_result"] == {
-        "scanned": scanned,
-        "infected": infected,
-        "suspicious": suspicious,
-        "raw_summary": raw_summary,
-    }
-    assert result["stdout"] == stdout
-
-
-def test_scan_missing_file(run_command, run_module, tmp_path):
-    path = str(tmp_path / "missing")
-    result = run_module({"command": "scan", "path": path}, expected_exit=1)
-    assert result["msg"] == f"Scan path does not exist: {path}"
-    run_command.assert_not_called()
 
 
 @pytest.mark.parametrize("check_mode", [False, True])
@@ -101,16 +56,16 @@ def test_cfset(run_command, run_module, current, check_mode):
     responses = [(0, f"Other.Key = ignored\n{parameter}: {current}\n", "")]
     expected_commands = [[BIN, "cfshow", parameter]]
     cmd = [BIN, "cfset", parameter, desired]
-    if not check_mode:
-        if changed:
-            expected_commands.append(cmd)
-            responses.append((0, "", ""))
-        expected_commands.append([BIN, "--version"])
-        responses.append(VERSION)
+    if changed and not check_mode:
+        expected_commands.append(cmd)
+        responses.append((0, "", ""))
+    expected_commands.append([BIN, "--version"])
+    responses.append(VERSION)
     run_command.side_effect = responses
     params = {"command": "cfset", "parameter": f" {parameter} ", "value": desired, "_ansible_check_mode": check_mode}
     result = run_module(params)
     assert result["changed"] is changed
+    assert result["drweb_version"] == "13.0.0"
     assert result["cmd"] == cmd
     if check_mode or not changed:
         assert result["current_value"] == current
