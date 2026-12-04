@@ -120,3 +120,12 @@ def test_build_inventory_groups_with_no_groupselection(inventory):
         if generated_data[key] != value:
             eq = False
     assert eq
+
+
+def test_build_inventory_groups_with_underscore_in_name(inventory):
+    """Group names with underscores are accepted."""
+    inventory.groupby = {"kube_node": {"type": "pattern", "attribute": "test"}}
+    inventory._populate()
+    generated_data = inventory.inventory.get_groups_dict()
+
+    assert generated_data["kube_node"] == ["vlantest"]
