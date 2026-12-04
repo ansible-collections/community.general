@@ -29,7 +29,7 @@ options:
         with a trusted key.
     type: bool
     default: false
-    version_added: 14.1.0
+    version_added: 14.2.0
   available:
     description:
       - During upgrade, reset versioned world dependencies and change logic to prefer replacing or downgrading packages (instead
