@@ -56,12 +56,6 @@ options:
       - Required when O(state=present).
       - When O(state=absent) and no project is set, the key is removed from all the projects that the API token can access.
     version_added: 14.2.0
-  api_url:
-    type: str
-    description:
-      - Scaleway API URL.
-    default: 'https://api.scaleway.com'
-    aliases: ['base_url']
 """
 
 EXAMPLES = r"""
@@ -173,9 +167,6 @@ def main():
             state=dict(default="present", choices=["absent", "present"]),
             ssh_pub_key=dict(required=True),
             project_id=dict(type="str", fallback=(env_fallback, ["SCW_DEFAULT_PROJECT_ID"])),
-            api_url=dict(
-                fallback=(env_fallback, ["SCW_API_URL"]), default="https://api.scaleway.com", aliases=["base_url"]
-            ),
         )
     )
     module = AnsibleModule(
