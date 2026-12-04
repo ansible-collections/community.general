@@ -108,7 +108,8 @@ cmd:
     - /opt/drweb_work/admin
 scan_result:
   description:
-    - Best-effort parsed scan summary.
+    - Parsed scan counters and matching summary line.
+    - If no summary line matches the expected format, counters are zero and the summary line is empty.
   returned: when O(command=scan) and check mode is disabled
   type: dict
 current_value:
@@ -128,6 +129,7 @@ desired_value:
 
 import os
 import re
+from typing import TYPE_CHECKING
 
 from ansible.module_utils.basic import AnsibleModule
 
@@ -136,6 +138,37 @@ from ansible_collections.community.general.plugins.module_utils._drweb import (
     get_config_value,
     get_drweb_version,
     validate_config_parameter,
+)
+
+if TYPE_CHECKING:
+    from typing import NotRequired, TypedDict
+
+    from ansible_collections.community.general.plugins.module_utils._drweb import ResultDict as DrWebResultDict
+    from ansible_collections.community.general.plugins.module_utils._typing import (
+        ModuleReturnMsg,
+        ModuleReturnRc,
+        ModuleReturnStderr,
+        ModuleReturnStdout,
+    )
+
+    class ScanSummary(TypedDict):
+        scanned: int
+        infected: int
+        suspicious: int
+        raw_summary: str
+
+    class ResultDict(DrWebResultDict, ModuleReturnMsg, ModuleReturnRc, ModuleReturnStderr, ModuleReturnStdout):
+        cmd: list[str]
+        scan_result: NotRequired[ScanSummary]
+        current_value: NotRequired[str | None]
+        desired_value: NotRequired[str]
+
+
+SCAN_SUMMARY_RE = re.compile(
+    r"(?:scanned|total):[ \t]+(?P<scanned>[0-9]+)[ \t]+"
+    r"infected:[ \t]+(?P<infected>[0-9]+)[ \t]+"
+    r"suspicious:[ \t]+(?P<suspicious>[0-9]+)",
+    re.IGNORECASE,
 )
 
 
@@ -166,40 +199,25 @@ class DrWebCtlModule(DrWebModule):
         return cmd
 
     @staticmethod
-    def parse_scan(stdout: str) -> dict[str, object]:
-        result: dict[str, object] = {
-            "scanned": 0,
-            "infected": 0,
-            "suspicious": 0,
-            "raw_summary": "",
-        }
-
+    def parse_scan(stdout: str) -> ScanSummary:
+        result: ScanSummary = {"scanned": 0, "infected": 0, "suspicious": 0, "raw_summary": ""}
         for line in stdout.splitlines():
             stripped = line.strip()
-
-            match = re.search(r"(?:scanned|total)[^\d]*(\d+)", stripped, re.IGNORECASE)
+            match = SCAN_SUMMARY_RE.fullmatch(stripped)
             if match:
-                result["scanned"] = int(match.group(1))
-
-            match = re.search(r"infected[^\d]*(\d+)", stripped, re.IGNORECASE)
-            if match:
-                result["infected"] = int(match.group(1))
-
-            match = re.search(r"suspicious[^\d]*(\d+)", stripped, re.IGNORECASE)
-            if match:
-                result["suspicious"] = int(match.group(1))
-
-            lowered = stripped.lower()
-            if "infected" in lowered or "suspicious" in lowered:
-                result["raw_summary"] = stripped
-
+                result = {
+                    "scanned": int(match.group("scanned")),
+                    "infected": int(match.group("infected")),
+                    "suspicious": int(match.group("suspicious")),
+                    "raw_summary": stripped,
+                }
         return result
 
-    def execute_command(self) -> dict[str, object]:
+    def execute_command(self) -> ResultDict:
         cmd = self.build_command()
         rc, stdout, stderr = self.module.run_command(cmd, check_rc=True)
 
-        result: dict[str, object] = {
+        result: ResultDict = {
             "changed": self.command in self.SIDE_EFFECT_COMMANDS,
             "rc": rc,
             "stdout": stdout,
@@ -213,13 +231,13 @@ class DrWebCtlModule(DrWebModule):
 
         return result
 
-    def execute_cfset(self) -> dict[str, object]:
+    def execute_cfset(self) -> ResultDict:
         current_value = get_config_value(self.module, self.drweb_bin, self.parameter)
         desired_value = self.value
         cmd = self.build_command()
 
         if current_value == desired_value:
-            result: dict[str, object] = {
+            result: ResultDict = {
                 "changed": False,
                 "cmd": cmd,
                 "current_value": current_value,
@@ -246,7 +264,7 @@ class DrWebCtlModule(DrWebModule):
             "drweb_version": get_drweb_version(self.module, self.drweb_bin),
         }
 
-    def apply(self) -> dict[str, object]:
+    def apply(self) -> ResultDict:
         self.validate_parameters()
 
         if self.command == "cfset":

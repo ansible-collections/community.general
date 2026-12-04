@@ -143,6 +143,8 @@ log_lines:
   elements: str
 """
 
+from typing import TYPE_CHECKING
+
 from ansible.module_utils.basic import AnsibleModule
 
 from ansible_collections.community.general.plugins.module_utils._drweb import (
@@ -153,6 +155,20 @@ from ansible_collections.community.general.plugins.module_utils._drweb import (
     read_output,
     validate_config_parameter,
 )
+
+if TYPE_CHECKING:
+    from typing import NotRequired
+
+    from ansible_collections.community.general.plugins.module_utils._drweb import ResultDict as DrWebResultDict
+
+    class ResultDict(DrWebResultDict):
+        license: NotRequired[dict[str, str]]
+        appinfo: NotRequired[dict[str, str]]
+        baseinfo: NotRequired[dict[str, str | bool]]
+        threats: NotRequired[list[str]]
+        quarantine: NotRequired[list[str]]
+        cfvalue: NotRequired[str | None]
+        log_lines: NotRequired[list[str]]
 
 
 class DrWebCtlInfoModule(DrWebModule):
@@ -177,8 +193,8 @@ class DrWebCtlInfoModule(DrWebModule):
         return cmd
 
     @staticmethod
-    def parse_baseinfo(stdout: str) -> dict[str, object]:
-        result: dict[str, object] = {}
+    def parse_baseinfo(stdout: str) -> dict[str, str | bool]:
+        result: dict[str, str | bool] = {}
         result.update(iter_config_values(stdout))
         result["loaded"] = "Virus databases are not loaded" not in stdout
         return result
@@ -209,7 +225,7 @@ class DrWebCtlInfoModule(DrWebModule):
             result.append(line)
         return result
 
-    def execute(self) -> dict[str, object]:
+    def execute(self) -> ResultDict:
         if self.command == "cfshow" and self.parameter is not None:
             value = get_config_value(self.module, self.drweb_bin, self.parameter)
             return {
@@ -219,7 +235,7 @@ class DrWebCtlInfoModule(DrWebModule):
             }
 
         stdout = read_output(self.module, self.build_command())
-        result: dict[str, object] = {
+        result: ResultDict = {
             "changed": False,
             "drweb_version": get_drweb_version(self.module, self.drweb_bin),
         }
@@ -241,7 +257,7 @@ class DrWebCtlInfoModule(DrWebModule):
 
         return result
 
-    def apply(self) -> dict[str, object]:
+    def apply(self) -> ResultDict:
         self.validate_parameters()
         return self.execute()
 

@@ -6,8 +6,18 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 from ansible.module_utils.basic import AnsibleModule
+
+if TYPE_CHECKING:
+    from typing import NotRequired
+
+    from ansible_collections.community.general.plugins.module_utils._typing import ModuleReturnChangedReq
+
+    class ResultDict(ModuleReturnChangedReq):
+        drweb_version: NotRequired[str]
+
 
 VERSION_RE = re.compile(r"(\d+\.\d+(?:\.\d+){0,2})")
 KV_RE = re.compile(r"^\s*([^:=]+?)\s*[:=]\s*(.*?)\s*$")
@@ -68,7 +78,7 @@ class DrWebModule:
     def build_command(self) -> list[str]:
         return [self.drweb_bin, self.command]
 
-    def apply(self) -> dict[str, object]:
+    def apply(self) -> ResultDict:
         raise NotImplementedError
 
     def run(self) -> None:

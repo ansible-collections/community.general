@@ -64,6 +64,27 @@ def test_scan(run_command, run_module, tmp_path, check_mode):
         assert result["scan_result"]["suspicious"] == 1
 
 
+@pytest.mark.parametrize(
+    "summary, scanned, infected, suspicious, raw_summary",
+    [
+        ("Scanned: 12 INFECTED: 3 Suspicious: 4", 12, 3, 4, "Scanned: 12 INFECTED: 3 Suspicious: 4"),
+        ("Total:12 Infected:3 Suspicious:4", 0, 0, 0, ""),
+        ("Total: 12 Uninfected: 3 Suspicious: 4", 0, 0, 0, ""),
+    ],
+)
+def test_scan_summary_format(run_command, run_module, tmp_path, summary, scanned, infected, suspicious, raw_summary):
+    stdout = f"Scanning files\n{summary}\nScan finished\n"
+    run_command.side_effect = [(0, stdout, ""), VERSION]
+    result = run_module({"command": "scan", "path": str(tmp_path)})
+    assert result["scan_result"] == {
+        "scanned": scanned,
+        "infected": infected,
+        "suspicious": suspicious,
+        "raw_summary": raw_summary,
+    }
+    assert result["stdout"] == stdout
+
+
 def test_scan_missing_file(run_command, run_module, tmp_path):
     path = str(tmp_path / "missing")
     result = run_module({"command": "scan", "path": path}, expected_exit=1)
