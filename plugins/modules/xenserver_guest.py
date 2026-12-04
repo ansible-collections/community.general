@@ -1,6 +1,6 @@
 #!/usr/bin/python
 #
-# Copyright (c) 2018, Bojan Vitnik <bvitnik@mainstream.rs>
+# Copyright (c) 2018, Bojan Vitnik <bvitnik@yahoo.com>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -8,38 +8,35 @@ from __future__ import annotations
 
 DOCUMENTATION = r"""
 module: xenserver_guest
-short_description: Manages virtual machines running on Citrix Hypervisor/XenServer host or pool
-description: >-
-  This module can be used to create new virtual machines from templates or other virtual machines, modify various virtual
-  machine components like network and disk, rename a virtual machine and remove a virtual machine with associated components.
+short_description: Provisions and manages virtual machines running on a XenServer/XCP-ng host or in a pool
+description: This module can provision new virtual machines from templates or other VMs, modify VM components such as network
+  interfaces and disks, rename VMs, or remove VMs with their associated components.
 author:
-  - Bojan Vitnik (@bvitnik) <bvitnik@mainstream.rs>
+  - Bojan Vitnik (@bvitnik) <bvitnik@yahoo.com>
 notes:
-  - Minimal supported version of XenServer is 5.6.
-  - Module was tested with XenServer 6.5, 7.1, 7.2, 7.6, Citrix Hypervisor 8.0, XCP-ng 7.6 and 8.0.
-  - 'To acquire XenAPI Python library, just run C(pip install XenAPI) on your Ansible Control Node. The library can also be
-    found inside Citrix Hypervisor/XenServer SDK (downloadable from Citrix website). Copy the C(XenAPI.py) file from the SDK
-    to your Python site-packages on your Ansible Control Node to use it. Latest version of the library can also be acquired
-    from GitHub: U(https://raw.githubusercontent.com/xapi-project/xen-api/master/scripts/examples/python/XenAPI/XenAPI.py).'
-  - If no scheme is specified in O(hostname), module defaults to C(http://) because C(https://) is problematic in most setups.
-    Make sure you are accessing XenServer host in trusted environment or use C(https://) scheme explicitly.
-  - To use C(https://) scheme for O(hostname) you have to either import host certificate to your OS certificate store or use
-    O(validate_certs=false) which requires XenAPI library from XenServer 7.2 SDK or newer.
-  - 'Network configuration inside a guest OS, by using parameters O(networks[].type), O(networks[].ip), O(networks[].gateway)
-    and so on, is supported on XenServer 7.0 or newer for Windows guests by using official XenServer Guest agent support for
-    network configuration. The module tries to detect if such support is available and utilize it, else it uses a custom method
-    of configuration using xenstore. Since XenServer Guest agent only support None and Static types of network configuration,
-    where None means DHCP configured interface, O(networks[].type) and O(networks[].type6) values V(none) and V(dhcp) have
-    same effect. More info here:
+  - The minimum supported version of XenServer is 5.6.
+  - The module was tested with XenServer versions ranging from 6.5 to 8.4 and XCP-ng versions ranging from 7.6 to 8.3.
+  - 'Install the XenAPI Python library on the Ansible Control Node by running C(pip install XenAPI). Alternatively, copy the
+    C(XenAPI.py) file from the XenServer SDK into the Python site-packages directory on the Control Node. The latest
+    version is also available from GitHub:
+    U(https://raw.githubusercontent.com/xapi-project/xen-api/refs/heads/master/python3/examples/XenAPI/XenAPI.py).'
+  - If no scheme is specified in C(hostname), the module defaults to C(http://) because C(https://) is problematic in most setups.
+    Make sure you are accessing a XenServer/XCP-ng host in a trusted environment or use the C(https://) scheme explicitly.
+  - To use the C(https://) scheme for C(hostname), import the host certificate into your OS certificate store or set
+    O(validate_certs=false). Setting this option requires the XenAPI library from the XenServer 7.2 SDK or newer.
+  - 'Official guest OS network configuration is supported only for Windows guests on XenServer 7.0 or newer through the
+    XenServer Guest Agent. The module detects whether this support is available; otherwise, it uses a custom method based on
+    xenstore (see below). The Guest Agent supports only None and Static network configuration. None means that the interface uses DHCP,
+    so V(none) and V(dhcp) have the same effect for O(networks[].type) and O(networks[].type6). For more information, see:
     U(https://web.archive.org/web/20180218110151/https://xenserver.org/blog/entry/set-windows-guest-vm-static-ip-address-in-xenserver.html).'
-  - 'On platforms without official support for network configuration inside a guest OS, network parameters are written to
-    xenstore C(vm-data/networks/<vif_device>) key. Parameters can be inspected by using C(xenstore ls) and C(xenstore read)
-    tools on \*nix guests or through WMI interface on Windows guests. They can also be found in VM facts C(instance.xenstore_data)
-    key as returned by the module. It is up to the user to implement a boot time scripts or custom agent that reads the parameters
-    from xenstore and configure network with given parameters. Take note that for xenstore data to become available inside
-    a guest, a VM restart is needed hence module requires VM restart if any parameter is changed. This is a limitation of
-    XenAPI and xenstore. Considering these limitations, network configuration through xenstore is most useful for bootstrapping
-    newly deployed VMs, much less for reconfiguring existing ones. More info here: U(https://support.citrix.com/article/CTX226713).'
+  - 'On platforms without official guest network configuration support, the module writes network parameters to the xenstore
+    key C(vm-data/networks/<vif_device>). On *nix guests, inspect these parameters with C(xenstore ls) and C(xenstore read);
+    on Windows guests, use the WMI interface. The parameters are also available under C(instance.xenstore_data) in the VM
+    information returned by the module. Users can apply them by implementing a boot-time script or custom agent that reads
+    the parameters from xenstore and configures the network. Xenstore data becomes available inside a guest only after a VM
+    restart, so changing a parameter requires a VM restart. This XenAPI and xenstore limitation makes this method most useful
+    for bootstrapping newly provisioned VMs and less useful for reconfiguring existing ones. For more information, see
+    U(https://support.citrix.com/article/CTX226713).'
 requirements:
   - XenAPI
 attributes:
@@ -50,72 +47,71 @@ attributes:
 options:
   state:
     description:
-      - Specify the state VM should be in.
-      - If O(state) is set to V(present) and VM exists, ensure the VM configuration conforms to given parameters.
-      - If O(state) is set to V(present) and VM does not exist, then VM is deployed with given parameters.
-      - If O(state) is set to V(absent) and VM exists, then VM is removed with its associated components.
-      - If O(state) is set to V(poweredon) and VM does not exist, then VM is deployed with given parameters and powered on
-        automatically.
+      - Specify the state that the VM should be in.
+      - If O(state) is V(present) and the VM exists, the module ensures that the VM's configuration matches the supplied
+        parameters.
+      - If O(state) is V(present) and the VM does not exist, the module provisions a VM with the supplied parameters.
+      - If O(state) is V(absent) and the VM exists, the module removes the VM and its associated components.
+      - If O(state) is V(poweredon) and the VM does not exist, the module provisions and powers on a VM with the supplied
+        parameters.
     type: str
     default: present
     choices: [present, absent, poweredon]
   name:
     description:
-      - Name of the VM to work with.
-      - VMs running on XenServer do not necessarily have unique names. The module fails if multiple VMs with same name are
-        found.
-      - In case of multiple VMs with same name, use O(uuid) to uniquely specify VM to manage.
+      - Name of the VM to provision or manage.
+      - VMs running on XenServer/XCP-ng do not necessarily have unique names. The module fails if multiple VMs with the same
+        name are found. Use O(uuid) to identify the VM in that case.
       - This parameter is case sensitive.
     type: str
     aliases: [name_label]
   name_desc:
     description:
-      - VM description.
+      - Description of the VM.
     type: str
   uuid:
     description:
-      - UUID of the VM to manage if known. This is XenServer's unique identifier.
-      - It is required if name is not unique.
-      - Please note that a supplied UUID is ignored on VM creation, as XenServer creates the UUID internally.
+      - UUID of the VM to manage. Use this to identify a VM when its name is not unique, or specify it instead of the name.
+      - A supplied UUID is ignored when provisioning a VM because XenServer/XCP-ng assigns the UUID.
     type: str
   template:
     description:
-      - Name of a template, an existing VM (must be shut down) or a snapshot that should be used to create VM.
-      - Templates/VMs/snapshots on XenServer do not necessarily have unique names. The module fails if multiple templates
-        with same name are found.
-      - In case of multiple templates/VMs/snapshots with same name, use O(template_uuid) to uniquely specify source template.
-      - If VM already exists, this setting is ignored.
+      - Name of a template, an existing VM (which must be shut down), or a snapshot to use when provisioning a VM.
+      - Templates, VMs, and snapshots on XenServer/XCP-ng do not necessarily have unique names. The module fails if multiple
+        source objects have the same name.
+      - If multiple source objects have the same name, use O(template_uuid) to identify the source object.
+      - If the VM already exists, this setting is ignored.
       - This parameter is case sensitive.
     type: str
     aliases: [template_src]
   template_uuid:
     description:
-      - UUID of a template, an existing VM or a snapshot that should be used to create VM.
-      - It is required if template name is not unique.
+      - UUID of a template, an existing VM, or a snapshot to use when provisioning a VM.
+      - This option is required if the source name is not unique.
     type: str
   is_template:
     description:
-      - Convert VM to template.
+      - Whether to convert the VM to a template.
     type: bool
     default: false
   folder:
     description:
-      - Destination folder for VM.
+      - Destination folder for the VM.
       - This parameter is case sensitive.
-      - 'Example: O(folder=/folder1/folder2).'
+      - 'Example: O(folder=/path/to/myfolder).'
     type: str
   hardware:
     description:
-      - Manage VM's hardware parameters. VM needs to be shut down to reconfigure these parameters.
+      - Manage the VM's hardware parameters. The VM must be shut down to reconfigure them.
     type: dict
     suboptions:
       num_cpus:
         description:
-          - Number of CPUs.
+          - Number of virtual CPUs.
         type: int
       num_cpu_cores_per_socket:
         description:
-          - Number of Cores Per Socket. O(hardware.num_cpus) has to be a multiple of O(hardware.num_cpu_cores_per_socket).
+          - Number of cores per socket. O(hardware.num_cpus) must be a multiple of O(hardware.num_cpu_cores_per_socket).
         type: int
       memory_mb:
         description:
@@ -123,21 +119,20 @@ options:
         type: int
   disks:
     description:
-      - A list of disks to add to VM.
+      - A list of disks to add to the VM.
       - All parameters are case sensitive.
-      - Removing or detaching existing disks of VM is not supported.
-      - New disks are required to have either a O(disks[].size) or one of O(ignore:disks[].size_[tb,gb,mb,kb,b]) parameters
-        specified.
-      - VM needs to be shut down to reconfigure disk size.
+      - Removing or detaching the VM's existing disks is not supported.
+      - Each new disk must specify either O(disks[].size) or one of the O(ignore:disks[].size_[tb,gb,mb,kb,b]) parameters.
+      - The VM must be shut down to reconfigure disk sizes.
     type: list
     elements: dict
     aliases: [disk]
     suboptions:
       size:
         description:
-          - 'Disk size with unit. Unit must be: V(b), V(kb), V(mb), V(gb), V(tb). VM needs to be shut down to reconfigure
-            this parameter.'
-          - If no unit is specified, size is assumed to be in bytes.
+          - 'Disk size with a unit. Supported units are V(b), V(kb), V(mb), V(gb), and V(tb). The VM must be shut down to
+            reconfigure this parameter.'
+          - If no unit is specified, the size is assumed to be in bytes.
         type: str
       size_b:
         description:
@@ -170,12 +165,12 @@ options:
         type: str
       sr:
         description:
-          - Storage Repository to create disk on. If not specified, it uses default SR. Cannot be used for moving disk to
-            other SR.
+          - Storage Repository on which to create the disk. If omitted, the default SR is used. This option cannot be used to
+            move a disk to another SR.
         type: str
       sr_uuid:
         description:
-          - UUID of a SR to create disk on. Use if SR name is not unique.
+          - UUID of an SR on which to create the disk. Use this option if the SR name is not unique.
         type: str
   cdrom:
     description:
@@ -185,47 +180,47 @@ options:
     suboptions:
       type:
         description:
-          - The type of CD-ROM. When V(none) the CD-ROM device is present but empty.
+          - The CD-ROM type. When set to V(none), the CD-ROM device is present but empty.
         type: str
         choices: [none, iso]
       iso_name:
         description:
-          - The file name of an ISO image from one of the XenServer ISO Libraries (implies O(cdrom.type=iso)).
+          - The file name of an ISO image from one of the XenServer/XCP-ng ISO libraries (implies O(cdrom.type=iso)).
           - Required if O(cdrom.type) is set to V(iso).
         type: str
   networks:
     description:
       - A list of networks (in the order of the NICs).
       - All parameters are case sensitive.
-      - Name is required for new NICs. Other parameters are optional in all cases.
+      - The name is required for new NICs. Other parameters are optional.
     type: list
     elements: dict
     aliases: [network]
     suboptions:
       name:
         description:
-          - Name of a XenServer network to attach the network interface to.
+          - Name of the XenServer/XCP-ng network to attach the network interface to.
         type: str
         aliases: [name_label]
       mac:
         description:
-          - Customize MAC address of the interface.
+          - MAC address to assign to the interface.
         type: str
       type:
         description:
-          - Type of IPv4 assignment. Value V(none) means whatever is default for OS.
-          - On some operating systems it could be DHCP configured (for example Windows) or unconfigured interface (for example
-            Linux).
+          - Type of IPv4 assignment. V(none) uses the operating system's default.
+          - Depending on the operating system, this may configure the interface to use DHCP (for example, on Windows) or leave
+            it unconfigured (for example, on Linux).
         type: str
         choices: [none, dhcp, static]
       ip:
         description:
-          - Static IPv4 address (implies O(networks[].type=static)). Can include prefix in format C(<IPv4 address>/<prefix>)
-            instead of using C(netmask).
+          - Static IPv4 address (implies O(networks[].type=static)). You can include a prefix in the format
+            C(<IPv4 address>/<prefix>) instead of specifying O(networks[].netmask).
         type: str
       netmask:
         description:
-          - Static IPv4 netmask required for O(networks[].ip) if prefix is not specified.
+          - Static IPv4 netmask required for O(networks[].ip) if a prefix is not specified.
         type: str
       gateway:
         description:
@@ -233,12 +228,12 @@ options:
         type: str
       type6:
         description:
-          - Type of IPv6 assignment. Value V(none) means whatever is default for OS.
+          - Type of IPv6 assignment. V(none) uses the operating system's default.
         type: str
         choices: [none, dhcp, static]
       ip6:
         description:
-          - Static IPv6 address (implies O(networks[].type6=static)) with prefix in format C(<IPv6 address>/<prefix>).
+          - Static IPv6 address (implies O(networks[].type6=static)) with a prefix in the format C(<IPv6 address>/<prefix>).
         type: str
       gateway6:
         description:
@@ -246,14 +241,14 @@ options:
         type: str
   home_server:
     description:
-      - Name of a XenServer host that is a Home Server for the VM.
+      - Name of a XenServer/XCP-ng host that is the VM's home server.
       - This parameter is case sensitive.
     type: str
   custom_params:
     description:
-      - Define a list of custom VM params to set on VM.
-      - Useful for advanced users familiar with managing VM params through C(xe) CLI.
-      - A custom value object takes two fields O(custom_params[].key) and O(custom_params[].value) (see example below).
+      - Define a list of custom VM params to set on the VM.
+      - This option is useful for advanced users familiar with managing VM params through the C(xe) CLI.
+      - Each custom value object has two fields, O(custom_params[].key) and O(custom_params[].value) (see the example below).
     type: list
     elements: dict
     suboptions:
@@ -269,28 +264,29 @@ options:
         required: true
   wait_for_ip_address:
     description:
-      - Wait until XenServer detects an IP address for the VM. If O(state) is set to V(absent), this parameter is ignored.
-      - This requires XenServer Tools to be preinstalled on the VM to work properly.
+      - Wait until XenServer/XCP-ng detects an IP address for the VM. If O(state) is set to V(absent), this parameter is ignored.
+      - This requires XenServer/XCP-ng Guest Tools to be preinstalled on the VM to work properly.
     type: bool
     default: false
   state_change_timeout:
     description:
-      - By default, the module waits indefinitely for VM to acquire an IP address if O(wait_for_ip_address=true).
-      - If this parameter is set to a positive value, the module instead waits the specified number of seconds for the state
-        change.
-      - In case of timeout, module generates an error message.
+      - By default, the module waits indefinitely for the VM to change state or, if O(wait_for_ip_address=true), acquire an IP
+        address.
+      - If this parameter is set to a positive value, the module waits that many seconds for the state change or IP address.
+      - If the wait times out, the module returns an error.
     type: int
     default: 0
   linked_clone:
     description:
-      - Whether to create a Linked Clone from the template, existing VM or snapshot. If V(false), it creates a full copy.
-      - This is equivalent to C(Use storage-level fast disk clone) option in XenCenter.
+      - Whether to create a linked clone from the template, an existing VM, or a snapshot. If V(false), the module creates a
+        full copy.
+      - This is equivalent to the C(Use storage-level fast disk clone) option in XenCenter/XCP-ng Center.
     type: bool
     default: false
   force:
     description:
-      - Ignore warnings and complete the actions.
-      - This parameter is useful for removing VM in running state or reconfiguring VM params that require VM to be shut down.
+      - Whether to ignore warnings and complete the requested actions.
+      - This parameter is useful for removing a running VM or reconfiguring VM parameters that require the VM to be shut down.
     type: bool
     default: false
 extends_documentation_fragment:
@@ -299,7 +295,7 @@ extends_documentation_fragment:
 """
 
 EXAMPLES = r"""
-- name: Create a VM from a template
+- name: Provision a VM from a template
   community.general.xenserver_guest:
     hostname: "{{ xenserver_hostname }}"
     username: "{{ xenserver_username }}"
@@ -307,7 +303,7 @@ EXAMPLES = r"""
     folder: /testvms
     name: testvm_2
     state: poweredon
-    template: CentOS 7
+    template: Debian Trixie 13
     disks:
       - size_gb: 10
         sr: my_sr
@@ -323,9 +319,9 @@ EXAMPLES = r"""
         mac: aa:bb:dd:aa:00:14
     wait_for_ip_address: true
   delegate_to: localhost
-  register: deploy
+  register: vm_info
 
-- name: Create a VM template
+- name: Provision a VM and convert it to a template
   community.general.xenserver_guest:
     hostname: "{{ xenserver_hostname }}"
     username: "{{ xenserver_username }}"
@@ -340,7 +336,7 @@ EXAMPLES = r"""
       memory_mb: 512
       num_cpus: 1
   delegate_to: localhost
-  register: deploy
+  register: vm_info
 
 - name: Rename a VM (requires the VM's UUID)
   community.general.xenserver_guest:
@@ -567,19 +563,19 @@ from ansible_collections.community.general.plugins.module_utils._xenserver impor
 
 
 class XenServerVM(XenServerObject):
-    """Class for managing XenServer VM.
+    """Class for managing a XenServer/XCP-ng VM.
 
     Attributes:
-        vm_ref (str): XAPI reference to VM.
-        vm_params (dict): A dictionary with VM parameters as returned
-            by gather_vm_params() function.
+        vm_ref (str): XAPI reference to the VM.
+        vm_params (dict[str, Any]): A dictionary of VM parameters returned by
+            the gather_vm_params() function.
     """
 
     def __init__(self, module):
-        """Inits XenServerVM using module parameters.
+        """Initializes the XenServerVM instance using module parameters.
 
         Args:
-            module: Reference to Ansible module object.
+            module: Reference to an AnsibleModule object.
         """
         super().__init__(module)
 
@@ -594,37 +590,37 @@ class XenServerVM(XenServerObject):
         self.gather_params()
 
     def exists(self):
-        """Returns True if VM exists, else False."""
+        """Returns True if the VM exists and False otherwise."""
         return True if self.vm_ref is not None else False
 
     def gather_params(self):
-        """Gathers all VM parameters available in XAPI database."""
+        """Retrieves the VM parameters from the XAPI database."""
         self.vm_params = gather_vm_params(self.module, self.vm_ref)
 
     def gather_facts(self):
-        """Gathers and returns VM facts."""
+        """Retrieves and returns information about the VM."""
         return gather_vm_facts(self.module, self.vm_params)
 
     def set_power_state(self, power_state):
-        """Controls VM power state."""
+        """Controls the VM power state."""
         state_changed, current_state = set_vm_power_state(
             self.module, self.vm_ref, power_state, self.module.params["state_change_timeout"]
         )
 
-        # If state has changed, update vm_params.
+        # If the state has changed, update vm_params.
         if state_changed:
             self.vm_params["power_state"] = current_state.capitalize()
 
         return state_changed
 
     def wait_for_ip_address(self):
-        """Waits for VM to acquire an IP address."""
+        """Waits for the VM to acquire an IP address."""
         self.vm_params["guest_metrics"] = wait_for_vm_ip_address(
             self.module, self.vm_ref, self.module.params["state_change_timeout"]
         )
 
     def deploy(self):
-        """Deploys new VM from template."""
+        """Deploys a new VM from a template."""
         # Safety check.
         if self.exists():
             self.module.fail_json(msg="Called deploy on existing VM!")
@@ -639,12 +635,12 @@ class XenServerVM(XenServerObject):
                 msg_prefix="VM deploy: ",
             )
 
-            # Is this an existing running VM?
+            # Is this an existing, running VM?
             if self.xapi_session.xenapi.VM.get_power_state(templ_ref).lower() != "halted":
                 self.module.fail_json(msg="VM deploy: running VM cannot be used as a template!")
 
-            # Find a SR we can use for VM.copy(). We use SR of the first disk
-            # if specified or default SR if not specified.
+            # Find an SR we can use for VM.copy(). Use the SR of the first disk
+            # if one is specified; otherwise, use the default SR.
             disk_params_list = self.module.params["disks"]
 
             sr_ref = None
@@ -668,7 +664,7 @@ class XenServerVM(XenServerObject):
                         msg="VM deploy disks[0]: no default SR found! You must specify SR explicitly."
                     )
 
-            # VM name could be an empty string which is bad.
+            # The VM name must not be an empty string.
             if self.module.params["name"] is not None and not self.module.params["name"]:
                 self.module.fail_json(msg="VM deploy: VM name must not be an empty string!")
 
@@ -676,30 +672,31 @@ class XenServerVM(XenServerObject):
             if self.module.check_mode:
                 return
 
-            # Now we can instantiate VM. We use VM.clone for linked_clone and
-            # VM.copy for non linked_clone.
+            # Now we can instantiate the VM. Use VM.clone for linked clone and
+            # VM.copy for a non-linked clone.
             if self.module.params["linked_clone"]:
                 self.vm_ref = self.xapi_session.xenapi.VM.clone(templ_ref, self.module.params["name"])
             else:
                 self.vm_ref = self.xapi_session.xenapi.VM.copy(templ_ref, self.module.params["name"], sr_ref)
 
-            # Description is copied over from template so we reset it.
+            # The description is copied from the template, so reset it.
             self.xapi_session.xenapi.VM.set_name_description(self.vm_ref, "")
 
-            # If template is one of built-in XenServer templates, we have to
-            # do some additional steps.
-            # Note: VM.get_is_default_template() is supported from XenServer 7.2
-            #       onward so we use an alternative way.
+            # If the template is one of the built-in XenServer/XCP-ng templates,
+            # we have to do some additional steps.
+            # Note: VM.get_is_default_template() is only supported from
+            #       XenServer 7.2 onward so we use an alternative way.
             templ_other_config = self.xapi_session.xenapi.VM.get_other_config(templ_ref)
 
             if "default_template" in templ_other_config and templ_other_config["default_template"]:
-                # other_config of built-in XenServer templates have a key called
-                # 'disks' with the following content:
+                # The other_config of built-in XenServer/XCP-ng templates has
+                # a 'disks' key with the following content:
+                #
                 #   disks: <provision><disk bootable="true" device="0" size="10737418240" sr="" type="system"/></provision>
-                # This value of other_data is copied to cloned or copied VM and
-                # it prevents provisioning of VM because sr is not specified and
-                # XAPI returns an error. To get around this, we remove the
-                # 'disks' key and add disks to VM later ourselves.
+                #
+                # This value is copied to the cloned or copied VM. If no SR is
+                # specified, provisioning fails with an XAPI error. To avoid
+                # this, remove the 'disks' key and add the disks later.
                 vm_other_config = self.xapi_session.xenapi.VM.get_other_config(self.vm_ref)
 
                 if "disks" in vm_other_config:
@@ -713,13 +710,13 @@ class XenServerVM(XenServerObject):
             if self.xapi_session.xenapi.VM.get_is_a_template(templ_ref):
                 self.xapi_session.xenapi.VM.provision(self.vm_ref)
 
-            # After provisioning we can prepare vm_params for reconfigure().
+            # After provisioning, prepare vm_params for reconfigure().
             self.gather_params()
 
-            # VM is almost ready. We just need to reconfigure it...
+            # The VM is almost ready. We just need to reconfigure it...
             self.reconfigure()
 
-            # Power on VM if needed.
+            # Power on the VM if needed.
             if self.module.params["state"] == "poweredon":
                 self.set_power_state("poweredon")
 
@@ -812,11 +809,11 @@ class XenServerVM(XenServerObject):
                             cdrom_params for cdrom_params in self.vm_params["VBDs"] if cdrom_params["type"] == "CD"
                         ]
 
-                        # If there is no CD present, we have to create one.
+                        # If no CD is present, create one.
                         if not vm_cdrom_params_list:
-                            # We will try to place cdrom at userdevice position
-                            # 3 (which is default) if it is not already occupied
-                            # else we will place it at first allowed position.
+                            # Try to place the CD-ROM at userdevice position 3
+                            # (the default) if it is not occupied; otherwise,
+                            # use the first available position.
                             cdrom_userdevices_allowed = self.xapi_session.xenapi.VM.get_allowed_VBD_devices(self.vm_ref)
 
                             if "3" in cdrom_userdevices_allowed:
@@ -960,11 +957,13 @@ class XenServerVM(XenServerObject):
                                 vif_recreated = False
 
                                 if "name" in network_change_list or "mac" in network_change_list:
-                                    # To change network or MAC, we destroy old
-                                    # VIF and then create a new one with changed
-                                    # parameters. That's how XenCenter does it.
+                                    # To change the network or MAC address, we
+                                    # destroy the existing VIF and create a new
+                                    # one with the updated parameters. This is
+                                    # how XenCenter/XCP-ng Center does it.
 
-                                    # Copy all old parameters to new VIF record.
+                                    # Copy all parameters from the old VIF to
+                                    # the new VIF record.
                                     vif = {
                                         "device": vm_vif_params["device"],
                                         "network": network_ref,
@@ -1075,16 +1074,17 @@ class XenServerVM(XenServerObject):
                                 elif self.vm_params["customization_agent"] == "custom":
                                     vif_device = vm_vif_params["device"]
 
-                                    # A user could have manually changed network
-                                    # or mac e.g. through XenCenter and then also
-                                    # make those changes in playbook manually.
-                                    # In that case, module will not detect any
-                                    # changes and info in xenstore_data will
-                                    # become stale. For that reason we always
-                                    # update name and mac in xenstore_data.
+                                    # A user could manually change the network
+                                    # or MAC address in XenCenter/XCP-ng Center
+                                    # and then make the same changes in the
+                                    # playbook. In that case, the module will
+                                    # not detect the changes, and the
+                                    # information in xenstore_data will become
+                                    # stale. For that reason, always update the
+                                    # name and MAC address in xenstore_data.
 
-                                    # Since we handle name and mac differently,
-                                    # we have to remove them from
+                                    # Because the name and MAC address are
+                                    # handled differently, remove them from
                                     # network_change_list.
                                     network_change_list_tmp = [
                                         net_chg for net_chg in network_change_list if net_chg not in ["name", "mac"]
@@ -1165,11 +1165,10 @@ class XenServerVM(XenServerObject):
                                         vif_ref_new, "Static", f"{network_ip6}/{network_prefix6}", network_gateway6
                                     )
                             elif self.vm_params["customization_agent"] == "custom":
-                                # We first have to remove any existing data
-                                # from xenstore_data because there could be
-                                # some old leftover data from some interface
-                                # that once occupied same device location as
-                                # our new interface.
+                                # Remove any existing data from xenstore_data
+                                # first. It could be leftover data from an
+                                # interface that previously occupied the same
+                                # device position.
                                 for network_param in [
                                     "name",
                                     "mac",
@@ -1191,9 +1190,9 @@ class XenServerVM(XenServerObject):
                                     self.vm_ref, f"vm-data/networks/{vif_device}/name", network_name
                                 )
 
-                                # We get MAC from VIF itself instead of
-                                # networks.mac because it could be
-                                # autogenerated.
+                                # Get the MAC address from the VIF itself
+                                # instead of from networks.mac because the
+                                # latter could be autogenerated.
                                 vm_vif_mac = self.xapi_session.xenapi.VIF.get_MAC(vif_ref_new)
                                 self.xapi_session.xenapi.VM.add_to_xenstore_data(
                                     self.vm_ref, f"vm-data/networks/{vif_device}/mac", vm_vif_mac
@@ -1249,7 +1248,7 @@ class XenServerVM(XenServerObject):
             ):
                 self.set_power_state("poweredon")
 
-            # Gather new params after reconfiguration.
+            # Retrieve the updated parameters after reconfiguration.
             self.gather_params()
 
         except XenAPI.Failure as f:
@@ -1258,7 +1257,7 @@ class XenServerVM(XenServerObject):
         return config_changes
 
     def destroy(self):
-        """Removes an existing VM with associated disks"""
+        """Removes an existing VM and its associated disks."""
         # Safety check.
         if not self.exists():
             self.module.fail_json(msg="Called destroy on non existing VM!")
@@ -1272,18 +1271,18 @@ class XenServerVM(XenServerObject):
         if self.module.check_mode:
             return
 
-        # Make sure that VM is poweredoff before we can destroy it.
+        # Make sure that the VM is powered off before destroying it.
         self.set_power_state("poweredoff")
 
         try:
-            # Destroy VM!
+            # Destroy the VM!
             self.xapi_session.xenapi.VM.destroy(self.vm_ref)
 
             vm_disk_params_list = [
                 disk_params for disk_params in self.vm_params["VBDs"] if disk_params["type"] == "Disk"
             ]
 
-            # Destroy all VDIs associated with VM!
+            # Destroy all VDIs associated with the VM!
             for vm_disk_params in vm_disk_params_list:
                 vdi_ref = self.xapi_session.xenapi.VDI.get_by_uuid(vm_disk_params["VDI"]["uuid"])
 
@@ -1293,14 +1292,14 @@ class XenServerVM(XenServerObject):
             self.module.fail_json(msg=f"XAPI ERROR: {f.details}")
 
     def get_changes(self):
-        """Finds VM parameters that differ from specified ones.
+        """Finds VM parameters that differ from the specified configuration.
 
-        This method builds a dictionary with hierarchy of VM parameters
-        that differ from those specified in module parameters.
+        This method builds a hierarchical list of VM parameters that differ
+        from those specified in the module parameters.
 
         Returns:
-            list: VM parameters that differ from those specified in
-            module parameters.
+            list: Changes needed to make the VM match the specified module
+            parameters.
         """
         # Safety check.
         if not self.exists():
@@ -1312,9 +1311,8 @@ class XenServerVM(XenServerObject):
             need_poweredoff = True
 
         try:
-            # This VM could be a template or a snapshot. In that case we fail
-            # because we can't reconfigure them or it would just be too
-            # dangerous.
+            # If this VM is a template or snapshot, fail because it cannot be
+            # reconfigured and attempting to do so could be dangerous.
             if self.vm_params["is_a_template"] and not self.vm_params["is_a_snapshot"]:
                 self.module.fail_json(
                     msg="VM check: targeted VM is a template! Template reconfiguration is not supported."
@@ -1328,7 +1326,7 @@ class XenServerVM(XenServerObject):
             # Let's build a list of parameters that changed.
             config_changes = []
 
-            # Name could only differ if we found an existing VM by uuid.
+            # The name can differ only if the VM was found by UUID.
             if self.module.params["name"] is not None and self.module.params["name"] != self.vm_params["name_label"]:
                 if self.module.params["name"]:
                     config_changes.append("name")
@@ -1341,7 +1339,7 @@ class XenServerVM(XenServerObject):
             ):
                 config_changes.append("name_desc")
 
-            # Folder parameter is found in other_config.
+            # The folder parameter is stored in other_config.
             vm_other_config = self.vm_params["other_config"]
             vm_folder = vm_other_config.get("folder", "")
 
@@ -1388,8 +1386,8 @@ class XenServerVM(XenServerObject):
                     # confirmation and testing.
                     if num_cpus != int(self.vm_params["VCPUs_at_startup"]):
                         config_changes_hardware.append("num_cpus")
-                        # For now, we don't support hotpluging so VM has to be in
-                        # poweredoff state to reconfigure.
+                        # For now, hot-plugging is not supported, so the VM
+                        # must be powered off to reconfigure this setting.
                         need_poweredoff = True
 
                 num_cpu_cores_per_socket = self.module.params["hardware"].get("num_cpu_cores_per_socket")
@@ -1419,8 +1417,8 @@ class XenServerVM(XenServerObject):
 
                     if num_cpu_cores_per_socket != vm_cores_per_socket:
                         config_changes_hardware.append("num_cpu_cores_per_socket")
-                        # For now, we don't support hotpluging so VM has to be
-                        # in poweredoff state to reconfigure.
+                        # For now, hot-plugging is not supported, so the VM
+                        # must be powered off to reconfigure this setting.
                         need_poweredoff = True
 
                 memory_mb = self.module.params["hardware"].get("memory_mb")
@@ -1450,15 +1448,15 @@ class XenServerVM(XenServerObject):
                     # and use whichever is larger. This strategy needs validation
                     # and testing.
                     #
-                    # XenServer stores memory size in bytes so we need to divide
+                    # XenServer/XCP-ng stores memory size in bytes, so divide
                     # it by 1024*1024 = 1048576.
                     if memory_mb != int(
                         max(int(self.vm_params["memory_dynamic_max"]), int(self.vm_params["memory_static_max"]))
                         / 1048576
                     ):
                         config_changes_hardware.append("memory_mb")
-                        # For now, we don't support hotpluging so VM has to be in
-                        # poweredoff state to reconfigure.
+                        # For now, hot-plugging is not supported, so the VM
+                        # must be powered off to reconfigure this setting.
                         need_poweredoff = True
 
             if config_changes_hardware:
@@ -1470,21 +1468,20 @@ class XenServerVM(XenServerObject):
             config_changes_cdrom = []
 
             if self.module.params["cdrom"]:
-                # Get the list of all CD-ROMs. Filter out any regular disks
-                # found. If we found no existing CD-ROM, we will create it
-                # later else take the first one found.
+                # Get all CD-ROMs, filtering out regular disks. If none exist,
+                # create one later; otherwise, use the first one found.
                 vm_cdrom_params_list = [
                     cdrom_params for cdrom_params in self.vm_params["VBDs"] if cdrom_params["type"] == "CD"
                 ]
 
                 # If no existing CD-ROM is found, we will need to add one.
                 if not vm_cdrom_params_list:
-                    # We need to check if there is any userdevice allowed.
+                    # Check whether any userdevice positions are available.
                     if not vbd_userdevices_allowed:
                         self.module.fail_json(msg="VM check cdrom: maximum number of devices reached!")
 
                     # If userdevice position 3 is available, we reserve it for
-                    # CD-ROM to prevent any disk taking the same position. If the
+                    # CD-ROM to prevent a disk from taking the same position. If the
                     # position 3 is not available, we reserve the first available
                     # one to prevent any disk from taking it.
                     if "3" in vbd_userdevices_allowed:
@@ -1495,9 +1492,9 @@ class XenServerVM(XenServerObject):
                 cdrom_type = self.module.params["cdrom"].get("type")
                 cdrom_iso_name = self.module.params["cdrom"].get("iso_name")
 
-                # If cdrom.iso_name is specified but cdrom.type is not,
-                # then set cdrom.type to 'iso', unless cdrom.iso_name is
-                # an empty string, in that case set cdrom.type to 'none'.
+                # If cdrom.iso_name is specified but cdrom.type is not, set
+                # cdrom.type to 'iso'. If cdrom.iso_name is an empty string,
+                # set cdrom.type to 'none' instead.
                 if not cdrom_type:
                     if cdrom_iso_name:
                         cdrom_type = "iso"
@@ -1506,7 +1503,7 @@ class XenServerVM(XenServerObject):
 
                     self.module.params["cdrom"]["type"] = cdrom_type
 
-                # If type changed.
+                # If the CD-ROM type changed.
                 if cdrom_type and (
                     not vm_cdrom_params_list or cdrom_type != self.get_cdrom_type(vm_cdrom_params_list[0])
                 ):
@@ -1524,7 +1521,7 @@ class XenServerVM(XenServerObject):
                         msg_prefix="VM check cdrom.iso_name: ",
                     )
 
-                    # Is ISO image changed?
+                    # Has the ISO image changed?
                     if cdrom_iso_name and (
                         not vm_cdrom_params_list
                         or not vm_cdrom_params_list[0]["VDI"]
@@ -1539,21 +1536,21 @@ class XenServerVM(XenServerObject):
             config_new_disks = []
 
             if self.module.params["disks"]:
-                # Get the list of all disk. Filter out any CDs found.
+                # Get the list of all disks. Filter out any CDs.
                 vm_disk_params_list = [
                     disk_params for disk_params in self.vm_params["VBDs"] if disk_params["type"] == "Disk"
                 ]
 
-                # Number of disks defined in module params have to be same or
-                # higher than a number of existing disks attached to the VM.
-                # We don't support removal or detachment of disks.
+                # The number of disks defined in module parameters must be at
+                # least the number of disks already attached to the VM.
+                # Disk removal or detachment is not supported.
                 if len(self.module.params["disks"]) < len(vm_disk_params_list):
                     self.module.fail_json(
                         msg=f"VM check disks: provided disks configuration has less disks than the "
                         f"target VM ({len(self.module.params['disks'])} < {len(vm_disk_params_list)})!"
                     )
 
-                # Find the highest disk occupied userdevice.
+                # Find the highest-numbered userdevice occupied by a disk.
                 if not vm_disk_params_list:
                     vm_disk_userdevice_highest = "-1"
                 else:
@@ -1629,15 +1626,13 @@ class XenServerVM(XenServerObject):
 
                         disk_userdevice = None
 
-                        # We need to place a new disk right above the highest
-                        # placed existing disk to maintain relative disk
-                        # positions pairable with disk specifications in
-                        # module params. That place must not be occupied by
-                        # some other device like CD-ROM. We also skip the
-                        # position number 3 to keep it reserved for the
-                        # CD-ROM drive. If CD-ROM drive ends up in the
-                        # position above 3 because we used it for a disk,
-                        # booting from ISO will not work (#11624).
+                        # Place a new disk after the highest-numbered existing
+                        # disk so disk positions correspond to the order of the
+                        # disk specifications in module parameters. The
+                        # position must not be occupied by another device, such
+                        # as a CD-ROM. Reserve position 3 for the CD-ROM drive;
+                        # booting from an ISO may fail if the CD-ROM is placed
+                        # above position 3 (#11624).
                         for userdevice in vbd_userdevices_allowed:
                             if userdevice != "3" and int(userdevice) > int(vm_disk_userdevice_highest):
                                 disk_userdevice = userdevice
@@ -1645,11 +1640,11 @@ class XenServerVM(XenServerObject):
                                 vm_disk_userdevice_highest = userdevice
                                 break
 
-                        # If no place was found.
+                        # If no position was found.
                         if disk_userdevice is None:
-                            # Highest occupied place could be a CD-ROM device
-                            # so we have to include all devices regardless of
-                            # type when calculating out-of-bound position.
+                            # The highest occupied position could belong to a
+                            # CD-ROM, so include all devices when calculating
+                            # the out-of-bounds position.
                             disk_userdevice = str(int(self.vm_params["VBDs"][-1]["userdevice"]) + 1)
                             self.module.fail_json(
                                 msg=f"VM check disks[{position}]: new disk position {disk_userdevice} is out of bounds!"
@@ -1658,8 +1653,7 @@ class XenServerVM(XenServerObject):
                         # For new disks we only track their position.
                         config_new_disks.append((position, disk_userdevice))
 
-            # We should append config_changes_disks to config_changes only
-            # if there is at least one changed disk, else skip.
+            # Append config_changes_disks only when at least one disk changed.
             for disk_change in config_changes_disks:
                 if disk_change:
                     config_changes.append({"disks_changed": config_changes_disks})
@@ -1675,9 +1669,9 @@ class XenServerVM(XenServerObject):
             vif_devices_allowed = self.xapi_session.xenapi.VM.get_allowed_VIF_devices(self.vm_ref)
 
             if self.module.params["networks"]:
-                # Number of VIFs defined in module params have to be same or
-                # higher than a number of existing VIFs attached to the VM.
-                # We don't support removal of VIFs.
+                # The number of VIFs defined in module parameters must be at
+                # least the number of VIFs already attached to the VM.
+                # VIF removal is not supported.
                 if len(self.module.params["networks"]) < len(self.vm_params["VIFs"]):
                     self.module.fail_json(
                         msg=f"VM check networks: provided networks configuration has less interfaces than the target "
@@ -1737,8 +1731,8 @@ class XenServerVM(XenServerObject):
                     if not network_type and network_ip:
                         network_type = "static"
 
-                    # XenServer natively supports only 'none' and 'static'
-                    # type with 'none' being the same as 'dhcp'.
+                    # XenServer/XCP-ng natively supports only 'none' and
+                    # 'static' type with 'none' being the same as 'dhcp'.
                     if self.vm_params["customization_agent"] == "native" and network_type and network_type == "dhcp":
                         network_type = "none"
 
@@ -1785,8 +1779,8 @@ class XenServerVM(XenServerObject):
 
                     network_gateway = network_params.get("gateway")
 
-                    # Gateway can be an empty string (when removing gateway
-                    # configuration) but if it is not, it should be validated.
+                    # The gateway can be an empty string to remove the
+                    # configuration, but validate it if it is not empty.
                     if network_gateway and not is_valid_ip_addr(network_gateway):
                         self.module.fail_json(
                             msg=f"VM check networks[{position}]: specified IPv4 gateway '{network_gateway}' is not valid!"
@@ -1802,8 +1796,8 @@ class XenServerVM(XenServerObject):
                     if not network_type6 and network_ip6:
                         network_type6 = "static"
 
-                    # XenServer natively supports only 'none' and 'static'
-                    # type with 'none' being the same as 'dhcp'.
+                    # XenServer/XCP-ng natively supports only 'none' and
+                    # 'static' type with 'none' being the same as 'dhcp'.
                     if self.vm_params["customization_agent"] == "native" and network_type6 and network_type6 == "dhcp":
                         network_type6 = "none"
 
@@ -1837,14 +1831,14 @@ class XenServerVM(XenServerObject):
 
                     network_gateway6 = network_params.get("gateway6")
 
-                    # Gateway can be an empty string (when removing gateway
-                    # configuration) but if it is not, it should be validated.
+                    # The gateway can be an empty string to remove the
+                    # configuration, but validate it if it is not empty.
                     if network_gateway6 and not is_valid_ip6_addr(network_gateway6):
                         self.module.fail_json(
                             msg=f"VM check networks[{position}]: specified IPv6 gateway '{network_gateway6}' is not valid!"
                         )
 
-                    # If this is an existing VIF.
+                    # For an existing VIF.
                     if vm_vif_params and vm_vif_params["network"]:
                         network_changes = []
 
@@ -1955,7 +1949,7 @@ class XenServerVM(XenServerObject):
                                     need_poweredoff = True
 
                         config_changes_networks.append(network_changes)
-                    # If this is a new VIF.
+                    # For a new VIF.
                     else:
                         if not network_name:
                             self.module.fail_json(
@@ -1972,9 +1966,8 @@ class XenServerVM(XenServerObject):
                                 msg=f"VM check networks[{position}]: IPv6 prefix is required for new network interface!"
                             )
 
-                        # Restart is needed if we are adding new network
-                        # interface with IP/gateway parameters specified
-                        # and custom agent is used.
+                        # A restart is needed when adding a network interface
+                        # with IP or gateway parameters if a custom agent is used.
                         if self.vm_params["customization_agent"] == "custom":
                             for parameter in ["type", "ip", "prefix", "gateway", "type6", "ip6", "prefix6", "gateway6"]:
                                 if network_params.get(parameter):
@@ -1986,10 +1979,10 @@ class XenServerVM(XenServerObject):
                                 msg=f"VM check networks[{position}]: maximum number of network interfaces reached!"
                             )
 
-                        # We need to place a new network interface right above the
-                        # highest placed existing interface to maintain relative
-                        # positions pairable with network interface specifications
-                        # in module params.
+                        # Place a new network interface after the highest-
+                        # numbered existing interface to keep its position
+                        # aligned with the order of network specifications in
+                        # module parameters.
                         vif_device = str(int(vif_device_highest) + 1)
 
                         if vif_device not in vif_devices_allowed:
@@ -2003,8 +1996,7 @@ class XenServerVM(XenServerObject):
                         # For new VIFs we only track their position.
                         config_new_networks.append((position, vif_device))
 
-            # We should append config_changes_networks to config_changes only
-            # if there is at least one changed network, else skip.
+            # Append config_changes_networks only when at least one network changed.
             for network_change in config_changes_networks:
                 if network_change:
                     config_changes.append({"networks_changed": config_changes_networks})
@@ -2028,7 +2020,7 @@ class XenServerVM(XenServerObject):
                         )
 
                     if custom_param_value != self.vm_params[custom_param_key]:
-                        # We only need to track custom param position.
+                        # We only need to track the custom parameter position.
                         config_changes_custom_params.append(position)
 
             if config_changes_custom_params:
@@ -2043,24 +2035,23 @@ class XenServerVM(XenServerObject):
             self.module.fail_json(msg=f"XAPI ERROR: {f.details}")
 
     def get_normalized_disk_size(self, disk_params, msg_prefix=""):
-        """Parses disk size parameters and returns disk size in bytes.
+        """Parses disk size parameters and returns the size in bytes.
 
         This method tries to parse disk size module parameters. It fails
         with an error message if size cannot be parsed.
 
         Args:
-            disk_params (dist): A dictionary with disk parameters.
-            msg_prefix (str): A string error messages should be prefixed
-                with (default: "").
+            disk_params (dict): A dictionary of disk parameters.
+            msg_prefix (str): A string to prefix error messages with
+                (default: "").
 
         Returns:
-            int: disk size in bytes if disk size is successfully parsed or
-            None if no disk size parameters were found.
+            int | None: disk size in bytes if disk size is successfully parsed
+            or None if no disk size parameters were found.
         """
-        # There should be only single size spec but we make a list of all size
-        # specs just in case. Priority is given to 'size' but if not found, we
-        # check for 'size_tb', 'size_gb', 'size_mb' etc. and use first one
-        # found.
+        # There should be only one size specification, but collect all size
+        # specifications just in case. The 'size' option takes priority;
+        # otherwise, use the first 'size_tb', 'size_gb', 'size_mb', etc. found.
         disk_size_spec = [
             x for x in disk_params.keys() if disk_params[x] is not None and (x.startswith("size_") or x == "size")
         ]
@@ -2088,14 +2079,14 @@ class XenServerVM(XenServerObject):
                     unit = unit.lower()
 
                 if re.match(r"\d+\.\d+", size):
-                    # We found float value in string, let's typecast it.
+                    # The value contains a decimal, so convert it to a float.
                     if unit == "b":
-                        # If we found float but unit is bytes, we get the integer part only.
+                        # For byte values, discard the fractional part.
                         size = int(float(size))
                     else:
                         size = float(size)
                 else:
-                    # We found int value in string, let's typecast it.
+                    # Convert the value to an integer.
                     size = int(size)
 
                 if not size or size < 0:
@@ -2121,9 +2112,9 @@ class XenServerVM(XenServerObject):
 
     @staticmethod
     def get_cdrom_type(vm_cdrom_params):
-        """Returns VM CD-ROM type."""
-        # TODO: implement support for detecting type host. No server to test
-        # this on at the moment.
+        """Returns the VM's CD-ROM type."""
+        # TODO: Detect host CD-ROMs. No server with physical CD-ROM is
+        #       available to test this at the moment.
         if vm_cdrom_params["empty"]:
             return "none"
         else:
@@ -2230,7 +2221,7 @@ def main():
 
     vm = XenServerVM(module)
 
-    # Find existing VM
+    # Find the existing VM.
     if vm.exists():
         if module.params["state"] == "absent":
             vm.destroy()
@@ -2241,7 +2232,7 @@ def main():
             if config_changes:
                 result["changed"] = True
 
-                # Make new disk and network changes more user friendly
+                # Make new disk and network changes more user-friendly
                 # and informative.
                 for change in config_changes:
                     if isinstance(change, dict):
