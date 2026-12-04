@@ -761,6 +761,24 @@ class TestPacman:
                 if run_command_data:
                     assert self.mock_run_command.mock_calls == run_command_data["calls"]
 
+    @pytest.mark.parametrize(
+        "state, pkg_name",
+        [
+            # available in the repositories and also a group name
+            ("present", "acl"),
+            # locally installed and also a group name
+            ("absent", "sed"),
+        ],
+    )
+    def test_package_list_package_over_group(self, mocker, state, pkg_name):
+        inventory = dict(valid_inventory, available_groups={pkg_name: {"libtool", "binutils"}})
+        mocker.patch.object(pacman.Pacman, "_build_inventory", return_value=inventory)
+        with set_module_args({"name": [pkg_name], "state": state}):
+            P = pacman.Pacman(pacman.setup_module())
+            P.inventory = P._build_inventory()
+            assert P.package_list() == [Package(name=pkg_name, source=pkg_name)]
+        assert self.mock_run_command.call_count == 0
+
     @pytest.mark.parametrize("check_mode_value", [True, False])
     @pytest.mark.parametrize(
         "name, state, package_list",
