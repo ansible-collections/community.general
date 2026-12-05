@@ -14,7 +14,7 @@ description:
 attributes:
   check_mode:
     support: partial
-    details: Module isn't indepondent when using O(update_password=always) or by default.
+    details: Module is not idempotent when using O(update_password=always), which is the default behavior.
   diff_mode:
     support: none
 options:
