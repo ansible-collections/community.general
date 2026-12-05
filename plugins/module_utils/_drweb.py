@@ -82,4 +82,6 @@ class DrWebModule:
         raise NotImplementedError
 
     def run(self) -> None:
-        self.module.exit_json(**self.apply())
+        result = self.apply()
+        result["drweb_version"] = get_drweb_version(self.module, self.drweb_bin)
+        self.module.exit_json(**result)

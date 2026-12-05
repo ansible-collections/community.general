@@ -66,7 +66,10 @@ def test_cfset(run_command, run_module, current, check_mode):
     result = run_module(params)
     assert result["changed"] is changed
     assert result["drweb_version"] == "13.0.0"
-    assert result["cmd"] == cmd
+    if changed:
+        assert result["cmd"] == cmd
+    else:
+        assert "cmd" not in result
     if check_mode or not changed:
         assert result["current_value"] == current
     if check_mode and changed:

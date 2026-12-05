@@ -183,7 +183,6 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.community.general.plugins.module_utils._drweb import (
     DrWebModule,
     get_config_value,
-    get_drweb_version,
     iter_config_values,
     read_output,
     validate_config_parameter,
@@ -309,7 +308,6 @@ class DrWebCtlInfoModule(DrWebModule):
             "stdout": stdout,
             "stderr": stderr,
             "scan_result": self.parse_scan(stdout),
-            "drweb_version": get_drweb_version(self.module, self.drweb_bin),
         }
 
     def execute(self) -> ResultDict:
@@ -320,14 +318,12 @@ class DrWebCtlInfoModule(DrWebModule):
             value = get_config_value(self.module, self.drweb_bin, self.parameter)
             return {
                 "changed": False,
-                "drweb_version": get_drweb_version(self.module, self.drweb_bin),
                 "cfvalue": value,
             }
 
         stdout = read_output(self.module, self.build_command())
         result: ResultDict = {
             "changed": False,
-            "drweb_version": get_drweb_version(self.module, self.drweb_bin),
         }
 
         if self.command == "license":

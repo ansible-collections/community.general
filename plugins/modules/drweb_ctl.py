@@ -23,11 +23,6 @@ extends_documentation_fragment:
   - community.general._attributes
 attributes:
   check_mode:
-    details:
-      - C(update) and C(reload) report C(changed=true) in check mode without
-        executing the command.
-      - C(cfset) checks the current configuration value and reports whether
-        a change would be required.
     support: full
   diff_mode:
     support: none
@@ -84,7 +79,7 @@ drweb_version:
 cmd:
   description:
     - Command that was executed or would be executed.
-  returned: always
+  returned: when an operation is executed or would be executed in check mode
   type: list
   elements: str
   sample:
@@ -112,7 +107,6 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.community.general.plugins.module_utils._drweb import (
     DrWebModule,
     get_config_value,
-    get_drweb_version,
     validate_config_parameter,
 )
 
@@ -128,7 +122,7 @@ if TYPE_CHECKING:
     )
 
     class ResultDict(DrWebResultDict, ModuleReturnMsg, ModuleReturnRc, ModuleReturnStderr, ModuleReturnStdout):
-        cmd: list[str]
+        cmd: NotRequired[list[str]]
         current_value: NotRequired[str | None]
         desired_value: NotRequired[str]
 
@@ -158,7 +152,6 @@ class DrWebCtlModule(DrWebModule):
                 "changed": True,
                 "cmd": cmd,
                 "msg": f"Check mode: would run '{self.command}'.",
-                "drweb_version": get_drweb_version(self.module, self.drweb_bin),
             }
 
         rc, stdout, stderr = self.module.run_command(cmd, check_rc=True)
@@ -168,29 +161,24 @@ class DrWebCtlModule(DrWebModule):
             "stdout": stdout,
             "stderr": stderr,
             "cmd": cmd,
-            "drweb_version": get_drweb_version(self.module, self.drweb_bin),
         }
 
     def execute_cfset(self) -> ResultDict:
         current_value = get_config_value(self.module, self.drweb_bin, self.parameter)
         desired_value = self.value
-        cmd = self.build_command()
-
         if current_value == desired_value:
             return {
                 "changed": False,
-                "cmd": cmd,
                 "current_value": current_value,
-                "drweb_version": get_drweb_version(self.module, self.drweb_bin),
             }
 
+        cmd = self.build_command()
         if self.module.check_mode:
             return {
                 "changed": True,
                 "cmd": cmd,
                 "current_value": current_value,
                 "desired_value": desired_value,
-                "drweb_version": get_drweb_version(self.module, self.drweb_bin),
             }
 
         rc, stdout, stderr = self.module.run_command(cmd, check_rc=True)
@@ -200,7 +188,6 @@ class DrWebCtlModule(DrWebModule):
             "stdout": stdout,
             "stderr": stderr,
             "cmd": cmd,
-            "drweb_version": get_drweb_version(self.module, self.drweb_bin),
         }
 
     def apply(self) -> ResultDict:
