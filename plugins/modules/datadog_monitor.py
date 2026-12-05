@@ -409,7 +409,18 @@ def _update_monitor(module, monitor, options):
         if "errors" in msg:
             module.fail_json(msg=str(msg["errors"]))
         elif _equal_dicts(
-            msg, monitor, ["creator", "overall_state", "modified", "matching_downtimes", "overall_state_modified"]
+            msg,
+            monitor,
+            [
+                "creator",
+                "overall_state",
+                "modified",
+                "matching_downtimes",
+                "overall_state_modified",
+                # returned by the update endpoint, not by the list endpoint
+                "assets",
+                "restriction_policy",
+            ],
         ):
             module.exit_json(changed=False, msg=msg)
         else:

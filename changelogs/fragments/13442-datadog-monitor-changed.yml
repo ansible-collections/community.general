@@ -1,0 +1,2 @@
+bugfixes:
+  - datadog_monitor - no longer report ``changed=true`` on every update of an existing monitor. The update response of the Datadog API has keys that the monitor list does not return, and the module read the difference as a change (https://github.com/ansible-collections/community.general/issues/13442, https://github.com/ansible-collections/community.general/pull/13445).
