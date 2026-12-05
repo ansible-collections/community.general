@@ -97,6 +97,40 @@
     that:
       - cmd.stdout == "dummy2"
 
+# Select the alternative that is already the current one in auto mode, and ensure
+# that this results in the group being set to manual mode.
+- name: Select the current dummy alternative while in auto mode
+  community.general.alternatives:
+    name: dummy
+    path: /usr/bin/dummy2
+    link: /usr/bin/dummy
+    state: selected
+  register: select_current_auto
+
+- name: Ensure that the link group is in manual mode
+  ansible.builtin.shell: 'head -n1 {{ alternatives_dir }}/dummy | grep "^manual$"'
+
+- name: Select the current dummy alternative again
+  community.general.alternatives:
+    name: dummy
+    path: /usr/bin/dummy2
+    link: /usr/bin/dummy
+    state: selected
+  register: select_current_manual
+
+- name: Ensure that only the first selection changed the group
+  ansible.builtin.assert:
+    that:
+      - select_current_auto is changed
+      - select_current_manual is not changed
+
+- name: Set the link group back to auto mode
+  community.general.alternatives:
+    name: dummy
+    path: /usr/bin/dummy2
+    link: /usr/bin/dummy
+    state: auto
+
 # Remove an alternative with state = 'absent' and make sure that
 # this change results in the alternative being removed.
 - name: Remove best dummy alternative with state = absent

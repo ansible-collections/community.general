@@ -55,7 +55,7 @@ options:
       - V(present) - install the alternative (if not already installed), but do not set it as the currently selected alternative
         for the group.
       - V(selected) - install the alternative (if not already installed), and set it as the currently selected alternative
-        for the group.
+        for the group. The group is set to manual mode.
       - V(auto) - install the alternative (if not already installed), and set the group to auto mode. Added in community.general
         5.1.0.
       - V(absent) - removes the alternative. Added in community.general 5.1.0.
@@ -217,7 +217,8 @@ class AlternativesModule:
                 current_alternative = self.current_alternatives[self.current_path]
                 is_same_family = current_alternative.get("family") == self.family
 
-            if self.mode_selected and not (is_same_path or is_same_family):
+            is_manual = self.current_mode == "manual"
+            if self.mode_selected and not (is_manual and (is_same_path or is_same_family)):
                 self.set()
 
             # Check if we need to reset to auto
