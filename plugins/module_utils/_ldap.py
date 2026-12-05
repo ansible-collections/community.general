@@ -132,10 +132,17 @@ class LdapGeneric:
             if self.bind_dn is not None:
                 connection.simple_bind_s(self.bind_dn, self.bind_pw)
             else:
+                if self.bind_pw:
+                    self.module.warn("The option bind_pw is ignored because bind_dn is not set.")
                 klass = SASCL_CLASS.get(self.sasl_class, ldap.sasl.external)
                 authz_id = self.sasl_auth_id or ""
                 connection.sasl_interactive_bind_s("", klass(authz_id))
         except ldap.LDAPError as e:
+            if self.bind_dn is None:
+                self.fail(
+                    f"Cannot bind to the server using SASL {self.sasl_class.upper()}, which is used when bind_dn is not set.",
+                    e,
+                )
             self.fail("Cannot bind to the server.", e)
 
         return connection
