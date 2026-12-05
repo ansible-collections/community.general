@@ -1,0 +1,2 @@
+bugfixes:
+  - lxd inventory plugin - stop rejecting valid group names in ``groupby``, such as names containing underscores (https://github.com/ansible-collections/community.general/issues/6670, https://github.com/ansible-collections/community.general/pull/13451).
