@@ -57,11 +57,13 @@ _value:
 """
 
 
+from collections.abc import Sequence
 from configparser import ConfigParser
 from io import StringIO
 
 from ansible.errors import AnsibleFilterError
-from ansible.module_utils.common.collections import is_sequence
+
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 
 class IniParser(ConfigParser):
@@ -86,19 +88,11 @@ class IniParser(ConfigParser):
         return d
 
 
-def from_ini(obj, delimiters=None):
+@filter_type_checking()
+def from_ini(obj: str, delimiters: Sequence[str] | None = None) -> dict:
     """Read the given string as INI file and return a dict"""
-
-    if not isinstance(obj, str):
-        raise AnsibleFilterError(f"from_ini requires a str, got {type(obj)}")
     if delimiters is not None:
-        if not is_sequence(delimiters):
-            raise AnsibleFilterError(f"from_ini's delimiters parameter must be a sequence, got {type(delimiters)}")
         delimiters = tuple(delimiters)
-        if not all(isinstance(elt, str) for elt in delimiters):
-            raise AnsibleFilterError(
-                f"from_ini's delimiters parameter must be a sequence of strings, got {delimiters!r}"
-            )
 
     parser = IniParser(delimiters=delimiters)
 

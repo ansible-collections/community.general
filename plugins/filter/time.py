@@ -5,10 +5,61 @@
 from __future__ import annotations
 
 import re
+import typing as t
 
 from ansible.errors import AnsibleFilterError
 
-UNIT_FACTORS = {
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
+
+ShortUnit = t.Literal[
+    "ms",
+    "s",
+    "m",
+    "h",
+    "d",
+    "w",
+    "mo",
+    "y",
+]
+
+Unit = t.Literal[
+    # Short forms
+    "ms",
+    "s",
+    "m",
+    "h",
+    "d",
+    "w",
+    "mo",
+    "y",
+    # Long forms
+    "millisecond",
+    "milliseconds",
+    "msec",
+    "msecs",
+    "msecond",
+    "mseconds",
+    "sec",
+    "secs",
+    "second",
+    "seconds",
+    "hour",
+    "hours",
+    "min",
+    "mins",
+    "minute",
+    "minutes",
+    "day",
+    "days",
+    "week",
+    "weeks",
+    "month",
+    "months",
+    "year",
+    "years",
+]
+
+UNIT_FACTORS: dict[ShortUnit, list[float]] = {
     "ms": [],
     "s": [1000],
     "m": [1000, 60],
@@ -20,7 +71,7 @@ UNIT_FACTORS = {
 }
 
 
-UNIT_TO_SHORT_FORM = {
+UNIT_TO_SHORT_FORM: dict[str, ShortUnit] = {
     "millisecond": "ms",
     "msec": "ms",
     "msecond": "ms",
@@ -36,14 +87,20 @@ UNIT_TO_SHORT_FORM = {
 }
 
 
-def multiply(factors):
-    result = 1
+def multiply(factors: list[float]) -> float:
+    result: int | float = 1
     for factor in factors:
         result = result * factor
     return result
 
 
-def to_time_unit(human_time, unit="ms", **kwargs):
+class KWArgs(t.TypedDict):
+    year: t.NotRequired[float]
+    month: t.NotRequired[float]
+
+
+@filter_type_checking()
+def to_time_unit(human_time: str, unit: Unit = "ms", *, year: float | None = None, month: float | None = None) -> float:
     """Return a time unit from a human readable string"""
 
     # No need to handle 0
@@ -55,20 +112,18 @@ def to_time_unit(human_time, unit="ms", **kwargs):
 
     unit = unit_to_short_form.get(unit.rstrip("s"), unit)
     if unit not in unit_factors:
+        # This should not happen
         raise AnsibleFilterError(
             f"to_time_unit() can not convert to the following unit: {unit}. Available units (singular or plural):"
             f"{', '.join(unit_to_short_form.keys())}. Available short units: {', '.join(unit_factors.keys())}"
         )
 
-    if "year" in kwargs:
-        unit_factors["y"] = unit_factors["y"][:-1] + [kwargs.pop("year")]
-    if "month" in kwargs:
-        unit_factors["mo"] = unit_factors["mo"][:-1] + [kwargs.pop("month")]
+    if year is not None:
+        unit_factors["y"] = unit_factors["y"][:-1] + [year]
+    if month is not None:
+        unit_factors["mo"] = unit_factors["mo"][:-1] + [month]
 
-    if kwargs:
-        raise AnsibleFilterError(f"to_time_unit() got unknown keyword arguments: {', '.join(kwargs.keys())}")
-
-    result = 0
+    result: float | int = 0
     time_re = re.compile(r"(-?\d+)(\w+)")
     for h_time_string in human_time.split():
         res = time_re.match(h_time_string)
@@ -87,42 +142,50 @@ def to_time_unit(human_time, unit="ms", **kwargs):
     return round(result / multiply(unit_factors[unit]), 12)
 
 
-def to_milliseconds(human_time, **kwargs):
+@filter_type_checking()
+def to_milliseconds(human_time: str, **kwargs: t.Unpack[KWArgs]) -> float:
     """Return milli seconds from a human readable string"""
     return to_time_unit(human_time, "ms", **kwargs)
 
 
-def to_seconds(human_time, **kwargs):
+@filter_type_checking()
+def to_seconds(human_time: str, **kwargs: t.Unpack[KWArgs]) -> float:
     """Return seconds from a human readable string"""
     return to_time_unit(human_time, "s", **kwargs)
 
 
-def to_minutes(human_time, **kwargs):
+@filter_type_checking()
+def to_minutes(human_time: str, **kwargs: t.Unpack[KWArgs]) -> float:
     """Return minutes from a human readable string"""
     return to_time_unit(human_time, "m", **kwargs)
 
 
-def to_hours(human_time, **kwargs):
+@filter_type_checking()
+def to_hours(human_time: str, **kwargs: t.Unpack[KWArgs]) -> float:
     """Return hours from a human readable string"""
     return to_time_unit(human_time, "h", **kwargs)
 
 
-def to_days(human_time, **kwargs):
+@filter_type_checking()
+def to_days(human_time: str, **kwargs: t.Unpack[KWArgs]) -> float:
     """Return days from a human readable string"""
     return to_time_unit(human_time, "d", **kwargs)
 
 
-def to_weeks(human_time, **kwargs):
+@filter_type_checking()
+def to_weeks(human_time: str, **kwargs: t.Unpack[KWArgs]) -> float:
     """Return weeks from a human readable string"""
     return to_time_unit(human_time, "w", **kwargs)
 
 
-def to_months(human_time, **kwargs):
+@filter_type_checking()
+def to_months(human_time: str, **kwargs: t.Unpack[KWArgs]) -> float:
     """Return months from a human readable string"""
     return to_time_unit(human_time, "mo", **kwargs)
 
 
-def to_years(human_time, **kwargs):
+@filter_type_checking()
+def to_years(human_time: str, **kwargs: t.Unpack[KWArgs]) -> float:
     """Return years from a human readable string"""
     return to_time_unit(human_time, "y", **kwargs)
 

@@ -88,7 +88,10 @@
   ansible.builtin.assert:
     that:
       - res is failed
-      - "'to_time_unit() can not convert to the following unit: lightyears' in res.msg"
+      - >-
+        "Parameter unit of filter community.general.to_time_unit must be one of '" in res.msg
+      - >-
+        "', got 'lightyears' of type <class 'str'>" in res.msg
 
 - name: test fail unknown string
   ansible.builtin.debug:
@@ -112,4 +115,5 @@
   ansible.builtin.assert:
     that:
       - res is failed
-      - "'to_time_unit() got unknown keyword arguments' in res.msg"
+      - >-
+        "got an unexpected keyword argument 'second'" in res.msg

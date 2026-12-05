@@ -56,8 +56,11 @@ from collections.abc import Mapping, Sequence
 
 from ansible.errors import AnsibleFilterError
 
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
-def groupby_as_dict(sequence, attribute):
+
+@filter_type_checking()
+def groupby_as_dict(sequence: Sequence[Mapping], attribute) -> dict:
     """
     Given a sequence of dictionaries and an attribute name, returns a dictionary mapping
     the value of this attribute to the dictionary.
@@ -65,13 +68,8 @@ def groupby_as_dict(sequence, attribute):
     If multiple dictionaries in the sequence have the same value for this attribute,
     the filter will fail.
     """
-    if not isinstance(sequence, Sequence):
-        raise AnsibleFilterError("Input is not a sequence")
-
-    result = dict()
+    result = {}
     for list_index, element in enumerate(sequence):
-        if not isinstance(element, Mapping):
-            raise AnsibleFilterError(f"Sequence element #{list_index} is not a mapping")
         if attribute not in element:
             raise AnsibleFilterError(f"Attribute not contained in element #{list_index} of sequence")
         result_index = element[attribute]

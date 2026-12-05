@@ -58,13 +58,19 @@ _value:
   type: dictionary
 """
 
+from collections.abc import Iterable, Sequence
 
-def dict_filter(sequence):
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
+
+
+@filter_type_checking(name="dict")
+def dict_filter(sequence: Iterable[Sequence]):
     """Convert a list of tuples to a dictionary.
 
     Example: ``[[1, 2], ['a', 'b']] | community.general.dict`` results in ``{1: 2, 'a': 'b'}``
     """
-    return dict(sequence)
+    # mypy expects Iterable[tuple[t.Any, t.Any]], and doesn't accept Iterable[Sequence]
+    return dict(sequence)  # type: ignore[arg-type]
 
 
 class FilterModule:

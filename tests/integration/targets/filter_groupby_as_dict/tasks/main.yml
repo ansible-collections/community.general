@@ -16,7 +16,7 @@
 
 - ansible.builtin.assert:
     that:
-      - result.msg is search('Input is not a sequence')
+      - result.msg is search('The filter input of filter community.general.groupby_as_dict must be a sequence of mappings, got')
 
 - name: 'Test error: list element not a mapping'
   ansible.builtin.set_fact:
@@ -26,7 +26,8 @@
 
 - ansible.builtin.assert:
     that:
-      - "result.msg is search('Sequence element #0 is not a mapping')"
+      - >-
+        result.msg is search("The filter input of filter community.general.groupby_as_dict must be a sequence of mappings, got <class '.*'> at index 0")
 
 - name: 'Test error: list element does not have attribute'
   ansible.builtin.set_fact:

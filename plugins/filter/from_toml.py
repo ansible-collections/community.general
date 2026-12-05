@@ -5,15 +5,13 @@
 from __future__ import annotations
 
 import tomllib
-import typing as t
 from collections.abc import Mapping
 
-from ansible.errors import AnsibleFilterError
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 
-def from_toml(value: t.Any) -> Mapping:
-    if not isinstance(value, str):
-        raise AnsibleFilterError("from_toml only accepts strings.")
+@filter_type_checking()
+def from_toml(value: str) -> Mapping:
     return tomllib.loads(value)
 
 

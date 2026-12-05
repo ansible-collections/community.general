@@ -99,6 +99,9 @@ _value:
   elements: dictionary
 """
 
+import typing as t
+from collections.abc import Sequence
+
 from ansible.errors import AnsibleFilterError
 
 from ansible_collections.community.general.plugins.module_utils._csv import (
@@ -108,15 +111,23 @@ from ansible_collections.community.general.plugins.module_utils._csv import (
     initialize_dialect,
     read_csv,
 )
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
+
+if t.TYPE_CHECKING:
+    from ansible_collections.community.general.plugins.module_utils._csv import DialectParamsOrNone
 
 
+@filter_type_checking()
 def from_csv(
-    data, dialect="excel", fieldnames=None, delimiter=None, skipinitialspace=None, strict=None, escapechar=None
+    data: str,
+    dialect: str = "excel",
+    fieldnames: Sequence[str] | None = None,
+    delimiter: str | None = None,
+    skipinitialspace: bool | None = None,
+    strict: bool | None = None,
+    escapechar: str | None = None,
 ):
-    if escapechar is not None and not isinstance(escapechar, str):
-        raise AnsibleFilterError(f"from_csv's escapechar parameter must be a string, got {type(escapechar)}")
-
-    dialect_params = {
+    dialect_params: DialectParamsOrNone = {
         "delimiter": delimiter,
         "skipinitialspace": skipinitialspace,
         "strict": strict,
