@@ -31,6 +31,8 @@ options:
     description:
       - Name or list of names of the package(s) or file(s) to install, upgrade, or remove. Cannot be used in combination with
         O(upgrade).
+      - A package group name is expanded to the packages in that group. If a name matches both a package and a package group,
+        the package is used, the same way C(pacman) does. Before community.general 14.2.0, the package group was used.
     aliases: [package, pkg]
     type: list
     elements: str
@@ -674,14 +676,14 @@ class Pacman:
                 continue
 
             is_URL = False
-            if pkg in self.inventory["available_groups"]:
-                # Expand group members
-                for group_member in self.inventory["available_groups"][pkg]:
-                    pkg_list.append(Package(name=group_member, source=group_member))
-            elif pkg in self.inventory["available_pkgs"] or pkg in self.inventory["installed_pkgs"]:
+            if pkg in self.inventory["available_pkgs"] or pkg in self.inventory["installed_pkgs"]:
                 # Just a regular pkg, either available in the repositories,
                 # or locally installed, which we need to know for absent state
                 pkg_list.append(Package(name=pkg, source=pkg))
+            elif pkg in self.inventory["available_groups"]:
+                # Expand group members
+                for group_member in self.inventory["available_groups"][pkg]:
+                    pkg_list.append(Package(name=group_member, source=group_member))
             else:
                 # Last resort, call out to pacman to extract the info,
                 # pkg is possibly in the <repo>/<pkgname> format, or a filename or a URL
