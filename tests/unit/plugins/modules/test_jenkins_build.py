@@ -7,6 +7,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
+import pytest
 from ansible.module_utils import basic
 from ansible_collections.community.internal_test_tools.tests.unit.plugins.modules.utils import (
     AnsibleExitJson,
@@ -188,3 +189,56 @@ class TestJenkinsBuild(unittest.TestCase):
                 jenkins_build.main()
 
         self.assertTrue(return_json.exception.args[0]["changed"])
+
+
+JENKINS_BUILD = "ansible_collections.community.general.plugins.modules.jenkins_build"
+
+
+@pytest.fixture
+def jenkins_server(mocker):
+    mocker.patch(f"{JENKINS_BUILD}.test_dependencies")
+    mocker.patch(f"{JENKINS_BUILD}.sleep")
+    mocker.patch.multiple(basic.AnsibleModule, exit_json=exit_json, fail_json=fail_json)
+    server = mocker.MagicMock()
+    server.get_job_info.return_value = {"nextBuildNumber": 1234}
+    server.get_build_info.side_effect = lambda name, number: {"number": number, "building": False, "result": "SUCCESS"}
+    mocker.patch(f"{JENKINS_BUILD}.JenkinsBuild.get_jenkins_connection", return_value=server)
+    return server
+
+
+def test_create_build_uses_queued_build_number(jenkins_server):
+    jenkins_server.build_job.return_value = 42
+    jenkins_server.get_queue_item.side_effect = [
+        {"why": "In the quiet period"},
+        {"executable": {"number": 1240}},
+    ]
+
+    with pytest.raises(AnsibleExitJson) as exit_info, set_module_args({"name": "host-check"}):
+        jenkins_build.main()
+
+    assert exit_info.value.args[0]["changed"] is True
+    assert exit_info.value.args[0]["build_info"]["number"] == 1240
+    assert jenkins_server.get_queue_item.call_count == 2
+    jenkins_server.get_queue_item.assert_called_with(42)
+    jenkins_server.get_build_info.assert_called_with("host-check", 1240)
+
+
+def test_create_build_cancelled_in_queue(jenkins_server):
+    jenkins_server.build_job.return_value = 42
+    jenkins_server.get_queue_item.return_value = {"cancelled": True}
+
+    with pytest.raises(AnsibleFailJson) as fail_info, set_module_args({"name": "host-check"}):
+        jenkins_build.main()
+
+    assert "cancelled" in fail_info.value.args[0]["msg"]
+    jenkins_server.get_build_info.assert_not_called()
+
+
+def test_create_build_without_queue_item_number(jenkins_server):
+    jenkins_server.build_job.return_value = None
+
+    with pytest.raises(AnsibleExitJson) as exit_info, set_module_args({"name": "host-check"}):
+        jenkins_build.main()
+
+    assert exit_info.value.args[0]["build_info"]["number"] == 1234
+    jenkins_server.get_queue_item.assert_not_called()
