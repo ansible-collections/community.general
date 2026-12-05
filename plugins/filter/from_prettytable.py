@@ -90,7 +90,7 @@ def parse_row(line: str, expected_cols: int) -> list[str]:
 
 
 @filter_type_checking()
-def from_prettytable(data: str, header_names: list[str] | None = None) -> list[dict[str, str]]:
+def from_prettytable(data: str, *, header_names: list[str] | None = None) -> list[dict[str, str]]:
     lines = [line.strip() for line in data.splitlines() if line.strip()]
     if not lines:
         return []
