@@ -27,6 +27,7 @@ options:
   bind_pw:
     description:
       - The password to use with O(bind_dn).
+      - This option is ignored, with a warning, when O(bind_dn) is not set.
     type: str
     default: ''
   ca_path:
