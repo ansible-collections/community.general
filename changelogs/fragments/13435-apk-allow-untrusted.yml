@@ -1,0 +1,2 @@
+minor_changes:
+  - apk - add ``allow_untrusted`` option to install packages that have an untrusted signature or no signature (https://github.com/ansible-collections/community.general/issues/3773, https://github.com/ansible-collections/community.general/pull/13435).
