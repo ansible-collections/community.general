@@ -49,6 +49,7 @@ options:
     description:
       - Record name to get/create/delete/update. If O(record_name) is not specified; all records for the domain are returned
         in "result" regardless of the state argument.
+      - O(record_type) is required when O(record_name) is specified.
     type: str
 
   record_type:
@@ -63,6 +64,8 @@ options:
         <priority> <weight> <port> <target name>, TXT: <text value>".'
       - If O(record_value) is not specified; no changes are made and the record is returned in RV(ignore:result) (in other
         words, this module can be used to fetch a record's current ID, type, and TTL).
+      - O(record_value) is used to find the matching record for the record types V(A), V(AAAA), V(MX), V(NS), V(SRV), and V(TXT),
+        so it is required for them. Fetching a record without O(record_value) is only possible for the other record types.
     type: str
 
   record_ttl:
@@ -216,14 +219,16 @@ EXAMPLES = r"""
     record_type: A
     record_value: 127.0.0.1
 
-- name: Update the previously created record
+- name: Update the TTL of the previously created record
   community.general.dnsmadeeasy:
     account_key: key
     account_secret: secret
     domain: my.com
     state: present
     record_name: test
-    record_value: 192.0.2.23
+    record_type: A
+    record_value: 127.0.0.1
+    record_ttl: 3600
 
 - name: Fetch a specific record
   community.general.dnsmadeeasy:
@@ -231,7 +236,8 @@ EXAMPLES = r"""
     account_secret: secret
     domain: my.com
     state: present
-    record_name: test
+    record_name: www
+    record_type: CNAME
   register: response
 
 - name: Delete a record
@@ -240,6 +246,7 @@ EXAMPLES = r"""
     account_secret: secret
     domain: my.com
     record_type: A
+    record_value: 127.0.0.1
     state: absent
     record_name: test
 
@@ -572,8 +579,14 @@ def main():
             ip5=dict(),
             validate_certs=dict(default=True, type="bool"),
         ),
-        required_together=[["record_value", "record_ttl", "record_type"]],
+        required_by={"record_name": "record_type"},
         required_if=[
+            ["record_type", "A", ["record_value"]],
+            ["record_type", "AAAA", ["record_value"]],
+            ["record_type", "MX", ["record_value"]],
+            ["record_type", "NS", ["record_value"]],
+            ["record_type", "SRV", ["record_value"]],
+            ["record_type", "TXT", ["record_value"]],
             ["failover", True, ["autoFailover", "port", "protocol", "ip1", "ip2"]],
             ["monitor", True, ["port", "protocol", "maxEmails", "systemDescription", "ip1"]],
         ],
