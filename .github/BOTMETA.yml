@@ -1591,6 +1591,8 @@ files:
     maintainers: felixfontein
   $plugin_utils/_tags.py:
     maintainers: felixfontein
+  $plugin_utils/_typecheck.py:
+    maintainers: felixfontein
   $plugin_utils/_unsafe.py:
     maintainers: felixfontein
   $tests/a_module.py:
