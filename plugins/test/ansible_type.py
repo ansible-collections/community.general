@@ -223,21 +223,17 @@ _value:
 """
 
 import typing as t
-from collections.abc import Callable, Sequence
-
-from ansible.errors import AnsibleFilterError
+from collections.abc import Callable, Mapping, Sequence
 
 from ansible_collections.community.general.plugins.plugin_utils._ansible_type import _ansible_type
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import test_type_checking
 
 
-def ansible_type(data: t.Any, dtype: t.Any, alias: t.Any = None) -> bool:
+@test_type_checking()
+def ansible_type(data: t.Any, dtype: Sequence[str] | str, alias: Mapping[str, str] | None = None) -> bool:
     """Validates data type"""
 
-    if not isinstance(dtype, Sequence):
-        msg = f"The argument dtype must be a string or a list. dtype is {dtype!r} of type {type(dtype)}."
-        raise AnsibleFilterError(msg)
-
-    data_types: Sequence
+    data_types: Sequence[str]
     if isinstance(dtype, str):
         data_types = [dtype]
     else:
