@@ -1,0 +1,2 @@
+bugfixes:
+  - jenkins_build - wait for and report the result of the build triggered by the task, instead of possibly another build of the same job (https://github.com/ansible-collections/community.general/issues/7013, https://github.com/ansible-collections/community.general/pull/13456).
