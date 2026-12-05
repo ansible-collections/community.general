@@ -23,6 +23,13 @@ attributes:
   diff_mode:
     support: none
 options:
+  allow_untrusted:
+    description:
+      - Install packages with an untrusted signature or no signature, for example a local C(.apk) file that is not signed
+        with a trusted key.
+    type: bool
+    default: false
+    version_added: 14.2.0
   available:
     description:
       - During upgrade, reset versioned world dependencies and change logic to prefer replacing or downgrading packages (instead
@@ -158,6 +165,11 @@ EXAMPLES = r"""
     name: foo
     state: latest
     world: /etc/apk/world.custom
+
+- name: Install a local package file that is not signed with a trusted key
+  community.general.apk:
+    name: /tmp/foo-1.0-r0.apk
+    allow_untrusted: true
 """
 
 RETURN = r"""
@@ -343,6 +355,7 @@ def main():
             upgrade=dict(default=False, type="bool"),
             available=dict(default=False, type="bool"),
             world=dict(default="/etc/apk/world", type="str"),
+            allow_untrusted=dict(default=False, type="bool"),
         ),
         required_one_of=[["name", "update_cache", "upgrade"]],
         mutually_exclusive=[["name", "upgrade"]],
@@ -361,6 +374,9 @@ def main():
 
     if p["no_cache"]:
         apk_path.append("--no-cache")
+
+    if p["allow_untrusted"]:
+        apk_path.append("--allow-untrusted")
 
     # add repositories to the apk_path
     if p["repository"]:
