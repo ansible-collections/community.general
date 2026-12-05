@@ -74,7 +74,8 @@ import re
 import typing as t
 
 from ansible.errors import AnsibleFilterError
-from ansible.module_utils.common.collections import is_sequence
+
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 BORDER_LINE_RE = re.compile(r"^\+(?:-+\+)+$")
 
@@ -88,16 +89,8 @@ def parse_row(line: str, expected_cols: int) -> list[str]:
     return cells
 
 
-def from_prettytable(data: t.Any, header_names: t.Any = None) -> list[dict[str, str]]:
-    if not isinstance(data, str):
-        raise AnsibleFilterError(f"Input for from_prettytable must be a string, got {type(data).__name__}")
-
-    custom_headers: list[str] | None = None
-    if header_names is not None:
-        if not is_sequence(header_names) or not all(isinstance(h, str) for h in header_names):
-            raise AnsibleFilterError("header_names must be a list of strings")
-        custom_headers = list(header_names)
-
+@filter_type_checking()
+def from_prettytable(data: str, header_names: list[str] | None = None) -> list[dict[str, str]]:
     lines = [line.strip() for line in data.splitlines() if line.strip()]
     if not lines:
         return []
@@ -115,12 +108,12 @@ def from_prettytable(data: t.Any, header_names: t.Any = None) -> list[dict[str, 
         raise AnsibleFilterError("Invalid PrettyTable format: inconsistent column count in borders")
 
     raw_headers = parse_row(lines[1], num_cols)
-    if custom_headers is not None:
-        if len(custom_headers) != num_cols:
+    if header_names is not None:
+        if len(header_names) != num_cols:
             raise AnsibleFilterError(
-                f"header_names length ({len(custom_headers)}) does not match table column count ({num_cols})"
+                f"header_names length ({len(header_names)}) does not match table column count ({num_cols})"
             )
-        headers = custom_headers
+        headers = header_names
     else:
         headers = raw_headers
 

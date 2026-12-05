@@ -94,7 +94,7 @@
     invalid_cases:
       - name: non-string input
         input: 123
-        msg: Input for from_prettytable must be a string
+        msg: The filter input of filter community.general.from_prettytable must be a string
       - name: too few lines
         input: |
           | a | b |
@@ -164,7 +164,7 @@
           | 1  | Alice | admin |
           +----+-------+-------+
         header_names: "ab"
-        msg: header_names must be a list of strings
+        msg: Parameter header_names of filter community.general.from_prettytable must be an optional list of strings
       - name: header_names non-string elements
         input: |
           +----+-------+-------+
@@ -173,7 +173,7 @@
           | 1  | Alice | admin |
           +----+-------+-------+
         header_names: [1, 2, 3]
-        msg: header_names must be a list of strings
+        msg: Parameter header_names of filter community.general.from_prettytable must be an optional list of strings
   loop: "{{ invalid_cases }}"
   loop_control:
     label: "{{ item.name }}"
