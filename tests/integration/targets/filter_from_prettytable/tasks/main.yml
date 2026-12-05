@@ -1,0 +1,190 @@
+---
+# Copyright (c) 2026, Christian Prentice <christian.prentice@proton.me>
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Parse a basic PrettyTable
+  ansible.builtin.assert:
+    that:
+      - table_output | community.general.from_prettytable == expected_rows
+  vars:
+    table_output: |
+      +----+-------+-------+
+      | id | name  | role  |
+      +----+-------+-------+
+      | 1  | Alice | admin |
+      | 2  | Bob   | user  |
+      +----+-------+-------+
+    expected_rows:
+      - id: "1"
+        name: Alice
+        role: admin
+      - id: "2"
+        name: Bob
+        role: user
+
+- name: Parse a PrettyTable with rules between every row
+  ansible.builtin.assert:
+    that:
+      - table_output | community.general.from_prettytable == expected_rows
+  vars:
+    table_output: |
+      +----+-------+
+      | id | name  |
+      +----+-------+
+      | 1  | Alice |
+      +----+-------+
+      | 2  | Bob   |
+      +----+-------+
+    expected_rows:
+      - id: "1"
+        name: Alice
+      - id: "2"
+        name: Bob
+
+- name: Parse a PrettyTable with custom header names
+  ansible.builtin.assert:
+    that:
+      - table_output | community.general.from_prettytable(header_names=['user_id', 'user_name', 'user_role']) == expected_rows
+  vars:
+    table_output: |
+      +----+-------+-------+
+      | id | name  | role  |
+      +----+-------+-------+
+      | 1  | Alice | admin |
+      | 2  | Bob   | user  |
+      +----+-------+-------+
+    expected_rows:
+      - user_id: "1"
+        user_name: Alice
+        user_role: admin
+      - user_id: "2"
+        user_name: Bob
+        user_role: user
+
+- name: Parse an empty string
+  ansible.builtin.assert:
+    that:
+      - empty_output | community.general.from_prettytable == []
+  vars:
+    empty_output: ""
+
+- name: Parse a whitespace-only string
+  ansible.builtin.assert:
+    that:
+      - whitespace_output | community.general.from_prettytable == []
+  vars:
+    whitespace_output: "   \n  "
+
+- name: Parse a PrettyTable with no data rows
+  ansible.builtin.assert:
+    that:
+      - empty_rows_output | community.general.from_prettytable == []
+  vars:
+    empty_rows_output: |
+      +----+------+
+      | id | name |
+      +----+------+
+      +----+------+
+
+- name: Try parsing invalid inputs
+  ansible.builtin.set_fact:
+    invalid_result: "{{ item.input | community.general.from_prettytable(header_names=(item.header_names | default(none))) }}"
+  vars:
+    invalid_cases:
+      - name: non-string input
+        input: 123
+        msg: Input for from_prettytable must be a string
+      - name: too few lines
+        input: |
+          | a | b |
+        msg: expected at least top border
+      - name: malformed borders
+        input: |
+          +---+
+          | a |
+          | 1 |
+          +---+
+        msg: missing or malformed border lines
+      - name: inconsistent borders
+        input: |
+          +---+---+
+          | a | b |
+          +---+
+          | 1 | 2 |
+          +---+---+
+        msg: inconsistent column count in borders
+      - name: inconsistent row border
+        input: |
+          +---+---+
+          | a | b |
+          +---+---+
+          +---+---+---+
+          | 1 | 2 |
+          +---+---+
+        msg: inconsistent column count in row border
+      - name: invalid row format
+        input: |
+          +---+---+
+          | a | b |
+          +---+---+
+          not a row
+          +---+---+
+        msg: Invalid PrettyTable row format
+      - name: column count mismatch
+        input: |
+          +---+---+
+          | a | b |
+          +---+---+
+          | 1 |
+          +---+---+
+        msg: Column count mismatch
+      - name: duplicate headers
+        input: |
+          +---+---+
+          | a | a |
+          +---+---+
+          | 1 | 2 |
+          +---+---+
+        msg: Duplicate column names
+      - name: header_names length
+        input: |
+          +----+-------+-------+
+          | id | name  | role  |
+          +----+-------+-------+
+          | 1  | Alice | admin |
+          +----+-------+-------+
+        header_names: ['only_one']
+        msg: header_names length
+      - name: header_names string
+        input: |
+          +----+-------+-------+
+          | id | name  | role  |
+          +----+-------+-------+
+          | 1  | Alice | admin |
+          +----+-------+-------+
+        header_names: "ab"
+        msg: header_names must be a list of strings
+      - name: header_names non-string elements
+        input: |
+          +----+-------+-------+
+          | id | name  | role  |
+          +----+-------+-------+
+          | 1  | Alice | admin |
+          +----+-------+-------+
+        header_names: [1, 2, 3]
+        msg: header_names must be a list of strings
+  loop: "{{ invalid_cases }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: invalid_results
+  ignore_errors: true
+
+- name: Ensure invalid inputs raise the expected errors
+  ansible.builtin.assert:
+    that:
+      - item is failed
+      - item.item.msg in item.msg
+  loop: "{{ invalid_results.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
