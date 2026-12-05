@@ -1089,8 +1089,6 @@ class InventoryModule(BaseInventoryPlugin):
 
         if self.groupby:
             for group_name in self.groupby:
-                if not group_name.isalnum():
-                    raise AnsibleParserError(f"Invalid character(s) in groupname: {to_native(group_name)}")
                 group_type(make_unsafe(group_name))
 
     def build_inventory(self):
