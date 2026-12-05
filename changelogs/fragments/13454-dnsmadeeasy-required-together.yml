@@ -1,0 +1,2 @@
+bugfixes:
+  - dnsmadeeasy - allow fetching records without ``record_value`` (https://github.com/ansible-collections/community.general/issues/6971, https://github.com/ansible-collections/community.general/pull/13454).
