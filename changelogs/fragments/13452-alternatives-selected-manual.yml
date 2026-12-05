@@ -1,0 +1,2 @@
+bugfixes:
+  - alternatives - set the link group to manual mode when ``state=selected`` and the alternative is already selected in auto mode (https://github.com/ansible-collections/community.general/issues/6756, https://github.com/ansible-collections/community.general/pull/13452).
