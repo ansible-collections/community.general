@@ -45,3 +45,33 @@
       - output is not failed
       - output.results | length == 1
       - output.results.0.userPassword is defined
+
+- name: Test search with bind_pw but without bind_dn
+  community.general.ldap_search:
+    dn: "ou=users,dc=example,dc=com"
+    scope: "onelevel"
+    filter: "(uid=ldaptest)"
+    bind_pw: "test1pass!"
+  register: search_bind_pw_without_bind_dn
+
+- name: assert that bind_pw without bind_dn issues a warning
+  ansible.builtin.assert:
+    that:
+      - search_bind_pw_without_bind_dn is not failed
+      - search_bind_pw_without_bind_dn.warnings | select('search', 'bind_pw is ignored') | list | length == 1
+
+- name: Test SASL EXTERNAL bind without bind_dn over plain LDAP
+  community.general.ldap_search:
+    dn: "ou=users,dc=example,dc=com"
+    server_uri: "ldap://localhost/"
+    scope: "onelevel"
+    filter: "(uid=ldaptest)"
+  ignore_errors: true
+  register: search_sasl_without_bind_dn
+
+- name: assert that the SASL bind failure mentions bind_dn
+  ansible.builtin.assert:
+    that:
+      - search_sasl_without_bind_dn is failed
+      - "'SASL EXTERNAL' in search_sasl_without_bind_dn.msg"
+      - "'bind_dn is not set' in search_sasl_without_bind_dn.msg"
