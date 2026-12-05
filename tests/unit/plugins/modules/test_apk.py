@@ -8,6 +8,13 @@ import unittest
 from unittest import mock
 
 import pytest
+from ansible.module_utils import basic
+from ansible_collections.community.internal_test_tools.tests.unit.plugins.modules.utils import (
+    AnsibleExitJson,
+    exit_json,
+    fail_json,
+    set_module_args,
+)
 
 from ansible_collections.community.general.plugins.modules import apk
 
@@ -147,3 +154,25 @@ def test_query_toplevel_missing_world(mocker, tmp_path):
         apk.query_toplevel(module, "bash", str(world))
     module.fail_json.assert_called_once()
     assert module.fail_json.call_args.kwargs["msg"].startswith(f"Cannot read world file {world}: ")
+
+
+@pytest.mark.parametrize(
+    "allow_untrusted, expected",
+    [
+        (True, ["/sbin/apk", "--allow-untrusted", "add", "/tmp/foo-1.0-r0.apk"]),
+        (False, ["/sbin/apk", "add", "/tmp/foo-1.0-r0.apk"]),
+    ],
+)
+def test_allow_untrusted(mocker, tmp_path, allow_untrusted, expected):
+    world = tmp_path / "world"
+    world.write_text("")
+    mocker.patch.multiple(basic.AnsibleModule, exit_json=exit_json, fail_json=fail_json)
+    mocker.patch.object(basic.AnsibleModule, "get_bin_path", return_value="/sbin/apk")
+    run_command = mocker.patch.object(
+        basic.AnsibleModule, "run_command", return_value=(0, "(1/1) Installing foo (1.0-r0)\n", "")
+    )
+    args = {"name": "/tmp/foo-1.0-r0.apk", "allow_untrusted": allow_untrusted, "world": str(world)}
+    with set_module_args(args):
+        with pytest.raises(AnsibleExitJson):
+            apk.main()
+    assert run_command.call_args.args[0] == expected
