@@ -79,6 +79,21 @@ options:
       - If not specified, it defaults to C($HOME/.config/lxc/client.crt).
     aliases: [cert_file]
     type: path
+  server_cert:
+    description:
+      - The server certificate file path, used to verify the LXD server when O(url) is an HTTPS URL.
+      - If not specified, the server certificate is verified against the system's trusted CA certificates.
+    type: path
+    version_added: 14.2.0
+  server_check_hostname:
+    description:
+      - If V(true), the server's hostname is checked as part of the HTTPS connection verification.
+      - Disabling it can be useful if, for example, the server certificate provided in O(server_cert) does not cover a name
+        matching the one used to communicate with the server. Such mismatch is common as LXD generates self-signed server
+        certificates by default.
+    type: bool
+    default: true
+    version_added: 14.2.0
   trust_password:
     description:
       - The client trusted password.
@@ -221,7 +236,14 @@ class LXDProjectManagement:
             self.module.fail_json(msg=e.msg)
 
         try:
-            self.client = LXDClient(self.url, key_file=self.key_file, cert_file=self.cert_file, debug=self.debug)
+            self.client = LXDClient(
+                self.url,
+                key_file=self.key_file,
+                cert_file=self.cert_file,
+                debug=self.debug,
+                server_cert_file=self.module.params["server_cert"],
+                server_check_hostname=self.module.params["server_check_hostname"],
+            )
         except LXDClientException as e:
             self.module.fail_json(msg=e.msg)
         self.trust_password = self.module.params["trust_password"]
@@ -396,6 +418,8 @@ def main():
             client_key=dict(type="path", aliases=["key_file"]),
             client_cert=dict(type="path", aliases=["cert_file"]),
             trust_password=dict(type="str", no_log=True),
+            server_cert=dict(type="path"),
+            server_check_hostname=dict(type="bool", default=True),
         ),
         supports_check_mode=False,
     )
