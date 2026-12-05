@@ -224,13 +224,36 @@ class JenkinsBuild:
 
         try:
             if self.args is None:
-                self.server.build_job(self.name)
+                queue_item_number = self.server.build_job(self.name)
             else:
-                self.server.build_job(self.name, self.args)
+                queue_item_number = self.server.build_job(self.name, self.args)
         except Exception as e:
             self.module.fail_json(
                 msg=f"Unable to create build for {self.jenkins_url}: {e}", exception=traceback.format_exc()
             )
+
+        # python-jenkins < 1.0.0 does not return the queue item number
+        if isinstance(queue_item_number, int):
+            self.build_number = self.get_queued_build_number(queue_item_number)
+
+    def get_queued_build_number(self, queue_item_number):
+        while True:
+            try:
+                queue_item = self.server.get_queue_item(queue_item_number)
+            except Exception as e:
+                self.module.fail_json(
+                    msg=f"Unable to get queue item {queue_item_number} from Jenkins server, {e}",
+                    exception=traceback.format_exc(),
+                )
+
+            if queue_item.get("cancelled"):
+                self.module.fail_json(msg=f"Queue item {queue_item_number} was cancelled before the build started")
+
+            executable = queue_item.get("executable")
+            if executable:
+                return executable["number"]
+
+            sleep(self.time_between_checks)
 
     def stopped_build(self):
         build_info = None
