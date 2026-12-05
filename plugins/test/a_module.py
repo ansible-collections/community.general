@@ -38,21 +38,21 @@ _value:
   type: boolean
 """
 
-import typing as t
 from collections.abc import Callable
 
-from ansible.errors import AnsibleFilterError, AnsiblePluginRemovedError
+from ansible.errors import AnsiblePluginRemovedError
 from ansible.plugins.loader import action_loader, module_loader
 
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import test_type_checking
 
-def a_module(term: t.Any) -> bool:
+
+@test_type_checking()
+def a_module(term: str) -> bool:
     """
     Example:
       - 'community.general.ufw' is community.general.a_module
       - 'community.general.does_not_exist' is not community.general.a_module
     """
-    if not isinstance(term, str):
-        raise AnsibleFilterError(f"Parameter must be a string, got {term!r} of type {type(term)}")
     try:
         for loader in (action_loader, module_loader):
             data = loader.find_plugin(term)
