@@ -1,6 +1,6 @@
 #!/usr/bin/python
 #
-# Copyright (c) 2018, Bojan Vitnik <bvitnik@mainstream.rs>
+# Copyright (c) 2018, Bojan Vitnik <bvitnik@yahoo.com>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -8,37 +8,37 @@ from __future__ import annotations
 
 DOCUMENTATION = r"""
 module: xenserver_guest_info
-short_description: Gathers information for virtual machines running on Citrix Hypervisor/XenServer host or pool
-description: This module can be used to gather essential VM facts.
+short_description: Retrieves information about virtual machines running on a XenServer/XCP-ng host or in a pool
+description: Retrieves information about virtual machines from XAPI-compatible hosts and pools, including XenServer and XCP-ng.
 author:
-  - Bojan Vitnik (@bvitnik) <bvitnik@mainstream.rs>
+  - Bojan Vitnik (@bvitnik) <bvitnik@yahoo.com>
 notes:
-  - Minimal supported version of XenServer is 5.6.
-  - Module was tested with XenServer 6.5, 7.1, 7.2, 7.6, Citrix Hypervisor 8.0, XCP-ng 7.6 and 8.0.
-  - 'To acquire XenAPI Python library, just run C(pip install XenAPI) on your Ansible Control Node. The library can also be
-    found inside Citrix Hypervisor/XenServer SDK (downloadable from Citrix website). Copy the C(XenAPI.py) file from the SDK
-    to your Python site-packages on your Ansible Control Node to use it. Latest version of the library can also be acquired
-    from GitHub: U(https://raw.githubusercontent.com/xapi-project/xen-api/master/scripts/examples/python/XenAPI/XenAPI.py).'
-  - If no scheme is specified in C(hostname), module defaults to C(http://) because C(https://) is problematic in most setups.
-    Make sure you are accessing XenServer host in trusted environment or use C(https://) scheme explicitly.
-  - To use C(https://) scheme for C(hostname) you have to either import host certificate to your OS certificate store or use
-    O(validate_certs=false) which requires XenAPI library from XenServer 7.2 SDK or newer.
+  - The minimum supported version of XenServer is 5.6.
+  - The module was tested with XenServer versions ranging from 6.5 to 8.4 and XCP-ng versions ranging from 7.6 to 8.3.
+  - 'Install the XenAPI Python library on the Ansible Control Node by running C(pip install XenAPI). Alternatively, copy the
+    C(XenAPI.py) file from the XenServer SDK into the Python site-packages directory on the Control Node. The latest
+    version is also available from GitHub:
+    U(https://raw.githubusercontent.com/xapi-project/xen-api/refs/heads/master/python3/examples/XenAPI/XenAPI.py).'
+  - If no scheme is specified in C(hostname), the module defaults to C(http://) because C(https://) is problematic in most setups.
+    Make sure you are accessing a XenServer/XCP-ng host in a trusted environment or use the C(https://) scheme explicitly.
+  - To use the C(https://) scheme for C(hostname), import the host certificate into your OS certificate store or set
+    O(validate_certs=false). Setting this option requires the XenAPI library from the XenServer 7.2 SDK or newer.
 requirements:
   - XenAPI
 options:
   name:
     description:
-      - Name of the VM to gather facts from.
-      - VMs running on XenServer do not necessarily have unique names. The module fails if multiple VMs with same name are
-        found.
-      - In case of multiple VMs with same name, use O(uuid) to uniquely specify VM to manage.
+      - Name of the VM to retrieve information about.
+      - VMs running on XenServer/XCP-ng do not necessarily have unique names. The module fails if multiple VMs with the same
+        name are found. Use O(uuid) to identify the VM in that case.
       - This parameter is case sensitive.
     type: str
     aliases: [name_label]
   uuid:
     description:
-      - UUID of the VM to gather fact of. This is XenServer's unique identifier.
-      - It is required if name is not unique.
+      - UUID of the VM to retrieve information about. Use this to identify a VM when its name is not unique, or specify it
+        instead of the name.
+      - This is the unique identifier assigned by XenServer/XCP-ng.
     type: str
 extends_documentation_fragment:
   - community.general._xenserver.documentation
@@ -47,14 +47,14 @@ extends_documentation_fragment:
 """
 
 EXAMPLES = r"""
-- name: Gather facts
+- name: Retrieve VM information
   community.general.xenserver_guest_info:
     hostname: "{{ xenserver_hostname }}"
     username: "{{ xenserver_username }}"
     password: "{{ xenserver_password }}"
     name: testvm_11
   delegate_to: localhost
-  register: facts
+  register: vm_info
 """
 
 RETURN = r"""
@@ -164,19 +164,19 @@ from ansible_collections.community.general.plugins.module_utils._xenserver impor
 
 
 class XenServerVM(XenServerObject):
-    """Class for managing XenServer VM.
+    """Class for retrieving information about a XenServer/XCP-ng VM.
 
     Attributes:
-        vm_ref (str): XAPI reference to VM.
-        vm_params (dict): A dictionary with VM parameters as returned
-            by gather_vm_params() function.
+        vm_ref (str): XAPI reference to the VM.
+        vm_params (dict[str, Any]): A dictionary of VM parameters returned by
+            the gather_vm_params() function.
     """
 
     def __init__(self, module):
-        """Inits XenServerVM using module parameters.
+        """Initializes the XenServerVM instance using module parameters.
 
         Args:
-            module: Reference to AnsibleModule object.
+            module: Reference to an AnsibleModule object.
         """
         super().__init__(module)
 
@@ -191,11 +191,11 @@ class XenServerVM(XenServerObject):
         self.gather_params()
 
     def gather_params(self):
-        """Gathers all VM parameters available in XAPI database."""
+        """Retrieves the VM parameters from the XAPI database."""
         self.vm_params = gather_vm_params(self.module, self.vm_ref)
 
     def gather_facts(self):
-        """Gathers and returns VM facts."""
+        """Retrieves and returns information about the VM."""
         return gather_vm_facts(self.module, self.vm_params)
 
 
@@ -216,10 +216,10 @@ def main():
 
     result = {"failed": False, "changed": False}
 
-    # Module will exit with an error message if no VM is found.
+    # The module exits with an error message if no VM is found.
     vm = XenServerVM(module)
 
-    # Gather facts.
+    # Retrieve VM information.
     result["instance"] = vm.gather_facts()
 
     if result["failed"]:
