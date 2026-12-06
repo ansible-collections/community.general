@@ -3,21 +3,13 @@
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-- ansible.builtin.set_fact:
-    os_repository_url_extra: http://download.videolan.org/pub/vlc/SuSE/Leap_{{ ansible_facts.distribution_version }}/
-    os_repository_name: "openSUSE_Leap_{{ ansible_facts.distribution_version }}"
-    os_repository_name_releasever: openSUSE_Leap_$releasever
-    os_release_ver: "{{ ansible_facts.distribution.replace(' ', '_') }}"
-  when: ansible_facts.distribution == 'openSUSE Leap'
-
-# VideoLAN has no Leap 16 repository, and OBS names Leap 16 repositories by version only
+# VideoLAN has no Leap repository, and OBS names Leap repositories by version only
 - ansible.builtin.set_fact:
     os_repository_url_extra: http://download.opensuse.org/repositories/devel:/tools/{{ ansible_facts.distribution_version }}/
     os_repository_name: "{{ ansible_facts.distribution_version }}"
     os_repository_name_releasever: $releasever
-  when:
-    - ansible_facts.distribution == 'openSUSE Leap'
-    - ansible_facts.distribution_major_version is version('16', '>=')
+    os_release_ver: "{{ ansible_facts.distribution.replace(' ', '_') }}"
+  when: ansible_facts.distribution == 'openSUSE Leap'
 
 - ansible.builtin.set_fact:
     os_repository_url_extra: http://download.videolan.org/pub/vlc/SuSE/Tumbleweed/
@@ -236,56 +228,6 @@
   ansible.builtin.assert:
     that:
       - remove_repo is changed
-
-# For now, the URL does not work for 15.4
-# FIXME: Try to get this working with newer versions
-#        (Maybe 'Uyuni' needs to be replaced with something else?)
-- when: ansible_facts.distribution_version is version('15.4', '<')
-  block:
-    - name: add new repository via url to .repo file
-      community.general.zypper_repository:
-        repo: http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable/{{ os_repository_name }}/systemsmanagement:Uyuni:Stable.repo
-        state: present
-      register: added_by_repo_file
-
-    - name: get repository details from zypper
-      ansible.builtin.command: zypper lr systemsmanagement_Uyuni_Stable
-      register: get_repository_details_from_zypper
-
-    - name: verify adding via .repo file was successful
-      ansible.builtin.assert:
-        that:
-          - "added_by_repo_file is changed"
-          - "get_repository_details_from_zypper.rc == 0"
-          - "'/systemsmanagement:/Uyuni:/Stable/' in get_repository_details_from_zypper.stdout"
-
-    - name: add same repository via url to .repo file again to verify idempotency
-      community.general.zypper_repository:
-        repo: http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable/{{ os_repository_name }}/systemsmanagement:Uyuni:Stable.repo
-        state: present
-      register: added_again_by_repo_file
-
-    - name: verify nothing was changed adding a repo with the same .repo file
-      ansible.builtin.assert:
-        that:
-          - added_again_by_repo_file is not changed
-
-    - name: remove repository via url to .repo file
-      community.general.zypper_repository:
-        repo: http://download.opensuse.org/repositories/systemsmanagement:/Uyuni:/Stable/{{ os_repository_name }}/systemsmanagement:Uyuni:Stable.repo
-        state: absent
-      register: removed_by_repo_file
-
-    - name: get list of files in /etc/zypp/repos.d/
-      ansible.builtin.command: ls /etc/zypp/repos.d/
-      changed_when: false
-      register: etc_zypp_reposd
-
-    - name: verify removal via .repo file was successful, including cleanup of local .repo file in /etc/zypp/repos.d/
-      ansible.builtin.assert:
-        that:
-          - "removed_by_repo_file"
-          - "'/systemsmanagement:/Uyuni:/Stable/' not in etc_zypp_reposd.stdout"
 
 # FIXME: THIS DOESN'T SEEM TO WORK ANYMORE WITH ANY OPENSUSE VERSION IN CI!
 - when: false

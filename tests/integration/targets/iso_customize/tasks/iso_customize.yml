@@ -46,19 +46,9 @@
     that:
       - check_file.stat.exists == True
 
-- block:
-    - name: Get the content of file test02.cfg
-      ansible.builtin.command: "cat {{ mount_root_dir }}/test02.cfg"
-      register: get_file_content
-
-    - ansible.builtin.set_fact:
-        file_contents: "{{ get_file_content.stdout }}"
-  when: ansible_facts.distribution == 'RedHat' and ansible_facts.distribution_version is version('7.9', '==')
-
 - name: Get the content of file test02.cfg
   ansible.builtin.set_fact:
     file_contents: "{{ lookup('file', mount_root_dir + '/test02.cfg') }}"
-  when: not (ansible_facts.distribution == 'RedHat' and ansible_facts.distribution_version is version('7.9', '=='))
 
 - ansible.builtin.fail:
     msg: "Failed to replace the file test02.cfg"
