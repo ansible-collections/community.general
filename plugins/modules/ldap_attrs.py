@@ -40,8 +40,10 @@ options:
     choices:
       present: All given attribute values are added if they are missing.
       absent: All given attribute values are removed if present.
-      exact: The set of attribute values is forced to exactly those provided and no others.
-        If the attribute value is empty, all values for this attribute are removed.
+      exact:
+        - For each attribute listed in O(attributes), the set of values is forced to exactly those provided and no others.
+          If the value given for an attribute is empty, all values for that attribute are removed.
+        - Attributes of the entry that are not listed in O(attributes) are left unchanged.
     default: present
     description:
       - The state of the attribute values.
