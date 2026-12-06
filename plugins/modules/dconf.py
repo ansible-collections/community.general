@@ -20,7 +20,7 @@ requirements:
   - Optionally the C(gi.repository) Python library (usually included in the OS on hosts which have C(dconf)); this is to become
     a non-optional requirement in a future major release of community.general.
 notes:
-  - This module depends on C(psutil) Python library (version 4.0.0 and upwards), C(dconf), and either C(dbus-send) or C(busctl)
+  - This module depends on C(psutil) Python library (version 4.0.0 or upwards), C(dconf), and either C(dbus-send) or C(busctl)
     for D-Bus session validation, and C(dbus-run-session) as a fallback when no existing session is found.
     Depending on distribution you are using, you may need to install additional packages to have these available.
     Both the reference C(dbus-daemon) implementation and C(dbus-broker) are supported.
