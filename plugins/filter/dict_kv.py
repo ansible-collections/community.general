@@ -36,8 +36,13 @@ _value:
   type: dictionary
 """
 
+import typing as t
 
-def dict_kv(value, key):
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
+
+
+@filter_type_checking()
+def dict_kv(value: t.Any, key: t.Any) -> dict[t.Any, t.Any]:
     """Return a dictionary with a single key-value pair
 
     Example:

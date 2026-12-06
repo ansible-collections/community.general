@@ -194,12 +194,15 @@ _value:
   elements: dictionary
 """
 
+import typing as t
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from operator import itemgetter
 
 from ansible.errors import AnsibleFilterError
 from ansible.utils.vars import merge_hash
+
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 
 def list_mergeby(x, y, index, recursive=False, list_merge="replace"):
@@ -220,16 +223,17 @@ def list_mergeby(x, y, index, recursive=False, list_merge="replace"):
     return sorted(d.values(), key=itemgetter(index))
 
 
-def lists_mergeby(*terms, **kwargs):
+@filter_type_checking()
+def lists_mergeby(
+    *terms,
+    recursive: bool = False,
+    list_merge: t.Literal["replace", "keep", "append", "prepend", "append_rp", "prepend_rp"] = "replace",
+):
     """Merge 2 or more lists by attribute 'index'. To learn details
     on how to use the parameters 'recursive' and 'list_merge' see
     the filter ansible.builtin.combine.
     """
 
-    recursive = kwargs.pop("recursive", False)
-    list_merge = kwargs.pop("list_merge", "replace")
-    if kwargs:
-        raise AnsibleFilterError("'recursive' and 'list_merge' are the only valid keyword arguments.")
     if len(terms) < 2:
         raise AnsibleFilterError("At least one list and index are needed.")
 

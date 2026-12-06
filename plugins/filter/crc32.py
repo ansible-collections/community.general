@@ -3,18 +3,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 from __future__ import annotations
 
-from ansible.errors import AnsibleFilterError
-from ansible.module_utils.common.collections import is_string
-from ansible.module_utils.common.text.converters import to_bytes
-
-try:
-    from zlib import crc32
-
-    HAS_ZLIB = True
-except ImportError:
-    HAS_ZLIB = False
-
-
 DOCUMENTATION = r"""
 name: crc32
 short_description: Generate a CRC32 checksum
@@ -43,11 +31,21 @@ _value:
   type: string
 """
 
+from ansible.errors import AnsibleFilterError
+from ansible.module_utils.common.text.converters import to_bytes
 
-def crc32s(value):
-    if not is_string(value):
-        raise AnsibleFilterError(f"Invalid value type ({type(value)}) for crc32 ({value!r})")
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
+try:
+    from zlib import crc32
+
+    HAS_ZLIB = True
+except ImportError:
+    HAS_ZLIB = False
+
+
+@filter_type_checking(name="crc32")
+def crc32s(value: str | bytes) -> str:
     if not HAS_ZLIB:
         raise AnsibleFilterError("Failed to import zlib module")
 

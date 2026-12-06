@@ -4,12 +4,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from ansible.errors import (
     AnsibleError,
     AnsibleFilterError,
     AnsibleTypeError,
 )
-from ansible.module_utils.common.collections import is_sequence
+
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 try:
     from hashids import Hashids
@@ -32,7 +35,13 @@ def initialize_hashids(**kwargs):
         raise AnsibleFilterError(f"The provided parameters {str_params} are invalid: {e}") from e
 
 
-def hashids_encode(nums, salt=None, alphabet=None, min_length=None):
+@filter_type_checking()
+def hashids_encode(
+    nums: Sequence | int | str,
+    salt: str | None = None,
+    alphabet: str | None = None,
+    min_length: int | None = None,
+) -> str:
     """Generates a YouTube-like hash from a sequence of ints
 
     :nums: Sequence of one or more ints to hash
@@ -46,7 +55,7 @@ def hashids_encode(nums, salt=None, alphabet=None, min_length=None):
     # Handles the case where a single int is not encapsulated in a list or tuple.
     # User convenience seems preferable to strict typing in this case
     # Also avoids obfuscated error messages related to single invalid inputs
-    if not is_sequence(nums):
+    if not isinstance(nums, Sequence):
         nums = [nums]
 
     try:
@@ -57,7 +66,10 @@ def hashids_encode(nums, salt=None, alphabet=None, min_length=None):
     return hashid
 
 
-def hashids_decode(hashid, salt=None, alphabet=None, min_length=None):
+@filter_type_checking()
+def hashids_decode(
+    hashid: str, salt: str | None = None, alphabet: str | None = None, min_length: int | None = None
+) -> list[int]:
     """Decodes a YouTube-like hash to a sequence of ints
 
     :hashid: Hash string to decode
