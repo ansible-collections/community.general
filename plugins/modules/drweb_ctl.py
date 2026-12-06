@@ -1,0 +1,216 @@
+#!/usr/bin/python
+# Copyright (c) 2026 Aleksandr Gabidullin <qualittv@gmail.com>
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+from __future__ import annotations
+
+DOCUMENTATION = r"""
+module: drweb_ctl
+version_added: "14.2.0"
+short_description: Manage Dr.Web antivirus through drweb-ctl
+description:
+  - Perform state-changing operations in Dr.Web for Unix through the
+    C(drweb-ctl) command-line utility.
+  - Supports virus database updates, configuration reload and setting configuration keys.
+author:
+  - "Aleksandr Gabidullin (@a-gabidullin)"
+seealso:
+  - module: community.general.drweb_ctl_info
+requirements:
+  - drweb-ctl >= 11.0
+extends_documentation_fragment:
+  - community.general._attributes
+attributes:
+  check_mode:
+    support: full
+  diff_mode:
+    support: none
+options:
+  command:
+    description:
+      - Dr.Web operation to perform.
+    type: str
+    required: true
+    choices:
+      update:
+        - Update Dr.Web virus databases.
+      reload:
+        - Reload the Dr.Web configuration.
+      cfset:
+        - Set a configuration key to a value.
+        - Requires O(parameter) and O(value).
+  parameter:
+    description:
+      - Configuration key to set.
+      - Required when O(command=cfset).
+    type: str
+  value:
+    description:
+      - Value to assign to O(parameter).
+      - Required when O(command=cfset).
+    type: str
+"""
+
+EXAMPLES = r"""
+- name: Update Dr.Web virus databases
+  community.general.drweb_ctl:
+    command: update
+
+- name: Set Update.LogLevel to debug
+  community.general.drweb_ctl:
+    command: cfset
+    parameter: Update.LogLevel
+    value: debug
+
+- name: Reload Dr.Web configuration
+  community.general.drweb_ctl:
+    command: reload
+"""
+
+RETURN = r"""
+drweb_version:
+  description:
+    - Installed Dr.Web version, obtained from C(drweb-ctl --version).
+    - V(unknown) if the version cannot be determined.
+  returned: on success
+  type: str
+  sample: "13.0.0"
+cmd:
+  description:
+    - Command that was executed or would be executed.
+  returned: when an operation is executed or would be executed in check mode
+  type: list
+  elements: str
+  sample:
+    - /opt/drweb.com/bin/drweb-ctl
+    - update
+current_value:
+  description:
+    - Value of the configuration key before any change is applied.
+    - V(null) if the key does not appear in the command output.
+  returned: on success when O(command=cfset)
+  type: str
+  sample: "info"
+desired_value:
+  description:
+    - Requested value of the configuration key, taken from O(value).
+  returned: on success when O(command=cfset)
+  type: str
+  sample: "debug"
+"""
+
+from typing import TYPE_CHECKING
+
+from ansible.module_utils.basic import AnsibleModule
+
+from ansible_collections.community.general.plugins.module_utils._drweb import (
+    DrWebModule,
+    get_config_value,
+    validate_config_parameter,
+)
+
+if TYPE_CHECKING:
+    from typing import NotRequired
+
+    from ansible_collections.community.general.plugins.module_utils._drweb import ResultDict as DrWebResultDict
+    from ansible_collections.community.general.plugins.module_utils._typing import (
+        ModuleReturnMsg,
+        ModuleReturnRc,
+        ModuleReturnStderr,
+        ModuleReturnStdout,
+    )
+
+    class ResultDict(DrWebResultDict, ModuleReturnMsg, ModuleReturnRc, ModuleReturnStderr, ModuleReturnStdout):
+        cmd: NotRequired[list[str]]
+        current_value: NotRequired[str | None]
+        desired_value: NotRequired[str]
+
+
+class DrWebCtlModule(DrWebModule):
+    """Dr.Web controller using drweb-ctl (state-changing commands only)."""
+
+    def __init__(self, module: AnsibleModule) -> None:
+        super().__init__(module, module.params["command"])
+        self.parameter = module.params["parameter"]
+        self.value = module.params["value"]
+
+    def validate_parameters(self) -> None:
+        if self.command == "cfset":
+            self.parameter = validate_config_parameter(self.module, self.parameter)
+
+    def build_command(self) -> list[str]:
+        cmd = super().build_command()
+        if self.command == "cfset":
+            cmd.extend([self.parameter, self.value])
+        return cmd
+
+    def execute_command(self) -> ResultDict:
+        cmd = self.build_command()
+        if self.module.check_mode:
+            return {
+                "changed": True,
+                "cmd": cmd,
+                "msg": f"Check mode: would run '{self.command}'.",
+            }
+
+        rc, stdout, stderr = self.module.run_command(cmd, check_rc=True)
+        return {
+            "changed": True,
+            "rc": rc,
+            "stdout": stdout,
+            "stderr": stderr,
+            "cmd": cmd,
+        }
+
+    def execute_cfset(self) -> ResultDict:
+        current_value = get_config_value(self.module, self.drweb_bin, self.parameter)
+        desired_value = self.value
+        result: ResultDict = {
+            "changed": current_value != desired_value,
+            "current_value": current_value,
+            "desired_value": desired_value,
+        }
+        if not result["changed"]:
+            return result
+
+        cmd = self.build_command()
+        result["cmd"] = cmd
+        if not self.module.check_mode:
+            rc, stdout, stderr = self.module.run_command(cmd, check_rc=True)
+            result["rc"] = rc
+            result["stdout"] = stdout
+            result["stderr"] = stderr
+        return result
+
+    def apply(self) -> ResultDict:
+        self.validate_parameters()
+
+        if self.command == "cfset":
+            return self.execute_cfset()
+
+        return self.execute_command()
+
+
+def main() -> None:
+    module = AnsibleModule(
+        argument_spec=dict(
+            command=dict(
+                type="str",
+                required=True,
+                choices=["update", "reload", "cfset"],
+            ),
+            parameter=dict(type="str"),
+            value=dict(type="str"),
+        ),
+        required_if=[
+            ("command", "cfset", ["parameter", "value"]),
+        ],
+        supports_check_mode=True,
+    )
+
+    DrWebCtlModule(module).run()
+
+
+if __name__ == "__main__":
+    main()
