@@ -25,6 +25,8 @@ options:
   package:
     description:
       - List of packages to install, upgrade, or remove.
+      - To request a specific version when installing, use C(name=version). You can include the RPM epoch and release,
+        for example C(name=1:2.0.2-1). An installed package that matches the requested version satisfies the request.
       - Since community.general 8.0.0, may include paths to local C(.rpm) files if O(state=installed) or O(state=present),
         requires C(rpm) Python module.
     aliases: [name, pkg]
@@ -205,6 +207,22 @@ def check_package_version(module, name, local_rpm_path):
         return installed >= candidate
 
 
+def query_installed_version(module, name, requested_version):
+    rc, out, _ = module.run_command([RPM_PATH, "-q", "--queryformat", "%{EPOCH} %{VERSION} %{RELEASE}\n", "--", name])
+    if rc != 0:
+        return False
+
+    requested_epoch, separator, requested_version = requested_version.rpartition(":")
+
+    for line in out.splitlines():
+        epoch, version, release = line.split()
+        if separator and requested_epoch != ("0" if epoch == "(none)" else epoch):
+            continue
+        if requested_version in (version, f"{version}-{release}"):
+            return True
+    return False
+
+
 def query_package_provides(module, name, allow_upgrade=False):
     # rpm -q returns 0 if the package is installed,
     # 1 if it is not installed
@@ -219,6 +237,9 @@ def query_package_provides(module, name, allow_upgrade=False):
 
         local_rpm_path = name
         name = local_rpm_package_name(name)
+    elif "=" in name:
+        package, _, version = name.partition("=")
+        return query_installed_version(module, package, version)
 
     rc, out, err = module.run_command([RPM_PATH, "-q", "--provides", name])
     if rc == 0:
