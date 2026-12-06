@@ -489,6 +489,8 @@ options:
   mac:
     description:
       - MAC address of the connection.
+      - With O(type=bridge) this sets C(bridge.mac-address). With any other type it sets C(802-3-ethernet.cloned-mac-address),
+        so the device uses this MAC address instead of its own. It does not limit the connection to the device that has this MAC address.
       - Note this requires a recent kernel feature, originally introduced in 3.15 upstream kernel.
     type: str
   slavepriority:
