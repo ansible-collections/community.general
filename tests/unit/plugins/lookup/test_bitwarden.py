@@ -8,6 +8,7 @@ import re
 import unittest
 from unittest.mock import patch
 
+import pytest
 from ansible.errors import AnsibleError
 from ansible.parsing.ajson import AnsibleJSONEncoder
 from ansible.plugins.loader import lookup_loader
@@ -300,3 +301,33 @@ class TestLookupModule(unittest.TestCase):
         with patch("ansible_collections.community.general.plugins.lookup.bitwarden._bitwarden", mock_bitwarden):
             self.lookup.run([], sync=True)
             self.assertTrue(mock_bitwarden.synced)
+
+
+@pytest.fixture
+def mock_popen(mocker):
+    popen = mocker.patch("ansible_collections.community.general.plugins.lookup.bitwarden.Popen")
+    process = popen.return_value
+    process.communicate.return_value = (b'{"status": "unlocked"}', b"")
+    process.wait.return_value = 0
+    return popen
+
+
+def test_bitwarden_run_with_session(mock_popen):
+    bitwarden = Bitwarden()
+    bitwarden.session = "the-session-key"
+
+    assert bitwarden.unlocked
+
+    args, kwargs = mock_popen.call_args
+    assert args[0] == ["bw", "status", "--session", "the-session-key"]
+    assert kwargs["env"]["BW_SESSION"] == "the-session-key"
+
+
+def test_bitwarden_run_without_session(mock_popen):
+    bitwarden = Bitwarden()
+
+    assert bitwarden.unlocked
+
+    args, kwargs = mock_popen.call_args
+    assert args[0] == ["bw", "status"]
+    assert kwargs["env"] is None
