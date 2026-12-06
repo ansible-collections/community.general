@@ -15,7 +15,7 @@ description:
   - This module allows configuring block device partition using the C(parted) command line tool. For a full description of
     the fields and the options check the GNU parted manual.
 requirements:
-  - This module requires C(parted) version 1.8.3 and above.
+  - This module requires C(parted) version 1.8.3 or above.
   - Option O(align) (except V(undefined)) requires C(parted) 2.1 or above.
   - If the version of C(parted) is below 3.1, it requires a Linux version running the C(sysfs) file system C(/sys/).
   - Requires the C(resizepart) command when using the O(resize) parameter.
