@@ -14,10 +14,6 @@
 - ansible.builtin.debug:
     var: ansible_facts.distribution_version
 
-- ansible.builtin.set_fact:
-    validate_certs: false
-  when: (ansible_facts.distribution == "MacOSX" and ansible_facts.distribution_version == "10.11.1")
-
 - name: get information about current IP using ipify facts
   community.general.ipify_facts:
     timeout: 30
