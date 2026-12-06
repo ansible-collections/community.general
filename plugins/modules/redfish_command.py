@@ -28,10 +28,24 @@ options:
     description:
       - Category to execute on OOB controller.
     type: str
+    choices: [Systems, Chassis, Accounts, Sessions, Manager, Update]
   command:
     required: true
     description:
       - List of commands to execute on OOB controller.
+      - The commands available depend on O(category).
+      - For O(category=Systems), the commands are V(PowerOn), V(PowerForceOff), V(PowerForceRestart), V(PowerGracefulRestart),
+        V(PowerGracefulShutdown), V(PowerReboot), V(PowerCycle), V(PowerFullPowerCycle), V(SetOneTimeBoot),
+        V(EnableContinuousBootOverride), V(DisableBootOverride), V(IndicatorLedOn), V(IndicatorLedOff), V(IndicatorLedBlink),
+        V(VirtualMediaInsert), V(VirtualMediaEject), V(VirtualMediaEjectAll), and V(VerifyBiosAttributes).
+      - For O(category=Chassis), the commands are V(IndicatorLedOn), V(IndicatorLedOff), and V(IndicatorLedBlink).
+      - For O(category=Accounts), the commands are V(AddUser), V(EnableUser), V(DeleteUser), V(DisableUser), V(UpdateUserRole),
+        V(UpdateUserPassword), V(UpdateUserName), V(UpdateUserAccountTypes), and V(UpdateAccountServiceProperties).
+      - For O(category=Sessions), the commands are V(ClearSessions), V(CreateSession), and V(DeleteSession).
+      - For O(category=Manager), the commands are V(GracefulRestart), V(ClearLogs), V(VirtualMediaInsert), V(ResetToDefaults),
+        V(VirtualMediaEject), V(VirtualMediaEjectAll), V(PowerOn), V(PowerForceOff), V(PowerForceRestart), V(PowerGracefulRestart),
+        V(PowerGracefulShutdown), and V(PowerReboot).
+      - For O(category=Update), the commands are V(SimpleUpdate), V(MultipartHTTPPushUpdate), and V(PerformRequestedOperations).
       - The command V(VirtualMediaEjectAll) ejects the media from every VirtualMedia slot that has an image inserted,
         and does not use O(virtual_media). It has been added in community.general 14.1.0.
     type: list
@@ -881,7 +895,7 @@ def main():
     result = {}
     return_values = {}
     argument_spec = dict(
-        category=dict(required=True),
+        category=dict(required=True, choices=list(CATEGORY_COMMANDS_ALL)),
         command=dict(required=True, type="list", elements="str"),
         baseuri=dict(required=True),
         username=dict(),
@@ -1024,10 +1038,6 @@ def main():
         data_modification=True,
         strip_etag_quotes=strip_etag_quotes,
     )
-
-    # Check that Category is valid
-    if category not in CATEGORY_COMMANDS_ALL:
-        module.fail_json(msg=f"Invalid Category '{category}'. Valid Categories = {list(CATEGORY_COMMANDS_ALL.keys())}")
 
     # Check that all commands are valid
     for cmd in command_list:
