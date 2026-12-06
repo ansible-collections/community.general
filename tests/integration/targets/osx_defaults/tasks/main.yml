@@ -347,3 +347,131 @@
   loop:
     - ExampleDictKey
     - ExampleDictKeyNew
+
+- name: Exercise structured preferences in an isolated domain
+  vars:
+    structured_domain: com.ansible.test_osx_defaults_structured
+    structured_preferences:
+      - key: Nested
+        type: dict
+        value: {"60": {value: {parameters: [32, 49, 1048576]}}}
+      - key: Array.with.dots
+        type: array
+        value: [{Name: ABC, ID: 252}]
+      - key: Merge
+        type: dict
+        dict_mode: recursive_add
+        value: {inner: {enabled: true, order: [3]}}
+    expected_merge: {inner: {keep: original, enabled: true, order: [3]}, sibling: 1}
+  block:
+    - name: Remove any previous structured test values
+      community.general.osx_defaults:
+        domain: "{{ structured_domain }}"
+        key: "{{ item.key }}"
+        state: absent
+      loop: "{{ structured_preferences }}"
+
+    - name: Seed a dictionary with siblings and an integer to change to boolean
+      community.general.osx_defaults:
+        domain: "{{ structured_domain }}"
+        key: Merge
+        type: dict
+        value: {inner: {keep: original, enabled: 1, order: [1, 2]}, sibling: 1}
+
+    - name: Write each structured preference
+      community.general.osx_defaults: &write_structured_preference
+        domain: "{{ structured_domain }}"
+        key: "{{ item.key }}"
+        type: "{{ item.type }}"
+        dict_mode: "{{ item.dict_mode | default(omit) }}"
+        value: "{{ item.value }}"
+      loop: "{{ structured_preferences }}"
+      register: first_structured_write
+
+    - name: Repeat each structured write
+      community.general.osx_defaults: *write_structured_preference
+      loop: "{{ structured_preferences }}"
+      register: second_structured_write
+
+    - name: Read the array using its literal key
+      community.general.osx_defaults:
+        domain: "{{ structured_domain }}"
+        key: Array.with.dots
+        state: list
+      register: listed_structured_array
+
+    - name: Export the stored preferences for independent verification
+      ansible.builtin.command:
+        argv: [defaults, export, "{{ structured_domain }}", '-']
+      changed_when: false
+      register: exported_preferences
+
+    - name: Decode the stored preferences with macOS plutil
+      ansible.builtin.command:
+        argv: [plutil, -convert, json, -o, '-', '--', '-']
+        stdin: "{{ exported_preferences.stdout }}"
+      changed_when: false
+      register: decoded_preferences
+
+    - name: Verify idempotency, stored types, and preservation of unspecified siblings
+      vars:
+        stored: "{{ decoded_preferences.stdout | ansible.builtin.from_json }}"
+      ansible.builtin.assert:
+        that:
+          - first_structured_write.results | rejectattr('changed') | list | length == 0
+          - second_structured_write is not changed
+          - stored.Nested == structured_preferences[0].value
+          - stored['Array.with.dots'] == structured_preferences[1].value
+          - listed_structured_array.value == structured_preferences[1].value
+          - stored.Merge == expected_merge
+          - stored.Merge.inner.enabled is sameas true
+          - stored.Merge.sibling is integer
+
+    - name: Append a scalar twice to the array containing a dictionary
+      community.general.osx_defaults:
+        domain: "{{ structured_domain }}"
+        key: Array.with.dots
+        type: array
+        array_add: true
+        value: [7]
+      loop: [1, 2]
+      register: mixed_array_append
+
+    - name: Verify the scalar was appended just once with the requested type
+      ansible.builtin.assert:
+        that:
+          - mixed_array_append.results[0] is changed
+          - mixed_array_append.results[1] is not changed
+
+    - name: Seed a flat array of plist integers
+      ansible.builtin.command:
+        argv: [defaults, write, "{{ structured_domain }}", Flat, '<array><integer>1</integer><integer>2</integer></array>']
+      changed_when: true
+
+    - name: Compare the flat array as strings without requiring the same order
+      community.general.osx_defaults:
+        domain: "{{ structured_domain }}"
+        key: Flat
+        type: array
+        value: ['2', '1']
+      register: flat_array_write
+
+    - name: Read the flat array
+      community.general.osx_defaults:
+        domain: "{{ structured_domain }}"
+        key: Flat
+        state: list
+      register: listed_flat_array
+
+    - name: Verify the existing flat-array contract
+      ansible.builtin.assert:
+        that:
+          - flat_array_write is not changed
+          - listed_flat_array.value == ['1', '2']
+  always:
+    - name: Clean up structured preference tests
+      community.general.osx_defaults:
+        domain: "{{ structured_domain }}"
+        key: "{{ item }}"
+        state: absent
+      loop: "{{ (structured_preferences | map(attribute='key') | list) + ['Flat'] }}"
