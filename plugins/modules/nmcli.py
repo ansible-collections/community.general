@@ -162,6 +162,9 @@ options:
     description:
       - Master <master (ifname, or connection UUID or conn_name) of bridge, team, bond, ovs-port master connection profile.
       - Mandatory if O(slave_type) is defined.
+      - If O(master) is not set and the existing connection is already a port of a master connection, the module fails
+        when the connection would receive IPv4 or IPv6 settings, since ports cannot have them. VRF ports and
+        V(ovs-interface) connections are not affected. This check has been added in community.general 14.2.0.
     type: str
   ip4:
     description:
@@ -2663,7 +2666,27 @@ class Nmcli:
                 self.type = current_con_type
 
         options.update(self.connection_options(detect_change=True))
-        return self._compare_conn_params(self.show_connection(), options)
+        conn_info = self.show_connection()
+        self.check_port_ip_settings(conn_info, options)
+        return self._compare_conn_params(conn_info, options)
+
+    def check_port_ip_settings(self, conn_info, options):
+        # A port connection cannot have IP settings, except for VRF ports and OVS interfaces.
+        if self.master is not None or self.type == "ovs-interface":
+            return
+        current_master = conn_info.get("connection.master") or conn_info.get("connection.controller")
+        current_slave_type = conn_info.get("connection.slave-type") or conn_info.get("connection.port-type")
+        if not current_master or current_slave_type == "vrf":
+            return
+        if any(key.startswith(("ipv4.", "ipv6.")) and value is not None for key, value in options.items()):
+            self.module.fail_json(
+                msg=(
+                    f"Connection '{self.conn_name}' is a port of '{current_master}' with slave type "
+                    f"'{current_slave_type}', so it cannot have IPv4 or IPv6 settings. "
+                    "Set 'master' and 'slave_type' to manage it as a port."
+                ),
+                name=self.conn_name,
+            )
 
 
 def create_module() -> AnsibleModule:
