@@ -9,8 +9,10 @@ import pytest
 linode_apiv4 = pytest.importorskip("linode_api4")
 
 from ansible.errors import AnsibleError
+from ansible.inventory.data import InventoryData
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
+from linode_api4.objects import Instance, IPAddress, IPv6Range, MappedObject
 
 from ansible_collections.community.general.plugins.inventory.linode import InventoryModule
 
@@ -52,3 +54,58 @@ def test_verify_file_bad_config_yaml(inventory):
 
 def test_verify_file_bad_config(inventory):
     assert inventory.verify_file("foobar.wrongcloud.yml") is False
+
+
+def test_add_hostvars_for_instances_ip_style_api():
+    def ip(address, ip_type, public):
+        return IPAddress(
+            None,
+            address,
+            {
+                "address": address,
+                "gateway": None,
+                "subnet_mask": "255.255.255.0",
+                "prefix": 24 if ip_type == "ipv4" else 64,
+                "type": ip_type,
+                "public": public,
+                "rdns": None,
+                "region": "us-east",
+            },
+        )
+
+    instance = Instance(None, 123, {"id": 123, "label": "test-instance", "group": "", "tags": []})
+    instance._set(
+        "_ips",
+        MappedObject(
+            ipv4={
+                "public": [ip("192.0.2.10", "ipv4", True)],
+                "private": [ip("192.168.0.10", "ipv4", False)],
+            },
+            ipv6={
+                "slaac": ip("2001:db8::1", "ipv6", True),
+                "link_local": ip("fe80::1", "ipv6", False),
+                "ranges": [
+                    IPv6Range(
+                        None,
+                        "2001:db8:1::",
+                        {"range": "2001:db8:1::", "prefix": 64, "region": "us-east", "route_target": "2001:db8::1"},
+                    )
+                ],
+            },
+        ),
+    )
+
+    plugin = InventoryModule()
+    plugin.inventory = InventoryData()
+    plugin.inventory.add_host("test-instance")
+    plugin._options = {"ip_style": "api"}
+    plugin.instances = [instance]
+
+    plugin._add_hostvars_for_instances()
+
+    hostvars = plugin.inventory.get_host("test-instance").get_vars()
+    assert [i["address"] for i in hostvars["ipv4"]] == ["192.0.2.10", "192.168.0.10"]
+    assert [i["address"] for i in hostvars["ipv6"]] == ["2001:db8::1", "fe80::1"]
+    assert hostvars["ranges"] == [
+        {"range": "2001:db8:1::", "prefix": 64, "region": "us-east", "route_target": "2001:db8::1"}
+    ]
