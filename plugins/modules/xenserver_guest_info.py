@@ -9,7 +9,8 @@ from __future__ import annotations
 DOCUMENTATION = r"""
 module: xenserver_guest_info
 short_description: Retrieves information about virtual machines running on a XenServer/XCP-ng host or in a pool
-description: Retrieves information about virtual machines from XAPI-compatible hosts and pools, including XenServer and XCP-ng.
+description:
+  - Retrieves information about virtual machines from XAPI-compatible hosts and pools, including XenServer and XCP-ng.
 author:
   - Bojan Vitnik (@bvitnik) <bvitnik@yahoo.com>
 notes:

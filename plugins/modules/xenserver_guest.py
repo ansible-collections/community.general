@@ -9,8 +9,9 @@ from __future__ import annotations
 DOCUMENTATION = r"""
 module: xenserver_guest
 short_description: Provisions and manages virtual machines running on a XenServer/XCP-ng host or in a pool
-description: This module can provision new virtual machines from templates or other VMs, modify VM components such as network
-  interfaces and disks, rename VMs, or remove VMs with their associated components.
+description:
+  - This module can provision new virtual machines from templates or other VMs, modify VM components such as network
+    interfaces and disks, rename VMs, or remove VMs with their associated components.
 author:
   - Bojan Vitnik (@bvitnik) <bvitnik@yahoo.com>
 notes:
@@ -35,7 +36,7 @@ notes:
     information returned by the module. Users can apply them by implementing a boot-time script or custom agent that reads
     the parameters from xenstore and configures the network. Xenstore data becomes available inside a guest only after a VM
     restart, so changing a parameter requires a VM restart. This XenAPI and xenstore limitation makes this method most useful
-    for bootstrapping newly provisioned VMs and less useful for reconfiguring existing ones. For more information, see
+    for bootstrapping newly provisioned VMs and less useful for reconfiguring existing ones. For more information, see:
     U(https://support.citrix.com/article/CTX226713).'
 requirements:
   - XenAPI

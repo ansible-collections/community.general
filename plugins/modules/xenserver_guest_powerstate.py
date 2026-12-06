@@ -9,8 +9,9 @@ from __future__ import annotations
 DOCUMENTATION = r"""
 module: xenserver_guest_powerstate
 short_description: Manages power states of virtual machines running on a XenServer/XCP-ng host or in a pool
-description: This module can power on, power off, restart, or suspend a virtual machine. It can also gracefully reboot or shut
-  down the VM's guest OS.
+description:
+  - This module can power on, power off, restart, or suspend a virtual machine. It can also gracefully reboot or shut
+    down the VM's guest OS.
 author:
   - Bojan Vitnik (@bvitnik) <bvitnik@yahoo.com>
 notes:
