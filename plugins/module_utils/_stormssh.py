@@ -184,8 +184,6 @@ class ConfigParser:
         for host_entry in self.config_data:
             if host_entry.get("type") != "entry":
                 continue
-            if host_entry.get("host") == "*":
-                continue
 
             searchable_information = host_entry.get("host")
             for value in host_entry.get("options").values():
@@ -202,15 +200,12 @@ class ConfigParser:
         return results
 
     def delete_host(self, host):
-        found = 0
         for index, host_entry in enumerate(self.config_data):
             if host_entry.get("host") == host:
                 del self.config_data[index]
-                found += 1
+                return self
 
-        if found == 0:
-            raise ValueError("No host found")
-        return self
+        raise ValueError("No host found")
 
     def delete_all_hosts(self):
         self.config_data = []

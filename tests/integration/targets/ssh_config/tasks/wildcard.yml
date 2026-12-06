@@ -1,0 +1,104 @@
+---
+# Copyright (c) Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Wildcard - Add host
+  community.general.ssh_config:
+    ssh_config_file: "{{ ssh_config_test }}"
+    host: "*"
+    port: '2231'
+    state: present
+  register: wildcard_add
+
+- name: Wildcard - Add host again
+  community.general.ssh_config:
+    ssh_config_file: "{{ ssh_config_test }}"
+    host: "*"
+    port: '2231'
+    state: present
+  register: wildcard_add_again
+
+- name: Wildcard - Update host
+  community.general.ssh_config:
+    ssh_config_file: "{{ ssh_config_test }}"
+    host: "*"
+    port: '2232'
+    state: present
+  register: wildcard_update
+
+- name: Wildcard - Read config file after update
+  ansible.builtin.slurp:
+    src: "{{ ssh_config_test }}"
+  register: wildcard_update_content
+
+- name: Wildcard - Check add and update
+  ansible.builtin.assert:
+    that:
+      - wildcard_add is changed
+      - wildcard_add.hosts_added == ["*"]
+      - wildcard_add_again is not changed
+      - wildcard_update is changed
+      - wildcard_update.hosts_added == []
+      - wildcard_update.hosts_changed == ["*"]
+      - wildcard_update_lines | select('equalto', 'Host *') | list | length == 1
+      - "'    port 2232' in wildcard_update_lines"
+      - "'    port 2231' not in wildcard_update_lines"
+  vars:
+    wildcard_update_lines: "{{ (wildcard_update_content.content | b64decode).splitlines() }}"
+
+- name: Wildcard - Remove host
+  community.general.ssh_config:
+    ssh_config_file: "{{ ssh_config_test }}"
+    host: "*"
+    state: absent
+  register: wildcard_remove
+
+- name: Wildcard - Remove host again
+  community.general.ssh_config:
+    ssh_config_file: "{{ ssh_config_test }}"
+    host: "*"
+    state: absent
+  register: wildcard_remove_again
+
+- name: Wildcard - Check remove
+  ansible.builtin.assert:
+    that:
+      - wildcard_remove is changed
+      - wildcard_remove.hosts_removed == ["*"]
+      - wildcard_remove_again is not changed
+
+- name: Wildcard - Create config file with duplicate wildcard hosts
+  ansible.builtin.copy:
+    dest: "{{ ssh_config_test }}"
+    content: |
+      Host *
+          port 2222
+
+      Host wildcard.example.com
+          port 2224
+
+      Host *
+          port 2222
+
+- name: Wildcard - Remove duplicate hosts
+  community.general.ssh_config:
+    ssh_config_file: "{{ ssh_config_test }}"
+    host: "*"
+    state: absent
+  register: wildcard_remove_duplicates
+
+- name: Wildcard - Read config file after removing duplicates
+  ansible.builtin.slurp:
+    src: "{{ ssh_config_test }}"
+  register: wildcard_remove_duplicates_content
+
+- name: Wildcard - Check removal of duplicate hosts
+  ansible.builtin.assert:
+    that:
+      - wildcard_remove_duplicates is changed
+      - wildcard_remove_duplicates.hosts_removed == ["*", "*"]
+      - "'Host *' not in wildcard_remove_duplicates_lines"
+      - "'Host wildcard.example.com' in wildcard_remove_duplicates_lines"
+  vars:
+    wildcard_remove_duplicates_lines: "{{ (wildcard_remove_duplicates_content.content | b64decode).splitlines() }}"
