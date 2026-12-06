@@ -41,11 +41,11 @@ def iter_config_values(stdout: str) -> Iterator[tuple[str, str]]:
             yield match.group(1).strip(), match.group(2).strip()
 
 
-def validate_config_parameter(module: AnsibleModule, parameter: str) -> str:
+def validate_config_parameter(module: AnsibleModule, parameter: str, *, option: str = "command") -> str:
     """Normalize a supplied configuration key and reject blank keys."""
     parameter = parameter.strip()
     if not parameter:
-        module.fail_json(msg=f"'parameter' must not be empty when command={module.params['command']}")
+        module.fail_json(msg=f"'parameter' must not be empty when {option}={module.params[option]}")
     return parameter
 
 
@@ -70,9 +70,9 @@ def get_config_value(module: AnsibleModule, drweb_bin: str, parameter: str) -> s
 class DrWebModule:
     """Common setup for the two drweb-ctl modules."""
 
-    def __init__(self, module: AnsibleModule) -> None:
+    def __init__(self, module: AnsibleModule, command: str) -> None:
         self.module = module
-        self.command = module.params["command"]
+        self.command = command
         self.drweb_bin = module.get_bin_path("drweb-ctl", required=True)
 
     def build_command(self) -> list[str]:

@@ -48,12 +48,15 @@ def test_state_command(run_command, run_module, command, check_mode):
 
 
 @pytest.mark.parametrize("check_mode", [False, True])
-@pytest.mark.parametrize("current", ["info", "debug"])
+@pytest.mark.parametrize("current", ["info", "debug", None])
 def test_cfset(run_command, run_module, current, check_mode):
     parameter = "Update.LogLevel"
     desired = "debug"
     changed = current != desired
-    responses = [(0, f"Other.Key = ignored\n{parameter}: {current}\n", "")]
+    stdout = "Other.Key = ignored\n"
+    if current is not None:
+        stdout += f"{parameter}: {current}\n"
+    responses = [(0, stdout, "")]
     expected_commands = [[BIN, "cfshow", parameter]]
     cmd = [BIN, "cfset", parameter, desired]
     if changed and not check_mode:
@@ -70,10 +73,8 @@ def test_cfset(run_command, run_module, current, check_mode):
         assert result["cmd"] == cmd
     else:
         assert "cmd" not in result
-    if check_mode or not changed:
-        assert result["current_value"] == current
-    if check_mode and changed:
-        assert result["desired_value"] == desired
+    assert result["current_value"] == current
+    assert result["desired_value"] == desired
     assert [c.args[0] for c in run_command.call_args_list] == expected_commands
 
 

@@ -24,7 +24,7 @@ extends_documentation_fragment:
   - community.general._attributes
   - community.general._attributes.info_module
 options:
-  command:
+  what:
     description:
       - Dr.Web information query to perform.
     type: str
@@ -52,16 +52,16 @@ options:
   path:
     description:
       - Path to scan.
-      - Required when O(command=scan).
+      - Required when O(what=scan).
     type: path
   parameter:
     description:
       - Configuration key to show.
-      - Optional for O(command=cfshow).
+      - Optional for O(what=cfshow).
     type: str
   lines:
     description:
-      - Number of last log lines to return for O(command=log).
+      - Number of last log lines to return for O(what=log).
     type: int
     default: 20
 """
@@ -69,42 +69,42 @@ options:
 EXAMPLES = r"""
 - name: Scan a mounted directory
   community.general.drweb_ctl_info:
-    command: scan
+    what: scan
     path: /opt/drweb_work/admin
   register: scan_result
 
 - name: Get Dr.Web license information
   community.general.drweb_ctl_info:
-    command: license
+    what: license
   register: drweb_license
 
 - name: Show installed Dr.Web application information
   community.general.drweb_ctl_info:
-    command: appinfo
+    what: appinfo
 
 - name: Show virus database information
   community.general.drweb_ctl_info:
-    command: baseinfo
+    what: baseinfo
   register: baseinfo
 
 - name: Show detected threats
   community.general.drweb_ctl_info:
-    command: threats
+    what: threats
   register: threats
 
 - name: Show quarantine
   community.general.drweb_ctl_info:
-    command: quarantine
+    what: quarantine
 
 - name: Show one configuration value
   community.general.drweb_ctl_info:
-    command: cfshow
+    what: cfshow
     parameter: Update.LogLevel
   register: cf
 
 - name: Show the last 50 log lines
   community.general.drweb_ctl_info:
-    command: log
+    what: log
     lines: 50
   register: drweb_log
 """
@@ -113,7 +113,7 @@ RETURN = r"""
 cmd:
   description:
     - Command used to run the scan.
-  returned: when O(command=scan)
+  returned: when O(what=scan)
   type: list
   elements: str
   sample:
@@ -124,7 +124,7 @@ scan_result:
   description:
     - Parsed scan counters and the first matching summary line.
     - If no summary line matches the expected format, counters are zero and the summary line is empty.
-  returned: when O(command=scan)
+  returned: when O(what=scan)
   type: dict
 drweb_version:
   description:
@@ -136,40 +136,40 @@ drweb_version:
 license:
   description:
     - Parsed license information.
-  returned: when O(command=license)
+  returned: when O(what=license)
   type: dict
 appinfo:
   description:
     - Parsed application information.
-  returned: when O(command=appinfo)
+  returned: when O(what=appinfo)
   type: dict
 baseinfo:
   description:
     - Parsed virus database information.
-  returned: when O(command=baseinfo)
+  returned: when O(what=baseinfo)
   type: dict
 threats:
   description:
     - List of detected threats.
-  returned: when O(command=threats)
+  returned: when O(what=threats)
   type: list
   elements: str
 quarantine:
   description:
     - List of quarantined objects.
-  returned: when O(command=quarantine)
+  returned: when O(what=quarantine)
   type: list
   elements: str
 cfvalue:
   description:
     - Value of O(parameter), or V(null) if the key does not appear in the command output.
     - Raw C(cfshow) output with leading and trailing whitespace removed when O(parameter) is omitted.
-  returned: when O(command=cfshow)
+  returned: when O(what=cfshow)
   type: str
 log_lines:
   description:
     - Last N lines of the Dr.Web log.
-  returned: when O(command=log)
+  returned: when O(what=log)
   type: list
   elements: str
 """
@@ -228,7 +228,7 @@ class DrWebCtlInfoModule(DrWebModule):
     """Dr.Web information module using drweb-ctl (read-only commands)."""
 
     def __init__(self, module: AnsibleModule) -> None:
-        super().__init__(module)
+        super().__init__(module, module.params["what"])
         self.parameter = module.params["parameter"]
         self.lines = module.params["lines"]
         self.path = module.params["path"]
@@ -238,10 +238,10 @@ class DrWebCtlInfoModule(DrWebModule):
             self.module.fail_json(msg=f"Scan path does not exist: {self.path}")
 
         if self.command == "cfshow" and self.parameter is not None:
-            self.parameter = validate_config_parameter(self.module, self.parameter)
+            self.parameter = validate_config_parameter(self.module, self.parameter, option="what")
 
         if self.command == "log" and self.lines < 1:
-            self.module.fail_json(msg="'lines' must be greater than zero when command=log")
+            self.module.fail_json(msg="'lines' must be greater than zero when what=log")
 
     def build_command(self) -> list[str]:
         cmd = super().build_command()
@@ -351,7 +351,7 @@ class DrWebCtlInfoModule(DrWebModule):
 def main() -> None:
     module = AnsibleModule(
         argument_spec=dict(
-            command=dict(
+            what=dict(
                 type="str",
                 required=True,
                 choices=[
@@ -369,7 +369,7 @@ def main() -> None:
             lines=dict(type="int", default=20),
             path=dict(type="path"),
         ),
-        required_if=[("command", "scan", ["path"])],
+        required_if=[("what", "scan", ["path"])],
         supports_check_mode=True,
     )
 

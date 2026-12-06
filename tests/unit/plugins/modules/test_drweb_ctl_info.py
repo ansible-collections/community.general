@@ -36,25 +36,25 @@ def run_module(capfd):
 @pytest.mark.parametrize(
     "params,stdout,args,key,expected",
     [
-        ({"command": "license"}, "License: active\n", ["license"], "license", {"License": "active"}),
+        ({"what": "license"}, "License: active\n", ["license"], "license", {"License": "active"}),
         (
-            {"command": "appinfo", "_ansible_check_mode": True},
+            {"what": "appinfo", "_ansible_check_mode": True},
             "Version = 13.0.0\n",
             ["appinfo"],
             "appinfo",
             {"Version": "13.0.0"},
         ),
         (
-            {"command": "baseinfo"},
+            {"what": "baseinfo"},
             "Records: 1234567\n",
             ["baseinfo"],
             "baseinfo",
             {"Records": "1234567", "loaded": True},
         ),
-        ({"command": "baseinfo"}, "Virus databases are not loaded\n", ["baseinfo"], "baseinfo", {"loaded": False}),
-        ({"command": "threats"}, "Threats:\n/tmp/sample\n", ["threats"], "threats", ["/tmp/sample"]),
-        ({"command": "quarantine"}, "Quarantine:\n/tmp/sample\n", ["quarantine"], "quarantine", ["/tmp/sample"]),
-        ({"command": "log", "lines": 3}, "one\ntwo\nthree\n", ["log", "-s", "3"], "log_lines", ["one", "two", "three"]),
+        ({"what": "baseinfo"}, "Virus databases are not loaded\n", ["baseinfo"], "baseinfo", {"loaded": False}),
+        ({"what": "threats"}, "Threats:\n/tmp/sample\n", ["threats"], "threats", ["/tmp/sample"]),
+        ({"what": "quarantine"}, "Quarantine:\n/tmp/sample\n", ["quarantine"], "quarantine", ["/tmp/sample"]),
+        ({"what": "log", "lines": 3}, "one\ntwo\nthree\n", ["log", "-s", "3"], "log_lines", ["one", "two", "three"]),
     ],
 )
 def test_info_queries(run_command, run_module, params, stdout, args, key, expected):
@@ -77,7 +77,7 @@ def test_info_queries(run_command, run_module, params, stdout, args, key, expect
 )
 def test_cfshow(run_command, run_module, parameter, stdout, expected_args, expected):
     run_command.side_effect = [(0, stdout, ""), VERSION]
-    params = {"command": "cfshow"}
+    params = {"what": "cfshow"}
     if parameter is not None:
         params["parameter"] = parameter
     result = run_module(params)
@@ -87,23 +87,23 @@ def test_cfshow(run_command, run_module, parameter, stdout, expected_args, expec
 
 @pytest.mark.parametrize("parameter", ["", " \t "])
 def test_cfshow_rejects_blank_parameter(run_command, run_module, parameter):
-    result = run_module({"command": "cfshow", "parameter": parameter}, expected_exit=1)
-    assert result["msg"] == "'parameter' must not be empty when command=cfshow"
+    result = run_module({"what": "cfshow", "parameter": parameter}, expected_exit=1)
+    assert result["msg"] == "'parameter' must not be empty when what=cfshow"
     run_command.assert_not_called()
 
 
 def test_log_rejects_invalid_lines(run_command, run_module):
-    result = run_module({"command": "log", "lines": 0}, expected_exit=1)
-    assert result["msg"] == "'lines' must be greater than zero when command=log"
+    result = run_module({"what": "log", "lines": 0}, expected_exit=1)
+    assert result["msg"] == "'lines' must be greater than zero when what=log"
     run_command.assert_not_called()
 
 
 @pytest.mark.parametrize(
     "params,args,stderr,expected_message",
     [
-        ({"command": "baseinfo"}, ["baseinfo"], "database unavailable", "database unavailable"),
-        ({"command": "cfshow"}, ["cfshow"], "", "drweb-ctl cfshow failed"),
-        ({"command": "cfshow", "parameter": "Key"}, ["cfshow", "Key"], "permission denied", "permission denied"),
+        ({"what": "baseinfo"}, ["baseinfo"], "database unavailable", "database unavailable"),
+        ({"what": "cfshow"}, ["cfshow"], "", "drweb-ctl cfshow failed"),
+        ({"what": "cfshow", "parameter": "Key"}, ["cfshow", "Key"], "permission denied", "permission denied"),
     ],
 )
 def test_failed_command(run_command, run_module, params, args, stderr, expected_message):
@@ -121,7 +121,7 @@ def test_failed_command(run_command, run_module, params, args, stderr, expected_
 def test_scan(run_command, run_module, tmp_path, check_mode):
     path = str(tmp_path)
     run_command.side_effect = [(0, "Total: 100 Infected: 2 Suspicious: 1\n", ""), VERSION]
-    result = run_module({"command": "scan", "path": path, "_ansible_check_mode": check_mode})
+    result = run_module({"what": "scan", "path": path, "_ansible_check_mode": check_mode})
     assert result["changed"] is False
     assert result["cmd"] == [BIN, "scan", path]
     assert result["scan_result"]["scanned"] == 100
@@ -148,7 +148,7 @@ def test_scan(run_command, run_module, tmp_path, check_mode):
 def test_scan_summary_format(run_command, run_module, tmp_path, summary, scanned, infected, suspicious, raw_summary):
     stdout = f"Scanning files\n{summary}\nScan finished\n"
     run_command.side_effect = [(0, stdout, ""), VERSION]
-    result = run_module({"command": "scan", "path": str(tmp_path)})
+    result = run_module({"what": "scan", "path": str(tmp_path)})
     assert result["scan_result"] == {
         "scanned": scanned,
         "infected": infected,
@@ -160,6 +160,6 @@ def test_scan_summary_format(run_command, run_module, tmp_path, summary, scanned
 
 def test_scan_missing_file(run_command, run_module, tmp_path):
     path = str(tmp_path / "missing")
-    result = run_module({"command": "scan", "path": path}, expected_exit=1)
+    result = run_module({"what": "scan", "path": path}, expected_exit=1)
     assert result["msg"] == f"Scan path does not exist: {path}"
     run_command.assert_not_called()

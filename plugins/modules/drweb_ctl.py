@@ -87,15 +87,15 @@ cmd:
     - update
 current_value:
   description:
-    - Current value of the configuration key before change.
+    - Value of the configuration key before any change is applied.
     - V(null) if the key does not appear in the command output.
-  returned: when O(command=cfset) and no change was applied
+  returned: on success when O(command=cfset)
   type: str
   sample: "info"
 desired_value:
   description:
-    - Desired value of the configuration key.
-  returned: when O(command=cfset) would change the value in check mode
+    - Requested value of the configuration key, taken from O(value).
+  returned: on success when O(command=cfset)
   type: str
   sample: "debug"
 """
@@ -131,7 +131,7 @@ class DrWebCtlModule(DrWebModule):
     """Dr.Web controller using drweb-ctl (state-changing commands only)."""
 
     def __init__(self, module: AnsibleModule) -> None:
-        super().__init__(module)
+        super().__init__(module, module.params["command"])
         self.parameter = module.params["parameter"]
         self.value = module.params["value"]
 
@@ -166,29 +166,22 @@ class DrWebCtlModule(DrWebModule):
     def execute_cfset(self) -> ResultDict:
         current_value = get_config_value(self.module, self.drweb_bin, self.parameter)
         desired_value = self.value
-        if current_value == desired_value:
-            return {
-                "changed": False,
-                "current_value": current_value,
-            }
+        result: ResultDict = {
+            "changed": current_value != desired_value,
+            "current_value": current_value,
+            "desired_value": desired_value,
+        }
+        if not result["changed"]:
+            return result
 
         cmd = self.build_command()
-        if self.module.check_mode:
-            return {
-                "changed": True,
-                "cmd": cmd,
-                "current_value": current_value,
-                "desired_value": desired_value,
-            }
-
-        rc, stdout, stderr = self.module.run_command(cmd, check_rc=True)
-        return {
-            "changed": True,
-            "rc": rc,
-            "stdout": stdout,
-            "stderr": stderr,
-            "cmd": cmd,
-        }
+        result["cmd"] = cmd
+        if not self.module.check_mode:
+            rc, stdout, stderr = self.module.run_command(cmd, check_rc=True)
+            result["rc"] = rc
+            result["stdout"] = stdout
+            result["stderr"] = stderr
+        return result
 
     def apply(self) -> ResultDict:
         self.validate_parameters()
