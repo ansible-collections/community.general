@@ -419,6 +419,8 @@ files:
     maintainers: russoz
   $module_utils/_django.py:
     maintainers: russoz
+  $module_utils/_drweb.py:
+    maintainers: a-gabidullin
   $module_utils/_emc_vnx.py:
     maintainers: russoz
   $module_utils/_filelock.py:
@@ -702,6 +704,10 @@ files:
     maintainers: briceburg
   $modules/dpkg_divert.py:
     maintainers: quidame
+  $modules/drweb_ctl.py:
+    maintainers: a-gabidullin
+  $modules/drweb_ctl_info.py:
+    maintainers: a-gabidullin
   $modules/easy_install.py:
     maintainers: mattupstate
   $modules/ejabberd_user.py:
