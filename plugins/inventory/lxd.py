@@ -40,15 +40,18 @@ options:
     aliases: [cert_file]
     default: $HOME/.config/lxc/client.crt
     type: path
-  server_cert:
+  ca_path:
     description:
       - The server certificate file path.
+      - This option was called O(server_cert) before community.general 14.2.0. The old name can still be used as an alias.
     type: path
     version_added: 8.0.0
+    aliases:
+      - server_cert
   server_check_hostname:
     description:
       - This option controls if the server's hostname is checked as part of the HTTPS connection verification. This can be
-        useful to disable, if for example, the server certificate provided (see O(server_cert) option) does not cover a name
+        useful to disable, if for example, the server certificate provided (see O(ca_path) option) does not cover a name
         matching the one used to communicate with the server. Such mismatch is common as LXD generates self-signed server
         certificates by default.
     type: bool
@@ -1187,7 +1190,7 @@ class InventoryModule(BaseInventoryPlugin):
         try:
             self.client_key = self.get_option("client_key")
             self.client_cert = self.get_option("client_cert")
-            self.server_cert = self.get_option("server_cert")
+            self.server_cert = self.get_option("ca_path")
             self.server_check_hostname = self.get_option("server_check_hostname")
             self.project = self.get_option("project")
             self.debug = self.DEBUG

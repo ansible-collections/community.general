@@ -1,0 +1,2 @@
+minor_changes:
+  - "lxd inventory plugin - the ``server_cert`` option has been renamed to ``ca_path``. The old name is kept as an alias (https://github.com/ansible-collections/community.general/pull/13503)."
