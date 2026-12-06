@@ -36,6 +36,10 @@ options:
       - If the project already exists and its "config" value in metadata obtained from C(GET /1.0/projects/<name>)
         U(https://documentation.ubuntu.com/lxd/en/latest/api/#/projects/project_get)
         are different, then this module tries to apply the configurations U(https://documentation.ubuntu.com/lxd/en/latest/api/#/projects/project_put).
+      - LXD adds default keys, such as C(features.storage.volumes), to the configuration of a new project. When O(merge_project=false)
+        and O(config) does not list those keys, the module reports a change and removes them, which disables the corresponding
+        features. LXD refuses some of these changes, for example disabling a feature on a non-empty project. Use O(merge_project=true)
+        to keep the keys not listed in O(config).
     type: dict
   new_name:
     description:
