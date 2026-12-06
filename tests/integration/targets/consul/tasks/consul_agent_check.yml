@@ -112,3 +112,42 @@
     id: check
     state: absent
   register: result
+
+- name: Add an http check with headers
+  community.general.consul_agent_check:
+    name: header_check
+    interval: 30s
+    http: http://localhost:80/morestatus
+    headers:
+      Authorization: Basic dXNlcjpwYXNz
+      Accept:
+        - text/plain
+        - application/json
+  register: result
+
+- ansible.builtin.assert:
+    that:
+      - result is changed
+      - result.check.CheckID == 'header_check'
+      - result.check.Type == 'http'
+
+- name: Headers need an http check
+  community.general.consul_agent_check:
+    name: header_check
+    interval: 30s
+    tcp: localhost:80
+    headers:
+      Accept: text/plain
+  register: result
+  ignore_errors: true
+
+- ansible.builtin.assert:
+    that:
+      - result is failed
+      - "'http' in result.msg"
+
+- name: Remove check
+  community.general.consul_agent_check:
+    id: header_check
+    state: absent
+  register: result
