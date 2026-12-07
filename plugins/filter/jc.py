@@ -78,6 +78,8 @@ import importlib
 
 from ansible.errors import AnsibleError, AnsibleFilterError
 
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
+
 try:
     import jc
 
@@ -86,7 +88,8 @@ except ImportError:
     HAS_LIB = False
 
 
-def jc_filter(data, parser, quiet=True, raw=False):
+@filter_type_checking()
+def jc_filter(data: str, parser: str, quiet: bool = True, raw: bool = False):
     """Convert returned command output to JSON using the JC library
 
     Arguments:

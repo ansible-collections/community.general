@@ -4,13 +4,18 @@
 
 from __future__ import annotations
 
-from ansible.errors import AnsibleFilterError
+import typing as t
+from collections.abc import Sequence
+
 from ansible.module_utils.common.collections import is_sequence
 
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
-def remove_duplicates(lst):
-    seen = set()
-    seen_add = seen.add
+
+def remove_duplicates(lst: Sequence[t.Any]) -> list[t.Any]:
+    seen_set: set[t.Any] = set()
+    seen: set[t.Any] | list[t.Any] = seen_set
+    seen_add: t.Callable[[t.Any], None] = seen_set.add
     result = []
     for item in lst:
         try:
@@ -20,19 +25,18 @@ def remove_duplicates(lst):
         except TypeError:
             # This happens for unhashable values `item`. If this happens,
             # convert `seen` to a list and continue.
-            seen = list(seen)
-            seen_add = seen.append
+            seen_list = list(seen)
+            seen = seen_list
+            seen_add = seen_list.append
             if item not in seen:
                 seen_add(item)
                 result.append(item)
     return result
 
 
-def flatten_list(lst):
+def flatten_list(lst: Sequence[Sequence[t.Any]]) -> list[Sequence[t.Any]]:
     result = []
     for sublist in lst:
-        if not is_sequence(sublist):
-            raise AnsibleFilterError(f"All arguments must be lists. {sublist} is {type(sublist)}")
         if len(sublist) > 0:
             if all(is_sequence(sub) for sub in sublist):
                 for item in sublist:
@@ -42,13 +46,9 @@ def flatten_list(lst):
     return result
 
 
-def lists_union(*args, **kwargs):
-    lists = args
-    flatten = kwargs.pop("flatten", False)
-
-    if kwargs:
-        # Some unused kwargs remain
-        raise AnsibleFilterError(f"lists_union() got unexpected keywords arguments: {', '.join(kwargs.keys())}")
+@filter_type_checking()
+def lists_union(*args: Sequence, flatten: bool = False):
+    lists: Sequence[Sequence] = args
 
     if flatten:
         lists = flatten_list(args)
@@ -65,17 +65,17 @@ def lists_union(*args, **kwargs):
     return remove_duplicates(a)
 
 
-def do_union(a, b):
-    return a + b
+def do_union(a: Sequence[t.Any], b: Sequence[t.Any]) -> list[t.Any]:
+    if isinstance(a, list) and isinstance(b, list):
+        return a + b
+    result = list(a)
+    result.extend(b)
+    return result
 
 
-def lists_intersect(*args, **kwargs):
-    lists = args
-    flatten = kwargs.pop("flatten", False)
-
-    if kwargs:
-        # Some unused kwargs remain
-        raise AnsibleFilterError(f"lists_intersect() got unexpected keywords arguments: {', '.join(kwargs.keys())}")
+@filter_type_checking()
+def lists_intersect(*args: Sequence, flatten: bool = False):
+    lists: Sequence[Sequence] = args
 
     if flatten:
         lists = flatten_list(args)
@@ -92,10 +92,10 @@ def lists_intersect(*args, **kwargs):
     return a
 
 
-def do_intersect(a, b):
+def do_intersect(a: Sequence[t.Any], b: Sequence[t.Any]) -> list[t.Any]:
     isect = []
     try:
-        other = set(b)
+        other: set[t.Any] | list[t.Any] = set(b)
         isect = [item for item in a if item in other]
     except TypeError:
         # This happens for unhashable values,
@@ -105,13 +105,9 @@ def do_intersect(a, b):
     return isect
 
 
-def lists_difference(*args, **kwargs):
-    lists = args
-    flatten = kwargs.pop("flatten", False)
-
-    if kwargs:
-        # Some unused kwargs remain
-        raise AnsibleFilterError(f"lists_difference() got unexpected keywords arguments: {', '.join(kwargs.keys())}")
+@filter_type_checking()
+def lists_difference(*args: Sequence, flatten: bool = False):
+    lists: Sequence[Sequence] = args
 
     if flatten:
         lists = flatten_list(args)
@@ -128,10 +124,10 @@ def lists_difference(*args, **kwargs):
     return a
 
 
-def do_difference(a, b):
+def do_difference(a: Sequence[t.Any], b: Sequence[t.Any]) -> list[t.Any]:
     diff = []
     try:
-        other = set(b)
+        other: set[t.Any] | list[t.Any] = set(b)
         diff = [item for item in a if item not in other]
     except TypeError:
         # This happens for unhashable values,
@@ -141,13 +137,9 @@ def do_difference(a, b):
     return diff
 
 
-def lists_symmetric_difference(*args, **kwargs):
-    lists = args
-    flatten = kwargs.pop("flatten", False)
-
-    if kwargs:
-        # Some unused kwargs remain
-        raise AnsibleFilterError(f"lists_difference() got unexpected keywords arguments: {', '.join(kwargs.keys())}")
+@filter_type_checking()
+def lists_symmetric_difference(*args: Sequence, flatten: bool = False):
+    lists: Sequence[Sequence] = args
 
     if flatten:
         lists = flatten_list(args)
@@ -164,7 +156,7 @@ def lists_symmetric_difference(*args, **kwargs):
     return a
 
 
-def do_symmetric_difference(a, b):
+def do_symmetric_difference(a: Sequence[t.Any], b: Sequence[t.Any]) -> list[t.Any]:
     sym_diff = []
     union = lists_union(a, b)
     try:

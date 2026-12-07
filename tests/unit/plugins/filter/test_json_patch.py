@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import unittest
 
-from ansible.errors import AnsibleFilterError
+from ansible.errors import AnsibleError, AnsibleFilterError
 
 from ansible_collections.community.general.plugins.filter.json_patch import FilterModule
 
@@ -102,43 +102,44 @@ class TestJsonPatch(unittest.TestCase):
         )
 
     def test_patch_arg_checking(self):
-        with self.assertRaises(AnsibleFilterError) as context:
+        with self.assertRaises(AnsibleError) as context:
             self.json_patch(1, "add", "/a", 1)
         self.assertEqual(
             str(context.exception),
-            "json_patch: input is not dictionary, list or string",
+            "Parameter inp of filter community.general.json_patch must be a string or a list"
+            " or a dictionary or a byte string or a byte array, got <class 'int'>",
         )
-        with self.assertRaises(AnsibleFilterError) as context:
+        with self.assertRaises(AnsibleError) as context:
             self.json_patch({}, 1, "/a", 1)
         self.assertEqual(
             str(context.exception),
-            "json_patch: 'op' argument is not a string",
+            "Parameter op of filter community.general.json_patch must be a string, got <class 'int'>",
         )
-        with self.assertRaises(AnsibleFilterError) as context:
+        with self.assertRaises(AnsibleError) as context:
             self.json_patch({}, None, "/a", 1)
         self.assertEqual(
             str(context.exception),
-            "json_patch: 'op' argument is not a string",
+            "Parameter op of filter community.general.json_patch must be a string, got <class 'NoneType'>",
         )
-        with self.assertRaises(AnsibleFilterError) as context:
+        with self.assertRaises(AnsibleError) as context:
             self.json_patch({}, "add", 1, 1)
         self.assertEqual(
             str(context.exception),
-            "json_patch: 'path' argument is not a string",
+            "Parameter path of filter community.general.json_patch must be a string, got <class 'int'>",
         )
-        with self.assertRaises(AnsibleFilterError) as context:
+        with self.assertRaises(AnsibleError) as context:
             self.json_patch({}, "copy", "/a", **{"from": 1})
         self.assertEqual(
             str(context.exception),
-            "json_patch: 'from' argument is not a string",
+            "Keyword parameter from of filter community.general.json_patch must be a string, got <class 'int'>",
         )
 
     def test_patch_extra_kwarg(self):
-        with self.assertRaises(AnsibleFilterError) as context:
+        with self.assertRaises(AnsibleError) as context:
             self.json_patch({}, "add", "/a", 1, invalid=True)
         self.assertEqual(
             str(context.exception),
-            "json_patch: unexpected keywords arguments: invalid",
+            "Not allowed extra parameter invalid for filter community.general.json_patch",
         )
 
     def test_patch_missing_from(self):
@@ -216,11 +217,11 @@ class TestJsonPatch(unittest.TestCase):
         )
 
     def test_patch_recipe_incorrect_type(self):
-        with self.assertRaises(AnsibleFilterError) as context:
+        with self.assertRaises(AnsibleError) as context:
             self.json_patch_recipe({}, "copy")
         self.assertEqual(
             str(context.exception),
-            "json_patch_recipe: 'operations' needs to be a list",
+            "Parameter operations of filter community.general.json_patch_recipe must be a list, got <class 'str'>",
         )
 
     def test_patch_recipe_test_fail_none(self):
@@ -285,12 +286,17 @@ class TestJsonPatch(unittest.TestCase):
             )
 
     def test_diff_arg_checking(self):
-        with self.assertRaises(AnsibleFilterError) as context:
+        with self.assertRaises(AnsibleError) as context:
             self.json_diff(1, {})
-        self.assertEqual(str(context.exception), "json_diff: input is not dictionary, list or string")
-        with self.assertRaises(AnsibleFilterError) as context:
+        self.assertEqual(
+            str(context.exception),
+            "Parameter inp of filter community.general.json_diff must be a string or a list"
+            " or a dictionary or a byte string or a byte array, got <class 'int'>",
+        )
+        with self.assertRaises(AnsibleError) as context:
             self.json_diff({}, 1)
         self.assertEqual(
             str(context.exception),
-            "json_diff: target is not dictionary, list or string",
+            "Parameter target of filter community.general.json_diff must be a string or a list"
+            " or a dictionary or a byte string or a byte array, got <class 'int'>",
         )

@@ -82,9 +82,8 @@ import re
 import typing as t
 from collections.abc import Iterable
 
-from ansible.errors import AnsibleFilterError
-
 from ansible_collections.community.general.plugins.module_utils._version import LooseVersion
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 _NATURAL_SORT_RE = re.compile(r"(\d+)")
 _TOKEN_RE = re.compile(r"(\d+)|([^\W\d_]+)")
@@ -123,26 +122,15 @@ _SORT_KEYS: dict[str, t.Callable[[str], t.Any]] = {
 }
 
 
-def _validate_value(value: t.Any) -> list[str]:
-    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
-        raise AnsibleFilterError(f"Input must be a list of strings, got {type(value).__name__}")
-    items = list(value)
-    for index, item in enumerate(items):
-        if not isinstance(item, str):
-            raise AnsibleFilterError(
-                f"Input elements must be strings, got {type(item).__name__} for index {index}: {item!r}"
-            )
-    return items
-
-
-def version_sort(value: t.Any, reverse: t.Any = False, *, style: t.Any = "loose") -> list[str]:
+@filter_type_checking()
+def version_sort(
+    value: Iterable[str],
+    reverse: bool = False,
+    *,
+    style: t.Literal["loose", "natural", "pre_release", "post_release", "numbers_first"] = "loose",
+) -> list[str]:
     """Sort a list according to the selected style"""
-    items = _validate_value(value)
-    if not isinstance(reverse, bool):
-        raise AnsibleFilterError(f"reverse must be a boolean, got {type(reverse).__name__}")
-    if not isinstance(style, str) or style not in _SORT_KEYS:
-        raise AnsibleFilterError(f"style must be one of {', '.join(_SORT_KEYS)}, got {style!r}")
-    return sorted(items, key=_SORT_KEYS[style], reverse=reverse)
+    return sorted(value, key=_SORT_KEYS[style], reverse=reverse)
 
 
 class FilterModule:

@@ -44,13 +44,13 @@ from random import Random, SystemRandom
 
 from ansible.errors import AnsibleFilterError
 
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
-def random_mac(value, seed=None):
+
+@filter_type_checking()
+def random_mac(value: str, seed: str | None = None) -> str:
     """takes string prefix, and return it completed with random bytes
     to get a complete 6 bytes MAC address"""
-
-    if not isinstance(value, str):
-        raise AnsibleFilterError(f"Invalid value type ({type(value)}) for random_mac ({value})")
 
     value = value.lower()
     mac_items = value.split(":")
@@ -71,6 +71,7 @@ def random_mac(value, seed=None):
     if err:
         raise AnsibleFilterError(f"Invalid value ({value}) for random_mac: {err}")
 
+    r: SystemRandom | Random
     if seed is None:
         r = SystemRandom()
     else:
