@@ -40,6 +40,18 @@ options:
     type: list
     elements: str
     default: []
+  scope:
+    description:
+      - The C(systemd) instance to query.
+      - Querying the user instance of another user, for example with C(become_user), requires the environment variable
+        E(XDG_RUNTIME_DIR) to be set for that user.
+      - V(global) is not available, because C(systemctl list-units) and C(systemctl show) do not support C(--global).
+    type: str
+    choices:
+      system: Query the system instance.
+      user: Query the user instance of the user running the module, with C(systemctl --user).
+    default: system
+    version_added: 14.2.0
 author:
   - Marco Noce (@NomakCooper)
 extends_documentation_fragment:
@@ -71,6 +83,12 @@ EXAMPLES = r"""
   community.general.systemd_info:
     unitname:
       - 'systemd-*'
+  register: results
+
+# Gather info for the units of the user running the module
+- name: Gather all systemd unit info for the user
+  community.general.systemd_info:
+    scope: user
   register: results
 
 # Gather info for systemd-tmpfiles-clean.timer with extra properties
@@ -369,11 +387,13 @@ def main():
     module_args = dict(
         unitname=dict(type="list", elements="str", default=[]),
         extra_properties=dict(type="list", elements="str", default=[]),
+        scope=dict(type="str", default="system", choices=["system", "user"]),
     )
     module = AnsibleModule(argument_spec=module_args, supports_check_mode=True)
     systemctl_bin = module.get_bin_path("systemctl", required=True)
 
-    base_runner = systemd_runner(module, systemctl_bin)
+    systemctl_cmd = [systemctl_bin, "--user"] if module.params["scope"] == "user" else [systemctl_bin]
+    base_runner = systemd_runner(module, systemctl_cmd)
 
     get_version(base_runner)
 
