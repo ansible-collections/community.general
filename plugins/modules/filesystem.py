@@ -35,12 +35,13 @@ options:
     default: present
     version_added: 1.3.0
   fstype:
-    choices: [bcachefs, btrfs, ext2, ext3, ext4, ext4dev, f2fs, lvm, ocfs2, reiserfs, xfs, vfat, swap, ufs, gfs2]
+    choices: [bcachefs, btrfs, exfat, ext2, ext3, ext4, ext4dev, f2fs, lvm, ocfs2, reiserfs, xfs, vfat, swap, ufs, gfs2]
     description:
       - Filesystem type to be created. This option is required with O(state=present) (or if O(state) is omitted).
       - V(ufs) support has been added in community.general 3.4.0.
       - V(bcachefs) support has been added in community.general 8.6.0.
       - V(gfs2) support has been added in community.general 13.1.0.
+      - V(exfat) support has been added in community.general 14.2.0.
     type: str
     aliases: [type]
   dev:
@@ -648,6 +649,10 @@ class VFAT(Filesystem):
         return fssize
 
 
+class ExFAT(Filesystem):
+    MKFS = "mkfs.exfat"
+
+
 class LVM(Filesystem):
     MKFS = "pvcreate"
     MKFS_FORCE_FLAGS = ["-f"]
@@ -718,6 +723,7 @@ FILESYSTEMS = {
     "xfs": XFS,
     "btrfs": Btrfs,
     "vfat": VFAT,
+    "exfat": ExFAT,
     "ocfs2": Ocfs2,
     "LVM2_member": LVM,
     "swap": Swap,
