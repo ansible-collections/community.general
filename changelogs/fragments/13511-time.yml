@@ -1,0 +1,2 @@
+bugfixes:
+  - "to_time_unit, to_milliseconds, to_seconds, to_minutes, to_hours, to_days, to_weeks, to_months, to_years filter plugins - when the ``year`` and ``month`` keyword parameters were used, the conversion table was modified also for possible future invocations of the plugin (https://github.com/ansible-collections/community.general/pull/13511)."
