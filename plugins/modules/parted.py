@@ -472,8 +472,8 @@ def get_end_location(part_end: str, unit: str, disk_length: int, sector_size: in
     if end_unit in units_iec:
         end_sector -= 1
 
-    # parted takes locations given in units that are not a power of 2 as approximate
-    if unit_size & (unit_size - 1) == 0:
+    # parted takes locations as exact only when they are given in IEC units, and as approximate in any other unit
+    if end_unit in units_iec:
         radius = 0
     else:
         radius = max(-(-unit_size // sector_size) // 2 - 1, 0)
