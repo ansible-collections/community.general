@@ -109,6 +109,7 @@ _value:
 """
 
 import typing as t
+from collections.abc import Mapping, Sequence
 
 try:
     import prettytable
@@ -165,7 +166,7 @@ def _match_key(item_dict, lookup_key):
     return None
 
 
-def _build_key_maps(data: list[dict]) -> tuple[dict[str, t.Any], dict[str, t.Any]]:
+def _build_key_maps(data: Sequence[Mapping]) -> tuple[dict[str, t.Any], dict[str, t.Any]]:
     """Build mappings between string keys and original keys.
 
     Args:
@@ -192,7 +193,7 @@ def _build_key_maps(data: list[dict]) -> tuple[dict[str, t.Any], dict[str, t.Any
     return key_map, reverse_key_map
 
 
-def _configure_alignments(table, field_names: list[str], column_alignments: dict[str, str]) -> None:
+def _configure_alignments(table, field_names: list[str], column_alignments: Mapping[str, str]) -> None:
     """Configure column alignments for the table.
 
     Args:
@@ -211,11 +212,11 @@ def _configure_alignments(table, field_names: list[str], column_alignments: dict
 
 @filter_type_checking()
 def to_prettytable(
-    data: list[dict],
+    data: Sequence[Mapping],
     *column_names: str,
     column_order: list[str] | None = None,
     header_names: list[str] | None = None,
-    column_alignments: dict[str, str] | None = None,
+    column_alignments: Mapping[str, str] | None = None,
 ):
     """Convert a list of dictionaries to an ASCII table.
 
