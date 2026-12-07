@@ -99,17 +99,22 @@ _value:
   elements: dictionary
 """
 
+import typing as t
+from collections.abc import Mapping, Sequence
+
 from ansible_collections.community.general.plugins.plugin_utils._keys_filter import (
-    _keys_filter_params,
+    MatchingParameter,
     _keys_filter_target_str,
 )
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 
-def keep_keys(data, target=None, matching_parameter="equal"):
+@filter_type_checking()
+def keep_keys(
+    data: Sequence[Mapping[str, t.Any]], target: Sequence[str] | str, matching_parameter: MatchingParameter = "equal"
+):
     """keep specific keys from dictionaries in a list"""
 
-    # test parameters
-    _keys_filter_params(data, matching_parameter)
     # test and transform target
     tt = _keys_filter_target_str(target, matching_parameter)
 

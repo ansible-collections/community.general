@@ -105,7 +105,11 @@ _value:
   type: any
 """
 
+import typing as t
+
 from ansible.errors import AnsibleError, AnsibleFilterError
+
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 try:
     import jmespath
@@ -115,7 +119,8 @@ except ImportError:
     HAS_LIB = False
 
 
-def json_query(data, expr):
+@filter_type_checking()
+def json_query(data: t.Any, expr: str) -> t.Any:
     """Query data using jmespath query language ( http://jmespath.org ). Example:
     - ansible.builtin.debug: msg="{{ instance | json_query(tagged_instances[*].block_device_mapping.*.volume_id') }}"
     """
