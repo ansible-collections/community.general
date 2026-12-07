@@ -54,6 +54,9 @@ options:
       - When supplying a URL with O(state=absent) or O(state=latest), the module tries to match the installed flatpak based
         on the name of the flatpakref to remove or update it. However, there is no guarantee that the names of the flatpakref
         file and the reverse DNS name of the installed flatpak do match.
+      - The value V(*) updates all installed flatpaks of the chosen O(method). It has been added in community.general 14.2.0.
+        It must be the only entry in O(name), it requires O(state=latest) and it cannot be combined with O(from_url)
+        or O(from_file).
     type: list
     elements: str
     required: true
@@ -179,6 +182,11 @@ EXAMPLES = r"""
       - org.gimp.GIMP
       - org.inkscape.Inkscape
       - org.mozilla.firefox
+    state: latest
+
+- name: Update all installed flatpaks
+  community.general.flatpak:
+    name: "*"
     state: latest
 
 - name: Remove the gedit flatpak
@@ -440,6 +448,16 @@ def main():
         if len(name) != 1:
             module.fail_json(msg="When 'from_file' is used, 'name' must contain exactly one entry.", **result)
     module.run_command_environ_update = dict(LANGUAGE="C", LC_ALL="C")
+
+    if "*" in name:
+        if name != ["*"]:
+            module.fail_json(msg="The name '*' must be the only entry in 'name'.", **result)
+        if state != "latest":
+            module.fail_json(msg="The name '*' can only be used with state=latest.", **result)
+        if from_url is not None or from_file is not None:
+            module.fail_json(msg="The name '*' cannot be used with 'from_url' or 'from_file'.", **result)
+        update_flat(module, binary, [], method, no_dependencies)
+        module.exit_json(**result)
 
     installed, not_installed = flatpak_exists(module, binary, name, method)
     if state == "absent" and installed:
