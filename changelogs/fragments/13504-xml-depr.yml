@@ -1,0 +1,2 @@
+deprecated_features:
+  - "xml - the ``content``, ``count``, and ``print_match`` options have been deprecated and will be removed from community.general 17.0.0. Please use the ``community.general.xml_info`` module instead (https://github.com/ansible-collections/community.general/issues/12029, https://github.com/ansible-collections/community.general/pull/13504)."
