@@ -63,12 +63,16 @@ options:
     description:
       - Search for a given O(xpath) and provide the count of any matches.
       - This parameter requires O(xpath) to be set.
+      - This parameter is B(deprecated) and will be removed from community.general 17.0.0.
+        Use the M(community.general.xml_info) module instead.
     type: bool
     default: false
   print_match:
     description:
       - Search for a given O(xpath) and print out any matches.
       - This parameter requires O(xpath) to be set.
+      - This parameter is B(deprecated) and will be removed from community.general 17.0.0.
+        Use the M(community.general.xml_info) module instead.
     type: bool
     default: false
   pretty_print:
@@ -80,6 +84,8 @@ options:
     description:
       - Search for a given O(xpath) and get content.
       - This parameter requires O(xpath) to be set.
+      - This parameter is B(deprecated) and will be removed from community.general 17.0.0.
+        Use the M(community.general.xml_info) module instead.
     type: str
     choices: [attribute, text]
   input_type:
@@ -851,9 +857,18 @@ def finish(module, tree, xpath, namespaces, changed=False, msg="", hitcount=0, m
 def main():
     argument_spec = get_common_argument_spec()
     argument_spec.update(
-        count=dict(type="bool", default=False),
-        print_match=dict(type="bool", default=False),
-        content=dict(type="str", choices=["attribute", "text"]),
+        count=dict(
+            type="bool", default=False, removed_in_version="17.0.0", removed_from_collection="community.general"
+        ),
+        print_match=dict(
+            type="bool", default=False, removed_in_version="17.0.0", removed_from_collection="community.general"
+        ),
+        content=dict(
+            type="str",
+            choices=["attribute", "text"],
+            removed_in_version="17.0.0",
+            removed_from_collection="community.general",
+        ),
         state=dict(type="str", default="present", choices=["absent", "present"], aliases=["ensure"]),
         value=dict(type="raw"),
         attribute=dict(type="raw"),
