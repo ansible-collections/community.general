@@ -1,2 +1,2 @@
 bugfixes:
-  - "parted - fix the module reporting a change on every run with ``resize=true`` and ``part_end=100%`` (or another percentage) when one percent of the disk is a power of 2 in bytes, since the location was treated as exact instead of approximate (https://github.com/ansible-collections/community.general/issues/13517)."
+  - "parted - fix the module reporting a change on every run with ``resize=true`` and ``part_end=100%`` (or another percentage) when one percent of the disk is a power of 2 in bytes, since the location was treated as exact instead of approximate (https://github.com/ansible-collections/community.general/pull/13518)."
