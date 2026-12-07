@@ -1,0 +1,2 @@
+minor_changes:
+  - flatpak - add support for updating all installed flatpaks when ``name`` is ``*`` and ``state`` is ``latest`` (https://github.com/ansible-collections/community.general/issues/11180, https://github.com/ansible-collections/community.general/pull/13515).
