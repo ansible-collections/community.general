@@ -1,0 +1,2 @@
+minor_changes:
+  - portage - add the ``with_test_deps`` option to pass ``--with-test-deps`` to ``emerge`` (https://github.com/ansible-collections/community.general/issues/11604, https://github.com/ansible-collections/community.general/pull/13514).
