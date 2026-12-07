@@ -46,13 +46,11 @@ EXAMPLES = r"""
 from collections.abc import Sequence
 from itertools import accumulate
 
-from ansible.errors import AnsibleFilterError
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 
-def list_accumulate(sequence):
-    if not isinstance(sequence, Sequence):
-        raise AnsibleFilterError(f"Invalid value type ({type(sequence)}) for accumulate ({sequence!r})")
-
+@filter_type_checking(name="accumulate")
+def list_accumulate(sequence: Sequence | str | bytes):
     return accumulate(sequence)
 
 

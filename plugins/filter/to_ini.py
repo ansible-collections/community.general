@@ -65,6 +65,8 @@ from io import StringIO
 
 from ansible.errors import AnsibleFilterError
 
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
+
 
 class IniParser(ConfigParser):
     """Implements a configparser which sets the correct optionxform"""
@@ -74,13 +76,9 @@ class IniParser(ConfigParser):
         self.optionxform = str
 
 
-def to_ini(obj, *, no_extra_spaces=False):
+@filter_type_checking()
+def to_ini(obj: Mapping, *, no_extra_spaces: bool = False) -> str:
     """Read the given dict and return an INI formatted string"""
-
-    if not isinstance(obj, Mapping):
-        raise AnsibleFilterError(f"to_ini requires a dict, got {type(obj)}")
-    if not isinstance(no_extra_spaces, bool):
-        raise AnsibleFilterError(f"no_extra_spaces must be a boolean, got {type(no_extra_spaces)}")
 
     ini_parser = IniParser()
 
@@ -90,7 +88,7 @@ def to_ini(obj, *, no_extra_spaces=False):
         raise AnsibleFilterError(f"to_ini failed to parse given dict:{ex}", orig_exc=ex) from ex
 
     # catching empty dicts
-    if obj == dict():
+    if len(obj) == 0:
         raise AnsibleFilterError("to_ini received an empty dict. An empty dict cannot be converted.")
 
     config = StringIO()

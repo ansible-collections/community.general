@@ -13,42 +13,13 @@ import typing as t
 from collections.abc import Mapping, Sequence
 
 from ansible.errors import AnsibleFilterError
-from ansible.module_utils.common.collections import is_sequence
+
+MatchingParameter = t.Literal["equal", "starts_with", "ends_with", "regex"]
 
 
-def _keys_filter_params(
-    data: t.Any, matching_parameter: t.Any
-) -> tuple[Sequence[Mapping[str, t.Any]], t.Literal["equal", "starts_with", "ends_with", "regex"]]:
-    """test parameters:
-    * data must be a list of dictionaries. All keys must be strings.
-    * matching_parameter is member of a list.
-    """
-
-    mp = matching_parameter
-    ml = ["equal", "starts_with", "ends_with", "regex"]
-
-    if not isinstance(data, Sequence):
-        msg = f"First argument must be a list. {data!r} is {type(data)}"
-        raise AnsibleFilterError(msg)
-
-    for elem in data:
-        if not isinstance(elem, Mapping):
-            msg = f"The data items must be dictionaries. {elem} is {type(elem)}"
-            raise AnsibleFilterError(msg)
-
-    for elem in data:
-        if not all(isinstance(item, str) for item in elem.keys()):
-            msg = f"Top level keys must be strings. keys: {list(elem.keys())}"
-            raise AnsibleFilterError(msg)
-
-    if mp not in ml:
-        msg = f"The matching_parameter must be one of {ml}. matching_parameter={mp!r}"
-        raise AnsibleFilterError(msg)
-
-    return data, mp
-
-
-def _keys_filter_target_str(target: t.Any, matching_parameter: t.Any) -> tuple[str, ...] | re.Pattern:
+def _keys_filter_target_str(
+    target: Sequence[str] | str, matching_parameter: MatchingParameter
+) -> tuple[str, ...] | re.Pattern:
     """
     Test:
     * target is a non-empty string or list.
@@ -60,19 +31,9 @@ def _keys_filter_target_str(target: t.Any, matching_parameter: t.Any) -> tuple[s
     * compiled regex if matching_parameter=regex.
     """
 
-    if not isinstance(target, Sequence):
-        msg = f"The target must be a string or a list. target is {type(target)}."
-        raise AnsibleFilterError(msg)
-
     if len(target) == 0:
         msg = "The target can't be empty."
         raise AnsibleFilterError(msg)
-
-    if is_sequence(target):
-        for elem in target:
-            if not isinstance(elem, str):
-                msg = f"The target items must be strings. {elem!r} is {type(elem)}"
-                raise AnsibleFilterError(msg)
 
     if matching_parameter == "regex":
         if isinstance(target, str):
@@ -95,7 +56,7 @@ def _keys_filter_target_str(target: t.Any, matching_parameter: t.Any) -> tuple[s
 
 
 def _keys_filter_target_dict(
-    target: t.Any, matching_parameter: t.Any
+    target: Sequence[Mapping[t.Literal["before", "after"], str]], matching_parameter: MatchingParameter
 ) -> list[tuple[str, str]] | list[tuple[re.Pattern, str]]:
     """
     Test:
@@ -107,26 +68,13 @@ def _keys_filter_target_dict(
     * iterator that aggregates compiled regex of attributes 'before' and 'after' if matching_parameter=regex.
     """
 
-    if not isinstance(target, list):
-        msg = f"The target must be a list. target is {target!r} of type {type(target)}."
-        raise AnsibleFilterError(msg)
-
     if len(target) == 0:
         msg = "The target can't be empty."
         raise AnsibleFilterError(msg)
 
     for elem in target:
-        if not isinstance(elem, Mapping):
-            msg = f"The target items must be dictionaries. {elem!r}%s is {type(elem)}"
-            raise AnsibleFilterError(msg)
         if not all(k in elem for k in ("before", "after")):
             msg = "All dictionaries in target must include attributes: after, before."
-            raise AnsibleFilterError(msg)
-        if not isinstance(elem["before"], str):
-            msg = f"The attributes before must be strings. {elem['before']!r} is {type(elem['before'])}"
-            raise AnsibleFilterError(msg)
-        if not isinstance(elem["after"], str):
-            msg = f"The attributes after must be strings. {elem['after']!r} is {type(elem['after'])}"
             raise AnsibleFilterError(msg)
 
     before: list[str] = [d["before"] for d in target]

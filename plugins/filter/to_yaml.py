@@ -14,8 +14,10 @@ except ImportError:
     from yaml import SafeDumper  # type: ignore
 
 from ansible_collections.community.general.plugins.plugin_utils._tags import remove_all_tags
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 
+@filter_type_checking()
 def to_yaml(
     value: t.Any, *, redact_sensitive_values: bool = False, default_flow_style: bool | None = None, **kwargs
 ) -> str:
@@ -29,6 +31,7 @@ def to_yaml(
     )
 
 
+@filter_type_checking()
 def to_nice_yaml(
     value: t.Any, *, redact_sensitive_values: bool = False, indent: int = 2, default_flow_style: bool = False, **kwargs
 ) -> str:

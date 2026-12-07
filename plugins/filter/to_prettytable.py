@@ -108,6 +108,8 @@ _value:
   type: string
 """
 
+import typing as t
+
 try:
     import prettytable
 
@@ -117,6 +119,8 @@ except ImportError:
 
 from ansible.errors import AnsibleFilterError
 from ansible.module_utils.common.text.converters import to_text
+
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 
 class TypeValidationError(AnsibleFilterError):
@@ -130,39 +134,6 @@ class TypeValidationError(AnsibleFilterError):
     def __init__(self, obj, expected):
         type_name = "string" if isinstance(obj, str) else type(obj).__name__
         super().__init__(f"Expected {expected}, got a {type_name}")
-
-
-def _validate_list_param(param, param_name, ensure_strings=True):
-    """Validate a parameter is a list and optionally ensure all elements are strings.
-
-    Args:
-        param: The parameter to validate
-        param_name: The name of the parameter for error messages
-        ensure_strings: Whether to check that all elements are strings
-
-    Raises:
-        AnsibleFilterError: If validation fails
-    """
-    # Map parameter names to their original error message format
-    error_messages = {"column_order": "a list of column names", "header_names": "a list of header names"}
-
-    # Use the specific error message if available, otherwise use a generic one
-    error_msg = error_messages.get(param_name, f"a list for {param_name}")
-
-    if not isinstance(param, list):
-        raise TypeValidationError(param, error_msg)
-
-    if ensure_strings:
-        for item in param:
-            if not isinstance(item, str):
-                # Maintain original error message format
-                if param_name == "column_order":
-                    error_msg = "a string for column name"
-                elif param_name == "header_names":
-                    error_msg = "a string for header name"
-                else:
-                    error_msg = f"a string for {param_name} element"
-                raise TypeValidationError(item, error_msg)
 
 
 def _match_key(item_dict, lookup_key):
@@ -194,7 +165,7 @@ def _match_key(item_dict, lookup_key):
     return None
 
 
-def _build_key_maps(data):
+def _build_key_maps(data: list[dict]) -> tuple[dict[str, t.Any], dict[str, t.Any]]:
     """Build mappings between string keys and original keys.
 
     Args:
@@ -203,8 +174,8 @@ def _build_key_maps(data):
     Returns:
         Tuple of (key_map, reverse_key_map)
     """
-    key_map = {}
-    reverse_key_map = {}
+    key_map: dict[str, t.Any] = {}
+    reverse_key_map: dict[str, t.Any] = {}
 
     # Check if the data list is not empty
     if not data:
@@ -221,7 +192,7 @@ def _build_key_maps(data):
     return key_map, reverse_key_map
 
 
-def _configure_alignments(table, field_names, column_alignments):
+def _configure_alignments(table, field_names: list[str], column_alignments: dict[str, str]) -> None:
     """Configure column alignments for the table.
 
     Args:
@@ -230,18 +201,22 @@ def _configure_alignments(table, field_names, column_alignments):
         column_alignments: Dict of column alignments
     """
 
-    if not isinstance(column_alignments, dict):
-        return
-
     for col_name, alignment in column_alignments.items():
         if col_name in field_names:
-            # We already validated alignment is a string and a valid value in the main function
+            # We already validated alignment is a valid value in the main function
             # Just apply it here
             alignment = alignment.lower()
             table.align[col_name] = alignment[0]
 
 
-def to_prettytable(data, *args, **kwargs):
+@filter_type_checking()
+def to_prettytable(
+    data: list[dict],
+    *column_names: str,
+    column_order: list[str] | None = None,
+    header_names: list[str] | None = None,
+    column_alignments: dict[str, str] | None = None,
+):
     """Convert a list of dictionaries to an ASCII table.
 
     Args:
@@ -259,35 +234,21 @@ def to_prettytable(data, *args, **kwargs):
         raise AnsibleFilterError('You need to install "prettytable" Python module to use this filter')
 
     # === Input validation ===
-    # Validate list type
-    if not isinstance(data, list):
-        raise TypeValidationError(data, "a list of dictionaries")
-
-    # Validate dictionary items if list is not empty
-    if data and not all(isinstance(item, dict) for item in data):
-        invalid_item = next((item for item in data if not isinstance(item, dict)), None)
-        raise TypeValidationError(invalid_item, "all items in the list to be dictionaries")
-
     # Get sample dictionary to determine fields - empty if no data
     sample_dict = data[0] if data else {}
     max_fields = len(sample_dict)
 
     # === Process column order ===
-    # Handle both positional and keyword column_order
-    column_order = kwargs.pop("column_order", None)
-
     # Check for conflict between args and column_order
-    if args and column_order is not None:
+    if column_names and column_order is not None:
         raise AnsibleFilterError("Cannot use both positional arguments and the 'column_order' keyword argument")
 
     # Use positional args if provided
-    if args:
-        column_order = list(args)
+    if column_names:
+        column_order = list(column_names)
 
     # Validate column_order
     if column_order is not None:
-        _validate_list_param(column_order, "column_order")
-
         # Validate column_order doesn't exceed the number of fields (skip if data is empty)
         if data and len(column_order) > max_fields:
             raise AnsibleFilterError(
@@ -303,10 +264,7 @@ def to_prettytable(data, *args, **kwargs):
         field_names = [to_text(k) for k in sample_dict]
 
     # Process custom headers
-    header_names = kwargs.pop("header_names", None)
     if header_names is not None:
-        _validate_list_param(header_names, "header_names")
-
         # Validate header_names doesn't exceed the number of fields (skip if data is empty)
         if data and len(header_names) > max_fields:
             raise AnsibleFilterError(
@@ -322,7 +280,7 @@ def to_prettytable(data, *args, **kwargs):
 
     # === Process alignments ===
     # Get column alignments and validate
-    column_alignments = kwargs.pop("column_alignments", {})
+    column_alignments = column_alignments or {}
     valid_alignments = {"left", "center", "right", "l", "c", "r"}
 
     # Validate column_alignments is a dictionary
@@ -330,15 +288,7 @@ def to_prettytable(data, *args, **kwargs):
         raise TypeValidationError(column_alignments, "a dictionary for column_alignments")
 
     # Validate column_alignments keys and values
-    for key, value in column_alignments.items():
-        # Check that keys are strings
-        if not isinstance(key, str):
-            raise TypeValidationError(key, "a string for column_alignments key")
-
-        # Check that values are strings
-        if not isinstance(value, str):
-            raise TypeValidationError(value, "a string for column_alignments value")
-
+    for value in column_alignments.values():
         # Check that values are valid alignments
         if value.lower() not in valid_alignments:
             raise AnsibleFilterError(
@@ -352,10 +302,6 @@ def to_prettytable(data, *args, **kwargs):
             f"'column_alignments' has more elements ({len(column_alignments)}) than available fields in data ({max_fields})"
         )
 
-    # Check for unknown parameters
-    if kwargs:
-        raise AnsibleFilterError(f"Unknown parameter(s) for to_prettytable filter: {', '.join(sorted(kwargs))}")
-
     # === Build the table ===
     table = prettytable.PrettyTable()
 
@@ -367,8 +313,8 @@ def to_prettytable(data, *args, **kwargs):
     _configure_alignments(table, display_names, column_alignments)
 
     # Build key maps only if not using explicit column_order and we have data
-    key_map = {}
-    reverse_key_map = {}
+    key_map: dict[str, t.Any] = {}
+    reverse_key_map: dict[str, t.Any] = {}
     if not column_order and data:  # Only needed when using original dictionary keys and we have data
         key_map, reverse_key_map = _build_key_maps(data)
 

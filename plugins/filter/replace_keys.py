@@ -129,17 +129,24 @@ _value:
   elements: dictionary
 """
 
+import typing as t
+from collections.abc import Mapping, Sequence
+
 from ansible_collections.community.general.plugins.plugin_utils._keys_filter import (
-    _keys_filter_params,
+    MatchingParameter,
     _keys_filter_target_dict,
 )
+from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 
-def replace_keys(data, target=None, matching_parameter="equal"):
+@filter_type_checking()
+def replace_keys(
+    data: Sequence[Mapping[str, t.Any]],
+    target: Sequence[Mapping[t.Literal["before", "after"], str]],
+    matching_parameter: MatchingParameter = "equal",
+):
     """replace specific keys in a list of dictionaries"""
 
-    # test parameters
-    _keys_filter_params(data, matching_parameter)
     # test and transform target
     tz = _keys_filter_target_dict(target, matching_parameter)
 
