@@ -95,8 +95,13 @@ class LdapGeneric:
 
         if len(explode_dn) > 1:
             try:
+
                 escaped_value = ldap.filter.escape_filter_chars(explode_dn[0])
-                filterstr = f"({escaped_value})"
+                # Use the first RDN (in format <attr>=<value>) as filter to match one of the following:
+                # - <attr>=<value>
+                # - <attr>={*}<value>
+                # - <attr>=<value>{*}
+                filterstr = f"(|({escaped_value})({escaped_value.replace('=', '={*}')})({escaped_value + '{*}'}))"
                 dns = self.connection.search_s(",".join(explode_dn[1:]), ldap.SCOPE_ONELEVEL, filterstr)
                 if len(dns) == 1:
                     dn, dummy = dns[0]
