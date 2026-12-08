@@ -95,7 +95,6 @@ class LdapGeneric:
 
         if len(explode_dn) > 1:
             try:
-
                 escaped_value = ldap.filter.escape_filter_chars(explode_dn[0])
                 # Use the first RDN (in format <attr>=<value>) as filter to match one of the following:
                 # - <attr>=<value>
