@@ -9,6 +9,7 @@ from json import loads
 
 from ansible.errors import AnsibleFilterError
 
+from ansible_collections.community.general.plugins.plugin_utils._tags import remove_all_tags
 from ansible_collections.community.general.plugins.plugin_utils._typecheck import filter_type_checking
 
 if t.TYPE_CHECKING:
@@ -43,7 +44,7 @@ class FilterModule:
                 return loads(inp)
             except Exception as e:
                 raise AnsibleFilterError(f"{filter_name}: could not decode JSON from {object_name}: {e}") from e
-        return inp
+        return remove_all_tags(inp)
 
     def check_patch_arguments(self, filter_name: str, args: dict):
         if "op" not in args or not isinstance(args["op"], str):
@@ -55,11 +56,21 @@ class FilterModule:
         if "path" not in args or not isinstance(args["path"], str):
             raise AnsibleFilterError(f"{filter_name}: 'path' argument is not a string")
 
+        ret_args: dict[str, t.Any] = { "op": args["op"], "path": args["path"] }
+
         if args["op"] in OPERATIONS_NEEDING_FROM:
             if "from" not in args:
                 raise AnsibleFilterError(f"{filter_name}: 'from' argument missing for '{args['op']}' operation")
             if not isinstance(args["from"], str):
                 raise AnsibleFilterError(f"{filter_name}: 'from' argument is not a string")
+            ret_args["from"] = args["from"]
+
+        if args["op"] in OPERATIONS_NEEDING_VALUE:
+            if "value" not in args:
+                raise AnsibleFilterError(f"{filter_name}: 'value' argument missing for '{args['op']}' operation")
+            ret_args["value"] = remove_all_tags(args["value"])
+
+        return ret_args
 
     @filter_type_checking()
     def json_patch(
@@ -87,7 +98,7 @@ class FilterModule:
             args["from"] = from_arg
 
         inp = self.check_json_object("json_patch", "input", inp)
-        self.check_patch_arguments("json_patch", args)
+        args = self.check_patch_arguments("json_patch", args)
 
         result = None
 
@@ -119,11 +130,10 @@ class FilterModule:
         result = None
 
         inp = self.check_json_object("json_patch_recipe", "input", inp)
-        for args in operations:
-            self.check_patch_arguments("json_patch_recipe", args)
+        args = [self.check_patch_arguments("json_patch_recipe", op) for op in operations]
 
         try:
-            result = jsonpatch.apply_patch(inp, operations)
+            result = jsonpatch.apply_patch(inp, args)
         except jsonpatch.JsonPatchTestFailed as e:
             if fail_test:
                 raise AnsibleFilterError(f"json_patch_recipe: test operation failed: {e}") from e
