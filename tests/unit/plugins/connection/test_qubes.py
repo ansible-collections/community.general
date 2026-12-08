@@ -4,15 +4,17 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from io import StringIO
 
-from ansible_collections.community.general.plugins.connection import qubes as qubes_plugin_module
+from ansible.playbook.play_context import PlayContext
+from ansible.plugins.loader import connection_loader
 
 
 def _make_conn():
-    # ``shell`` is supplied so ConnectionBase can resolve a shell plugin from a MagicMock play context.
-    play_context = MagicMock(remote_addr="test-vm", remote_user=None, shell="sh")
-    return qubes_plugin_module.Connection(play_context, new_stdin=MagicMock())
+    play_context = PlayContext()
+    play_context.shell = "sh"
+    play_context.remote_addr = "test-vm"
+    return connection_loader.get("community.general.qubes", play_context, StringIO())
 
 
 def test_qubes_command_passes_no_gui(mocker):
