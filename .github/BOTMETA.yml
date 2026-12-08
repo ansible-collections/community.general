@@ -1352,10 +1352,12 @@ files:
     maintainers: pastral
   $modules/scaleway_security_group.py:
     maintainers: DenBeke
+    ignore: abarbare
   $modules/scaleway_security_group_info.py:
     maintainers: Spredzy
   $modules/scaleway_security_group_rule.py:
     maintainers: DenBeke
+    ignore: abarbare
   $modules/scaleway_server_info.py:
     maintainers: Spredzy
   $modules/scaleway_snapshot_info.py:
