@@ -779,6 +779,8 @@ files:
     maintainers: paytroff
   $modules/gitlab_group_access_token.py:
     maintainers: pixslx
+  $modules/gitlab_instance_sa.py:
+    maintainers: shaerpour
   $modules/gitlab_instance_variable.py:
     maintainers: benibr
   $modules/gitlab_issue.py:
