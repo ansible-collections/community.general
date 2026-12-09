@@ -1,29 +1,108 @@
-#!/bin/sh
+#!/usr/bin/env python
 # Copyright (c) Ansible Project
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""List the skip aliases (without the skip/ prefix) of the remotes on which the integration tests run in CI.
 
-SUPPORTED_AC2="17 18 19 20"
+The current checkout and the supported stable branches, as scheduled in the AZP config, are taken into account.
+"""
 
-[ -z "$1" ] && {
-    echo 'usage: ./tests/utils/list-remotes <ansible git repo dir>' >&2
-    exit 1
-}
-ansible_repo_dir="$1"
+from __future__ import annotations
 
-(
-    cd "$ansible_repo_dir"
+import contextlib
+import subprocess
+import sys
+import tempfile
+from collections import defaultdict
+from pathlib import Path
 
-    versions=$(
-        for minor in $SUPPORTED_AC2; do
-            echo v2.$minor.$(git tag -l | awk -F. "\$2 == $minor && /v2\.[0-9]+\.[0-9]+$/ { print \$3 }" | sort -rn | head -1)
-        done
-    )
-    versions="$versions devel"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from update_versions_baseline import AZP_CONFIG, executed_sessions, load_yaml  # noqa: E402
 
-    echo "Listing remotes from ansible-core:" $versions >&2
-    for head in $versions; do
-        git checkout -q $head
-        cat test/lib/ansible_test/_data/completion/remote.txt
-    done | awk '/[a-z]+(\/[0-9]+)?/ { print $1 }' | sort -u | sed -e s'/\///g'
-)
+UPSTREAM_REPO = "ansible-collections/community.general"
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def upstream_remote() -> str:
+    for line in git("remote", "-v").splitlines():
+        name, url = line.split()[:2]
+        if UPSTREAM_REPO in url:
+            return name
+    sys.exit(f"error: no git remote found for {UPSTREAM_REPO}")
+
+
+def stable_branches() -> list[str]:
+    """Return the stable branches on which CI runs on a schedule, according to the AZP config."""
+    config = load_yaml(AZP_CONFIG)
+    branches = [
+        branch
+        for schedule in config.get("schedules", [])
+        for branch in schedule["branches"]["include"]
+        if branch.startswith("stable-")
+    ]
+    return list(dict.fromkeys(branches))
+
+
+def skip_aliases(remote: str) -> set[str]:
+    """Return the platform skip aliases matching the remote, like get_platform_skip_aliases() in ansible-test.
+
+    The legacy form without the slash (for example rhel9.8) is left out, clean-aliases-skips accepts it as well.
+    """
+    platform, version = remote.split("/", 1)
+    return {platform, f"{platform}/{version}"}
+
+
+def core_version_key(version: str) -> tuple[bool, tuple[int, ...]]:
+    if version == "devel":
+        return True, ()
+    return False, tuple(int(part) for part in version.split("."))
+
+
+def remotes_by_core() -> dict[str, set[str]]:
+    """Return the remotes used in CI per ansible-core version, for the collection in the current directory."""
+    result: dict[str, set[str]] = defaultdict(set)
+    for session in executed_sessions():
+        for tag in session.get("tags", []):
+            if tag.startswith("remote-"):
+                result[session["ansible-core"]].add(tag.removeprefix("remote-"))
+    return result
+
+
+def ref_remotes_by_core(ref: str) -> dict[str, set[str]]:
+    """Return the remotes used in CI per ansible-core version, for the collection in the given git ref."""
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref], capture_output=True).returncode:
+        sys.exit(f"error: git ref {ref} not found, fetch it first")
+    archive = subprocess.run(["git", "archive", ref], check=True, capture_output=True).stdout
+    with tempfile.TemporaryDirectory() as tmpdir:
+        subprocess.run(["tar", "-x", "-C", tmpdir], input=archive, check=True)
+        with contextlib.chdir(tmpdir):
+            return remotes_by_core()
+
+
+def main() -> None:
+    current = git("branch", "--show-current").strip() or "HEAD"
+    remotes_by_branch = {current: remotes_by_core()}
+    branches = [branch for branch in stable_branches() if branch != current]
+    if branches:
+        remote = upstream_remote()
+        for branch in branches:
+            remotes_by_branch[branch] = ref_remotes_by_core(f"{remote}/{branch}")
+
+    print("Remotes used in CI per branch and ansible-core version:", file=sys.stderr)
+    aliases = set()
+    for branch, by_core in remotes_by_branch.items():
+        print(f"{branch}:", file=sys.stderr)
+        for core in sorted(by_core, key=core_version_key):
+            core_aliases = set().union(*(skip_aliases(remote) for remote in by_core[core]))
+            aliases |= core_aliases
+            print(f"{core:>12}: {' '.join(sorted(core_aliases))}", file=sys.stderr)
+
+    print(f"{'consolidated':>12}: {' '.join(sorted(aliases))}")
+    print("\n".join(sorted(aliases)))
+
+
+if __name__ == "__main__":
+    main()

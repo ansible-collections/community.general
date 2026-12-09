@@ -15,24 +15,31 @@ For example:
     skip/macos
 
 Those items being skipped are called `remotes` and they come from the file `test/lib/ansible_test/_data/completion/remote.txt`
-in the `ansible-core` repository. Eventually, these remotes are removed from that `ansible_test` config,
-but they keep silently cluttering the aliases files here.
+in the `ansible-core` repository. The integration tests of this collection only run on some of them, as configured
+in `antsibull-nox.toml`, and the remotes used there change over time,
+but the skips for the ones no longer used keep silently cluttering the aliases files here.
 
 The scripts `list-remotes` and `clean-aliases-skips` can help you remove those entries from the `aliases` files.
-For that, you will need to have a clone of the `ansible-core` repository in your machine.
-
-In the example below, the path to that repo is `../ansible`:
+`list-remotes` must be run from the root of the collection, in a Python environment with `antsibull-nox` installed
+(the same one used to run `nox`):
 
 ```shell
-./tests/utils/list-remotes ../ansible
+./tests/utils/list-remotes
 ```
 
-**Note:** The supported versions of `ansible-core` are hardcoded in `list-remotes`. Those should be updated or automated in the future.
+It prints, to the standard error, the remotes used by the integration test sessions that actually run in CI,
+for each branch and `ansible-core` version.
+The branches are the current checkout and the supported stable branches, that is, those scheduled in
+`.azure-pipelines/azure-pipelines.yml`. The stable branches are read from the git remote pointing to the
+`ansible-collections/community.general` repository, so make sure to fetch them first.
+Remotes that are commented out in `antsibull-nox.toml` are not taken into account.
+To the standard output, it prints all the platform skip aliases matching those remotes, such as `rhel` and `rhel/9.8`.
+`clean-aliases-skips` also keeps the legacy form of the latter, `rhel9.8`, as well as all `skip/docker` and `skip/python*` entries.
 
 To remove all the skips that are **not** in that list, you should run:
 
 ```shell
-./tests/utils/list-remotes ../ansible | ./tests/utils/clean-aliases-skips
+./tests/utils/list-remotes | ./tests/utils/clean-aliases-skips
 ```
 
 Make sure to thoroughly review the changes before committing!
