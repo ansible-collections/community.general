@@ -56,7 +56,7 @@ class FilterModule:
         if "path" not in args or not isinstance(args["path"], str):
             raise AnsibleFilterError(f"{filter_name}: 'path' argument is not a string")
 
-        ret_args: dict[str, t.Any] = { "op": args["op"], "path": args["path"] }
+        ret_args: dict[str, t.Any] = {"op": args["op"], "path": args["path"]}
 
         if args["op"] in OPERATIONS_NEEDING_FROM:
             if "from" not in args:
