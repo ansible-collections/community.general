@@ -1,0 +1,86 @@
+---
+####################################################################
+# WARNING: These are designed specifically for Ansible tests       #
+# and should not be used as examples of how to write Ansible roles #
+####################################################################
+
+# Copyright (c) Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Install required libs
+  ansible.builtin.pip:
+    name: python-gitlab
+    state: present
+
+- name: Create gitlab instance service account
+  community.general.gitlab_instance_sa:
+    api_url: "{{ gitlab_host }}"
+    api_token: "{{ gitlab_login_token }}"
+    name: "{{ gitlab_user }}"
+    username: "{{ gitlab_user }}"
+    state: present
+  register: gitlab_instance_sa_create
+
+- name: Check instance service account has been created correctly
+  ansible.builtin.assert:
+    that:
+      - gitlab_instance_sa_create is changed
+
+- name: Create gitlab instance service account again
+  community.general.gitlab_instance_sa:
+    api_url: "{{ gitlab_host }}"
+    api_token: "{{ gitlab_login_token }}"
+    name: "{{ gitlab_user }}"
+    username: "{{ gitlab_user }}"
+    email: ""
+    state: present
+  register: gitlab_instance_sa_create_again
+
+- name: Check state is not changed
+  ansible.builtin.assert:
+    that:
+      - gitlab_instance_sa_create_again is not changed
+
+- name: Update service account's name
+  community.general.gitlab_instance_sa:
+    api_url: "{{ gitlab_host }}"
+    api_token: "{{ gitlab_login_token }}"
+    name: "{{ gitlab_user }} updated"
+    username: "{{ gitlab_user }}"
+    state: present
+  register: gitlab_instance_sa_update_name
+
+- name: Check state is changed
+  ansible.builtin.assert:
+    that:
+      - gitlab_instance_sa_update_name is changed
+
+- name: Update service account's name (Again)
+  community.general.gitlab_instance_sa:
+    api_url: "{{ gitlab_host }}"
+    api_token: "{{ gitlab_login_token }}"
+    name: "{{ gitlab_user }} updated"
+    username: "{{ gitlab_user }}"
+    state: present
+  register: gitlab_instance_sa_update_name_again
+
+- name: Check gitlab instance service account's name is not changed
+  ansible.builtin.assert:
+    that:
+      - gitlab_instance_sa_update_name_again is not changed
+
+
+- name: Update service account's email
+  community.general.gitlab_instance_sa:
+    api_url: "{{ gitlab_host }}"
+    api_token: "{{ gitlab_login_token }}"
+    name: "{{ gitlab_user }} updated"
+    username: "{{ gitlab_user }}"
+    email: foo@bar.baz
+  register: gitlab_instance_sa_update_email
+
+- name: Check gitlab instance service account's email is changed
+  ansible.builtin.assert:
+    that:
+      - gitlab_instance_sa_update_email is changed
