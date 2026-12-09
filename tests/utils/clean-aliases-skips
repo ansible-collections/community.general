@@ -15,7 +15,7 @@ def sanitize(filepath, remotes_re):
     changed = False
     out_lines = []
     for ll in lines:
-        if not ll.startswith("skip/") or any(r.match(ll) for r in remotes_re):
+        if not ll.startswith("skip/") or ll.startswith("skip/python") or any(r.match(ll) for r in remotes_re):
             out_lines.append(ll)
             continue
         changed = True
@@ -32,6 +32,8 @@ def main():
 
     print(f"Valid remotes: {', '.join(remotes)}", file=sys.stderr)
 
+    # ansible-test also accepts the legacy form without the slash, for example skip/rhel9.8 for skip/rhel/9.8
+    remotes += [r.replace("/", "", 1) for r in remotes if "/" in r]
     remotes_re = [re.compile(rf"^skip/{r}(\s.*)?$") for r in remotes]
 
     for filepath in Path("tests/integration/targets").glob("*/aliases"):
