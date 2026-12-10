@@ -156,36 +156,77 @@ import errno
 import json
 import os
 import re
+import typing as t
 
-from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.common.text.converters import to_native
 
+from ansible_collections.community.general.plugins.module_utils._module_helper import ModuleHelper
 from ansible_collections.community.general.plugins.module_utils._onepassword import OnePasswordConfig
 from ansible_collections.community.general.plugins.module_utils._onepassword_cli import OnePassCLIv2, OnePasswordError
 
+if t.TYPE_CHECKING:  # pragma: no cover
+    from ansible_collections.community.general.plugins.module_utils._typing import ArgumentSpecT
 
-class OnePasswordInfo:
-    def __init__(self, module):
-        self.module = module
-        self.cli_path = self.module.params["cli_path"]
-        self.auto_login = self.module.params["auto_login"]
+
+def get_argument_spec() -> ArgumentSpecT:
+    return dict(
+        cli_path=dict(type="path", default="op"),
+        auto_login=dict(
+            type="dict",
+            options=dict(
+                subdomain=dict(type="str"),
+                username=dict(type="str"),
+                master_password=dict(required=True, type="str", no_log=True),
+                secret_key=dict(type="str", no_log=True),
+            ),
+        ),
+        search_terms=dict(required=True, type="list", elements="dict"),
+    )
+
+
+class OnePasswordInfo(ModuleHelper):
+    module = dict(
+        argument_spec=get_argument_spec(),
+        supports_check_mode=True,
+    )
+
+    def __init_module__(self):
+        self.module.run_command_environ_update = {"LANGUAGE": "C", "LC_ALL": "C"}
         self.logged_in = False
         self.token = None
 
-        terms = self.module.params["search_terms"]
-        self.terms = self.parse_search_terms(terms)
+        self.terms = self.parse_search_terms(self.vars.search_terms)
 
         self._config = OnePasswordConfig()
 
-        auto_login = self.auto_login or dict.fromkeys(["subdomain", "username", "secret_key", "master_password"])
+        auto_login = self.vars.auto_login or dict.fromkeys(["subdomain", "username", "secret_key", "master_password"])
         self._cli = OnePassCLIv2(
             subdomain=auto_login["subdomain"],
             username=auto_login["username"],
             secret_key=auto_login["secret_key"],
             master_password=auto_login["master_password"],
-            cli_path=self.cli_path,
+            cli_path=self.vars.cli_path,
             run_command=self.run_command,
         )
+
+    def __run__(self):
+        result = {}
+
+        self.assert_logged_in()
+
+        for term in self.terms:
+            value = self.get_field(term["name"], term["field"], term["section"], term["vault"])
+
+            if term["name"] in result:
+                # If we already have a result for this key, we have to append this result dictionary
+                # to the existing one. This is only applicable when there is a single item
+                # in 1Password which has two different fields, and we want to retrieve both of them.
+                result[term["name"]].update(value)
+            else:
+                # If this is the first result for this key, simply set it.
+                result[term["name"]] = value
+
+        self.vars.onepassword = result
 
     def run_command(self, command, command_input=None, environment_update=None):
         rc, out, err = self.module.run_command(
@@ -214,8 +255,8 @@ class OnePasswordInfo:
 
         # We will get here if the field could not be found in any section and the item wasn't a document to be downloaded.
         optional_section_title = "" if section_title is None else f" in the section '{section_title}'"
-        self.module.fail_json(
-            msg=f"Unable to find an item in 1Password named '{item_id}' with the field '{field_name}'{optional_section_title}."
+        self.do_raise(
+            f"Unable to find an item in 1Password named '{item_id}' with the field '{field_name}'{optional_section_title}."
         )
 
     def parse_search_terms(self, terms):
@@ -226,7 +267,7 @@ class OnePasswordInfo:
                 term = {"name": term}
 
             if "name" not in term:
-                self.module.fail_json(msg=f"Missing required 'name' field from search term, got: '{term}'")
+                self.do_raise(f"Missing required 'name' field from search term, got: '{term}'")
 
             term["field"] = term.get("field", "password")
             term["section"] = term.get("section")
@@ -243,26 +284,25 @@ class OnePasswordInfo:
 
         except Exception as e:
             if re.search(".*isn't an item.*", f"{e}"):
-                self.module.fail_json(msg=f"Unable to find an item in 1Password named '{item_id}'.")
+                self.do_raise(f"Unable to find an item in 1Password named '{item_id}'.")
             else:
-                self.module.fail_json(
-                    msg=f"Unexpected error attempting to find an item in 1Password named '{item_id}': {e}"
-                )
+                self.do_raise(f"Unexpected error attempting to find an item in 1Password named '{item_id}': {e}")
 
     def get_field(self, item_id, field, section=None, vault=None):
         output = self.get_raw(item_id, vault)
         return self.parse_field(output, item_id, field, section) if output != "" else ""
 
     def full_login(self):
-        if self.auto_login is not None:
+        auto_login = self.vars.auto_login
+        if auto_login is not None:
             if None in [
-                self.auto_login["subdomain"],
-                self.auto_login["username"],
-                self.auto_login["secret_key"],
-                self.auto_login["master_password"],
+                auto_login["subdomain"],
+                auto_login["username"],
+                auto_login["secret_key"],
+                auto_login["master_password"],
             ]:
-                self.module.fail_json(
-                    msg="Unable to perform initial sign in to 1Password. "
+                self.do_raise(
+                    "Unable to perform initial sign in to 1Password. "
                     "subdomain, username, secret_key, and master_password are required to perform initial sign in."
                 )
 
@@ -270,22 +310,20 @@ class OnePasswordInfo:
                 rc, out, err = self._cli.full_signin()
                 self.token = out.strip()
             except OnePasswordError as e:
-                self.module.fail_json(msg=f"Failed to perform initial sign in to 1Password: {e}")
+                self.do_raise(f"Failed to perform initial sign in to 1Password: {e}")
         else:
-            self.module.fail_json(
-                msg=f"Unable to perform an initial sign in to 1Password. Please run '{self.cli_path} signin' "
+            self.do_raise(
+                f"Unable to perform an initial sign in to 1Password. Please run '{self.vars.cli_path} signin' "
                 "or define credentials in 'auto_login'. See the module documentation for details."
             )
 
     def get_token(self):
         # If the config file exists, assume an initial signin has taken place and try basic sign in
         if os.path.isfile(self._config.config_file_path):
-            if self.auto_login is not None:
+            if self.vars.auto_login is not None:
                 # Since we are not currently signed in, master_password is required at a minimum
-                if not self.auto_login["master_password"]:
-                    self.module.fail_json(
-                        msg="Unable to sign in to 1Password. 'auto_login.master_password' is required."
-                    )
+                if not self.vars.auto_login["master_password"]:
+                    self.do_raise("Unable to sign in to 1Password. 'auto_login.master_password' is required.")
 
                 # Try signing in using the master_password and a subdomain if one is provided
                 try:
@@ -312,53 +350,12 @@ class OnePasswordInfo:
             self.get_token()
         except OSError as e:
             if e.errno == errno.ENOENT:
-                self.module.fail_json(
-                    msg=f"1Password CLI tool '{self.cli_path}' not installed in path on control machine"
-                )
+                self.do_raise(f"1Password CLI tool '{self.vars.cli_path}' not installed in path on control machine")
             raise e
-
-    def run(self):
-        result = {}
-
-        self.assert_logged_in()
-
-        for term in self.terms:
-            value = self.get_field(term["name"], term["field"], term["section"], term["vault"])
-
-            if term["name"] in result:
-                # If we already have a result for this key, we have to append this result dictionary
-                # to the existing one. This is only applicable when there is a single item
-                # in 1Password which has two different fields, and we want to retrieve both of them.
-                result[term["name"]].update(value)
-            else:
-                # If this is the first result for this key, simply set it.
-                result[term["name"]] = value
-
-        return result
 
 
 def main():
-    module = AnsibleModule(
-        argument_spec=dict(
-            cli_path=dict(type="path", default="op"),
-            auto_login=dict(
-                type="dict",
-                options=dict(
-                    subdomain=dict(type="str"),
-                    username=dict(type="str"),
-                    master_password=dict(required=True, type="str", no_log=True),
-                    secret_key=dict(type="str", no_log=True),
-                ),
-            ),
-            search_terms=dict(required=True, type="list", elements="dict"),
-        ),
-        supports_check_mode=True,
-    )
-    module.run_command_environ_update = {"LANGUAGE": "C", "LC_ALL": "C"}
-
-    results = {"onepassword": OnePasswordInfo(module).run()}
-
-    module.exit_json(changed=False, **results)
+    OnePasswordInfo.execute()
 
 
 if __name__ == "__main__":
