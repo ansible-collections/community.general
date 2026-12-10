@@ -1,2 +1,2 @@
 bugfixes:
-  - ini_file - keep empty string values instead of removing ``=`` on subsequent runs when ``allow_no_value=true`` (https://github.com/ansible-collections/community.general/pull/13434).
+  - ini_file - keep the ``=`` separator for empty string values when ``allow_no_value=true`` (https://github.com/ansible-collections/community.general/pull/13434).
