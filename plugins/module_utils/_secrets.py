@@ -20,7 +20,7 @@ _T = t.TypeVar("_T")
 
 def _collect_recursively(value: t.Any, collected_values: list[str], *, int_to_string: bool = False) -> None:
     if isinstance(value, Mapping):
-        for v in value.items():
+        for v in value.values():
             _collect_recursively(v, collected_values, int_to_string=int_to_string)
     elif isinstance(value, str):
         collected_values.append(value)
