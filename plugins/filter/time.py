@@ -99,6 +99,19 @@ class KWArgs(t.TypedDict):
     month: t.NotRequired[float]
 
 
+# The following signature is validated in the unit tests
+@t.overload
+def parse_unit(unit: Unit) -> ShortUnit: ...
+
+
+@t.overload
+def parse_unit(unit: str) -> str: ...
+
+
+def parse_unit(unit: str) -> str:
+    return UNIT_TO_SHORT_FORM.get(unit.rstrip("s"), unit)
+
+
 @filter_type_checking()
 def to_time_unit(human_time: str, unit: Unit = "ms", *, year: float | None = None, month: float | None = None) -> float:
     """Return a time unit from a human readable string"""
@@ -107,17 +120,8 @@ def to_time_unit(human_time: str, unit: Unit = "ms", *, year: float | None = Non
     if human_time == "0":
         return 0
 
-    unit_to_short_form = UNIT_TO_SHORT_FORM
     unit_factors = UNIT_FACTORS
-
-    unit = unit_to_short_form.get(unit.rstrip("s"), unit)
-    if unit not in unit_factors:
-        # TODO: This should not happen; add tests to make sure this really doesn't happen,
-        #       and remove this check / replace it with an assert or something like that
-        raise AnsibleFilterError(
-            f"to_time_unit() can not convert to the following unit: {unit}. Available units (singular or plural):"
-            f"{', '.join(unit_to_short_form.keys())}. Available short units: {', '.join(unit_factors.keys())}"
-        )
+    unit = parse_unit(unit)
 
     if year is not None:
         unit_factors["y"] = unit_factors["y"][:-1] + [year]
@@ -133,8 +137,7 @@ def to_time_unit(human_time: str, unit: Unit = "ms", *, year: float | None = Non
 
         h_time_int = int(res.group(1))
         h_time_unit = res.group(2)
-
-        h_time_unit = unit_to_short_form.get(h_time_unit.rstrip("s"), h_time_unit)
+        h_time_unit = parse_unit(h_time_unit)
         if h_time_unit not in unit_factors:
             raise AnsibleFilterError(f"to_time_unit() can not interpret following string: {human_time}")
 

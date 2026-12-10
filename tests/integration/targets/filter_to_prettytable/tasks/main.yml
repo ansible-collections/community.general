@@ -249,7 +249,7 @@
         that:
           - failure_result is failed
           - >
-            "Parameter column_alignments of filter community.general.to_prettytable must be an optional dictionary mapping strings to strings, got <class 'str'>" in failure_result.msg
+            "Parameter column_alignments of filter community.general.to_prettytable must be an optional mapping of strings to strings, got <class 'str'>" in failure_result.msg
 
 - name: Test empty data with non-string values in column_alignments (expect failure)
   block:
@@ -262,7 +262,7 @@
         that:
           - failure_result is failed
           - >
-            "Parameter column_alignments of filter community.general.to_prettytable must be an optional dictionary mapping strings to strings, got <class 'int'> for value at key 'name'" in failure_result.msg
+            "Parameter column_alignments of filter community.general.to_prettytable must be an optional mapping of strings to strings, got <class 'int'> for value at key 'name'" in failure_result.msg
 
 - name: Test empty data with invalid alignment value in column_alignments (expect failure)
   block:
@@ -304,7 +304,7 @@
         that:
           - failure_result is failed
           - >
-            "The filter input of filter community.general.to_prettytable must be a list of dictionaries, got <class 'str'>" in failure_result.msg
+            "The filter input of filter community.general.to_prettytable must be a sequence of mappings, got <class 'str'>" in failure_result.msg
 
 - name: Test list with non-dictionary items (expect failure)
   block:
@@ -317,7 +317,7 @@
         that:
           - failure_result is failed
           - >
-            "The filter input of filter community.general.to_prettytable must be a list of dictionaries, got <class 'str'> at index 0" in failure_result.msg
+            "The filter input of filter community.general.to_prettytable must be a sequence of mappings, got <class 'str'> at index 0" in failure_result.msg
 
 - name: Test non-list column_order (expect failure)
   block:
@@ -473,7 +473,7 @@
         that:
           - failure_result is failed
           - >
-            "Parameter column_alignments of filter community.general.to_prettytable must be an optional dictionary mapping strings to strings, got <class 'str'>" in failure_result.msg
+            "Parameter column_alignments of filter community.general.to_prettytable must be an optional mapping of strings to strings, got <class 'str'>" in failure_result.msg
 
 - name: Test non-string keys in column_alignments (expect failure)
   block:
@@ -486,7 +486,7 @@
         that:
           - failure_result is failed
           - >
-            "Parameter column_alignments of filter community.general.to_prettytable must be an optional dictionary mapping strings to strings, got <class 'int'> as a key (value: 123)" in failure_result.msg
+            "Parameter column_alignments of filter community.general.to_prettytable must be an optional mapping of strings to strings, got <class 'int'> as a key (value: 123)" in failure_result.msg
 
 - name: Test non-string values in column_alignments (expect failure)
   block:
@@ -499,7 +499,7 @@
         that:
           - failure_result is failed
           - >
-            "Parameter column_alignments of filter community.general.to_prettytable must be an optional dictionary mapping strings to strings, got <class 'int'> for value at key 'name'" in failure_result.msg
+            "Parameter column_alignments of filter community.general.to_prettytable must be an optional mapping of strings to strings, got <class 'int'> for value at key 'name'" in failure_result.msg
 
 - name: Test invalid alignment value in column_alignments (expect failure)
   block:
