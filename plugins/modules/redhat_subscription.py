@@ -157,6 +157,9 @@ options:
   release:
     description:
       - Set a release version.
+      - The release version is only set when the module registers the system, that is when the system is not registered yet,
+        or when O(force_register=true). It is not changed on a system that is already registered; use M(community.general.rhsm_release)
+        for that.
     type: str
   syspurpose:
     description:
