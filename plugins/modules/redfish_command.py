@@ -33,23 +33,48 @@ options:
     required: true
     description:
       - List of commands to execute on OOB controller.
-      - The commands available depend on O(category).
-      - For O(category=Systems), the commands are V(PowerOn), V(PowerForceOff), V(PowerForceRestart), V(PowerGracefulRestart),
-        V(PowerGracefulShutdown), V(PowerReboot), V(PowerCycle), V(PowerFullPowerCycle), V(SetOneTimeBoot),
-        V(EnableContinuousBootOverride), V(DisableBootOverride), V(IndicatorLedOn), V(IndicatorLedOff), V(IndicatorLedBlink),
-        V(VirtualMediaInsert), V(VirtualMediaEject), V(VirtualMediaEjectAll), and V(VerifyBiosAttributes).
-      - For O(category=Chassis), the commands are V(IndicatorLedOn), V(IndicatorLedOff), and V(IndicatorLedBlink).
-      - For O(category=Accounts), the commands are V(AddUser), V(EnableUser), V(DeleteUser), V(DisableUser), V(UpdateUserRole),
-        V(UpdateUserPassword), V(UpdateUserName), V(UpdateUserAccountTypes), and V(UpdateAccountServiceProperties).
-      - For O(category=Sessions), the commands are V(ClearSessions), V(CreateSession), and V(DeleteSession).
-      - For O(category=Manager), the commands are V(GracefulRestart), V(ClearLogs), V(VirtualMediaInsert), V(ResetToDefaults),
-        V(VirtualMediaEject), V(VirtualMediaEjectAll), V(PowerOn), V(PowerForceOff), V(PowerForceRestart), V(PowerGracefulRestart),
-        V(PowerGracefulShutdown), and V(PowerReboot).
-      - For O(category=Update), the commands are V(SimpleUpdate), V(MultipartHTTPPushUpdate), and V(PerformRequestedOperations).
-      - The command V(VirtualMediaEjectAll) ejects the media from every VirtualMedia slot that has an image inserted,
-        and does not use O(virtual_media). It has been added in community.general 14.1.0.
     type: list
     elements: str
+    choices:
+      PowerOn: Must be used with O(category=Systems) or O(category=Manager).
+      PowerForceOff: Must be used with O(category=Systems) or O(category=Manager).
+      PowerForceRestart: Must be used with O(category=Systems) or O(category=Manager).
+      PowerGracefulRestart: Must be used with O(category=Systems) or O(category=Manager).
+      PowerGracefulShutdown: Must be used with O(category=Systems) or O(category=Manager).
+      PowerReboot: Must be used with O(category=Systems) or O(category=Manager).
+      PowerCycle: Must be used with O(category=Systems).
+      PowerFullPowerCycle: Must be used with O(category=Systems).
+      SetOneTimeBoot: Must be used with O(category=Systems).
+      EnableContinuousBootOverride: Must be used with O(category=Systems).
+      DisableBootOverride: Must be used with O(category=Systems).
+      IndicatorLedOn: Must be used with O(category=Systems) or O(category=Chassis).
+      IndicatorLedOff: Must be used with O(category=Systems) or O(category=Chassis).
+      IndicatorLedBlink: Must be used with O(category=Systems) or O(category=Chassis).
+      VirtualMediaInsert: Must be used with O(category=Systems) or O(category=Manager).
+      VirtualMediaEject: Must be used with O(category=Systems) or O(category=Manager).
+      VirtualMediaEjectAll:
+        - Must be used with O(category=Systems) or O(category=Manager).
+        - Ejects the media from every VirtualMedia slot that has an image inserted, and does not use O(virtual_media).
+        - This command has been added in community.general 14.1.0.
+      VerifyBiosAttributes: Must be used with O(category=Systems).
+      AddUser: Must be used with O(category=Accounts).
+      EnableUser: Must be used with O(category=Accounts).
+      DeleteUser: Must be used with O(category=Accounts).
+      DisableUser: Must be used with O(category=Accounts).
+      UpdateUserRole: Must be used with O(category=Accounts).
+      UpdateUserPassword: Must be used with O(category=Accounts).
+      UpdateUserName: Must be used with O(category=Accounts).
+      UpdateUserAccountTypes: Must be used with O(category=Accounts).
+      UpdateAccountServiceProperties: Must be used with O(category=Accounts).
+      ClearSessions: Must be used with O(category=Sessions).
+      CreateSession: Must be used with O(category=Sessions).
+      DeleteSession: Must be used with O(category=Sessions).
+      GracefulRestart: Must be used with O(category=Manager).
+      ClearLogs: Must be used with O(category=Manager).
+      ResetToDefaults: Must be used with O(category=Manager).
+      SimpleUpdate: Must be used with O(category=Update).
+      MultipartHTTPPushUpdate: Must be used with O(category=Update).
+      PerformRequestedOperations: Must be used with O(category=Update).
   baseuri:
     required: true
     description:
@@ -896,7 +921,12 @@ def main():
     return_values = {}
     argument_spec = dict(
         category=dict(required=True, choices=list(CATEGORY_COMMANDS_ALL)),
-        command=dict(required=True, type="list", elements="str"),
+        command=dict(
+            required=True,
+            type="list",
+            elements="str",
+            choices=list(dict.fromkeys(cmd for cmds in CATEGORY_COMMANDS_ALL.values() for cmd in cmds)),
+        ),
         baseuri=dict(required=True),
         username=dict(),
         password=dict(no_log=True),
