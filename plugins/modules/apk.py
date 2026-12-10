@@ -328,12 +328,11 @@ def remove_packages(module, apk_path, names):
         cmd = apk_path + ["del", "--purge"] + names
     rc, stdout, stderr = module.run_command(cmd, check_rc=False)
     packagelist = parse_for_packages(stdout)
-    # A simulation leaves the package database unchanged.
-    if not module.check_mode:
-        for name in installed:
-            if query_package(module, apk_path, name):
-                rc = 1
-                break
+    if rc == 0 and not module.check_mode:
+        # apk info prints each remaining match, even when other requested packages are absent.
+        _, remaining, _ = module.run_command(apk_path + ["-v", "info", "--installed"] + installed, check_rc=False)
+        if remaining.strip():
+            rc = 1
     if rc != 0:
         module.fail_json(msg=f"failed to remove {names} package(s)", stdout=stdout, stderr=stderr, packages=packagelist)
     module.exit_json(

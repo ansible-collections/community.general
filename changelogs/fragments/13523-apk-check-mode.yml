@@ -1,2 +1,2 @@
 bugfixes:
-  - apk - avoid reporting a failed removal when simulating removal of an installed package in check mode (https://github.com/ansible-collections/community.general/issues/13523).
+  - apk - avoid reporting a failed removal when simulating removal of an installed package in check mode (https://github.com/ansible-collections/community.general/issues/13523, https://github.com/ansible-collections/community.general/pull/13534).
