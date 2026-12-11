@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from ansible_collections.community.internal_test_tools.tests.unit.plugins.modules.utils import set_module_args
 
-from ansible_collections.community.general.plugins.modules import gitlab_instance_sa
+from ansible_collections.community.general.plugins.modules import gitlab_instance_service_account
 
 
 @pytest.mark.parametrize("email_first", [False, True])
@@ -34,7 +34,7 @@ def test_conflicting_username_and_email(mocker, capsys, email_first, check_mode)
     manager = mocker.Mock()
     manager.list.return_value = iter(accounts)
     mocker.patch.object(
-        gitlab_instance_sa, "gitlab_authentication", return_value=SimpleNamespace(service_accounts=manager)
+        gitlab_instance_service_account, "gitlab_authentication", return_value=SimpleNamespace(service_accounts=manager)
     )
     args = {
         "api_url": "https://gitlab.example.invalid",
@@ -46,7 +46,7 @@ def test_conflicting_username_and_email(mocker, capsys, email_first, check_mode)
     }
 
     with set_module_args(args), pytest.raises(SystemExit):
-        gitlab_instance_sa.main()
+        gitlab_instance_service_account.main()
 
     result = json.loads(capsys.readouterr().out)
     assert result["failed"]
