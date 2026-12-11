@@ -1,0 +1,2 @@
+minor_changes:
+  - redfish_command - declare the valid values of the ``category`` and ``command`` options (https://github.com/ansible-collections/community.general/issues/8615, https://github.com/ansible-collections/community.general/pull/13481).

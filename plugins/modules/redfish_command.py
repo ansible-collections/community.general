@@ -28,14 +28,53 @@ options:
     description:
       - Category to execute on OOB controller.
     type: str
+    choices: [Systems, Chassis, Accounts, Sessions, Manager, Update]
   command:
     required: true
     description:
       - List of commands to execute on OOB controller.
-      - The command V(VirtualMediaEjectAll) ejects the media from every VirtualMedia slot that has an image inserted,
-        and does not use O(virtual_media). It has been added in community.general 14.1.0.
     type: list
     elements: str
+    choices:
+      PowerOn: Must be used with O(category=Systems) or O(category=Manager).
+      PowerForceOff: Must be used with O(category=Systems) or O(category=Manager).
+      PowerForceRestart: Must be used with O(category=Systems) or O(category=Manager).
+      PowerGracefulRestart: Must be used with O(category=Systems) or O(category=Manager).
+      PowerGracefulShutdown: Must be used with O(category=Systems) or O(category=Manager).
+      PowerReboot: Must be used with O(category=Systems) or O(category=Manager).
+      PowerCycle: Must be used with O(category=Systems).
+      PowerFullPowerCycle: Must be used with O(category=Systems).
+      SetOneTimeBoot: Must be used with O(category=Systems).
+      EnableContinuousBootOverride: Must be used with O(category=Systems).
+      DisableBootOverride: Must be used with O(category=Systems).
+      IndicatorLedOn: Must be used with O(category=Systems) or O(category=Chassis).
+      IndicatorLedOff: Must be used with O(category=Systems) or O(category=Chassis).
+      IndicatorLedBlink: Must be used with O(category=Systems) or O(category=Chassis).
+      VirtualMediaInsert: Must be used with O(category=Systems) or O(category=Manager).
+      VirtualMediaEject: Must be used with O(category=Systems) or O(category=Manager).
+      VirtualMediaEjectAll:
+        - Must be used with O(category=Systems) or O(category=Manager).
+        - Ejects the media from every VirtualMedia slot that has an image inserted, and does not use O(virtual_media).
+        - This command has been added in community.general 14.1.0.
+      VerifyBiosAttributes: Must be used with O(category=Systems).
+      AddUser: Must be used with O(category=Accounts).
+      EnableUser: Must be used with O(category=Accounts).
+      DeleteUser: Must be used with O(category=Accounts).
+      DisableUser: Must be used with O(category=Accounts).
+      UpdateUserRole: Must be used with O(category=Accounts).
+      UpdateUserPassword: Must be used with O(category=Accounts).
+      UpdateUserName: Must be used with O(category=Accounts).
+      UpdateUserAccountTypes: Must be used with O(category=Accounts).
+      UpdateAccountServiceProperties: Must be used with O(category=Accounts).
+      ClearSessions: Must be used with O(category=Sessions).
+      CreateSession: Must be used with O(category=Sessions).
+      DeleteSession: Must be used with O(category=Sessions).
+      GracefulRestart: Must be used with O(category=Manager).
+      ClearLogs: Must be used with O(category=Manager).
+      ResetToDefaults: Must be used with O(category=Manager).
+      SimpleUpdate: Must be used with O(category=Update).
+      MultipartHTTPPushUpdate: Must be used with O(category=Update).
+      PerformRequestedOperations: Must be used with O(category=Update).
   baseuri:
     required: true
     description:
@@ -881,8 +920,13 @@ def main():
     result = {}
     return_values = {}
     argument_spec = dict(
-        category=dict(required=True),
-        command=dict(required=True, type="list", elements="str"),
+        category=dict(required=True, choices=list(CATEGORY_COMMANDS_ALL)),
+        command=dict(
+            required=True,
+            type="list",
+            elements="str",
+            choices=list(dict.fromkeys(cmd for cmds in CATEGORY_COMMANDS_ALL.values() for cmd in cmds)),
+        ),
         baseuri=dict(required=True),
         username=dict(),
         password=dict(no_log=True),
@@ -1024,10 +1068,6 @@ def main():
         data_modification=True,
         strip_etag_quotes=strip_etag_quotes,
     )
-
-    # Check that Category is valid
-    if category not in CATEGORY_COMMANDS_ALL:
-        module.fail_json(msg=f"Invalid Category '{category}'. Valid Categories = {list(CATEGORY_COMMANDS_ALL.keys())}")
 
     # Check that all commands are valid
     for cmd in command_list:
