@@ -644,3 +644,57 @@
       - com.dummy.App3
     state: absent
     method: "{{ method }}"
+
+# name="*" with state=latest
+
+- name: Install a flatpak before updating all - {{ method }}
+  community.general.flatpak:
+    name: com.dummy.App1
+    remote: dummy-remote
+    state: present
+    method: "{{ method }}"
+    no_dependencies: true
+
+- name: Test state=latest with name "*" - {{ method }}
+  community.general.flatpak:
+    name: "*"
+    state: latest
+    method: "{{ method }}"
+    no_dependencies: true
+  register: update_all_result
+
+- name: Test idempotency of state=latest with name "*" - {{ method }}
+  community.general.flatpak:
+    name: "*"
+    state: latest
+    method: "{{ method }}"
+    no_dependencies: true
+  register: double_update_all_result
+
+- name: Verify state=latest with name "*" test results - {{ method }}
+  ansible.builtin.assert:
+    that:
+      - update_all_result is not changed
+      - double_update_all_result is not changed
+    msg: "state=latest with name '*' shall not do anything when all flatpaks are up to date"
+
+- name: Test name "*" with state=present - {{ method }}
+  community.general.flatpak:
+    name: "*"
+    state: present
+    method: "{{ method }}"
+  register: present_all_result
+  ignore_errors: true
+
+- name: Verify name "*" with state=present fails - {{ method }}
+  ansible.builtin.assert:
+    that:
+      - present_all_result is failed
+      - "'only be used with state=latest' in present_all_result.msg"
+
+- name: Cleanup after name "*" test - {{ method }}
+  community.general.flatpak:
+    name: com.dummy.App1
+    state: absent
+    method: "{{ method }}"
+    no_dependencies: true

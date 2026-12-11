@@ -282,6 +282,21 @@
       - latest_present_result is changed
     msg: "state=latest an present flatpak shall mark module execution as changed"
 
+# state=latest with name "*" on present flatpak
+
+- name: Test state=latest with name "*" (check mode)
+  community.general.flatpak:
+    name: "*"
+    state: latest
+  register: update_all_present_result
+  check_mode: true
+
+- name: Verify state=latest with name "*" test result (check mode)
+  ansible.builtin.assert:
+    that:
+      - update_all_present_result is changed
+    msg: "state=latest with name '*' shall mark module execution as changed"
+
 # state=present with from_url on present flatpak
 
 - name: Test addition with from_url of present flatpak (check mode)
