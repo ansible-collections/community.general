@@ -148,7 +148,6 @@ class GitLabServiceAccount:
             except Exception as e:
                 self._module.exit_json(changed=False, result=f"Username {service_account_username} does not exist or already deleted")
 
-
     def get_service_account_id(self, service_account_username):
         for sa in self.service_account_list:
             if sa.username == service_account_username:
@@ -179,9 +178,9 @@ def main():
     argument_spec.update(auth_argument_spec())
     argument_spec.update(
         dict(
-            name=dict(type="str", default=""),
-            username=dict(type="str", default=""),
-            email=dict(type="str", default=""),
+            name=dict(type="str"),
+            username=dict(type="str"),
+            email=dict(type="str"),
             state=dict(type="str", default="present", choices=["present", "absent"]),
         )
     )
