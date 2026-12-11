@@ -5,7 +5,7 @@
 
 - name: install pycdlib
   ansible.builtin.pip:
-    name: pycdlib
+    name: "pycdlib < 1.23.0"  # TODO, see https://github.com/ansible-collections/community.general/issues/13548
     extra_args: "-c {{ remote_constraints }}"
 
 - name: Make sure the previous testing sub-directory is deleted
