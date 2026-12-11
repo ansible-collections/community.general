@@ -4,8 +4,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 azp/posix/1
+azp/posix/vm
 destructive
 skip/freebsd
 skip/alpine
 skip/docker
+skip/ubuntu24.04
 needs/root
