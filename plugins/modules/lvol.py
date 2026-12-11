@@ -614,12 +614,12 @@ def main():
             # Resize LV based on % value
             tool = None
             size_free = this_vg["free"]
-            if size_whole == "PVS":
-                # %PVS is relative to the free space of the PVs given in "pvs"
-                # (all PVs of the VG if omitted); new extents must come from these PVs.
+            if size_whole == "PVS" and size_operator == "+":
+                # "+N%PVS" adds N% of the free space of the given PVs (all PVs of the VG if omitted);
+                # the new extents must come from these PVs.
                 size_base = get_pvs_free(module, pvs_cmd, vg, pvs, unit) if pvs else this_vg["free"]
                 size_free = size_base
-            elif size_whole == "VG":
+            elif size_whole == "VG" or size_whole == "PVS":
                 size_base = this_vg["size"]
             else:  # size_whole == 'FREE':
                 size_base = this_vg["free"]
@@ -644,9 +644,6 @@ def main():
                         )
                     )
             elif shrink and this_lv["size"] > size_requested + this_vg["ext_size"]:  # more than an extent too large
-                if size_whole == "PVS":
-                    # lvreduce does not accept PVs, so a PVS-based reduction cannot be mapped to it
-                    module.fail_json(msg="Reducing a logical volume with a PVS percentage is not supported")
                 if size_requested < 1:
                     module.fail_json(msg=f"Sorry, no shrinking of {this_lv['name']} to 0 permitted.")
                 elif not force:
