@@ -1,5 +1,5 @@
 #
-# Copyright (c) 2018, Bojan Vitnik <bvitnik@mainstream.rs>
+# Copyright (c) 2018, Bojan Vitnik <bvitnik@yahoo.com>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -31,6 +31,12 @@ if t.TYPE_CHECKING:
 
 
 def xenserver_common_argument_spec() -> dict[str, t.Any]:
+    """Returns the common argument spec for all XenServer modules.
+
+    Returns:
+        dict: Argument spec for hostname, username, password, and certificate
+        validation options.
+    """
     return dict(
         hostname=dict(
             type="str",
@@ -49,7 +55,14 @@ def xenserver_common_argument_spec() -> dict[str, t.Any]:
 
 
 def xapi_to_module_vm_power_state(power_state: str) -> str | None:
-    """Maps XAPI VM power states to module VM power states."""
+    """Maps an XAPI VM power state to the corresponding module power state.
+
+    Args:
+        power_state: XAPI VM power state to map.
+
+    Returns:
+        str | None: Corresponding module power state, or None if unsupported.
+    """
     module_power_state_map = {
         "running": "poweredon",
         "halted": "poweredoff",
@@ -61,7 +74,14 @@ def xapi_to_module_vm_power_state(power_state: str) -> str | None:
 
 
 def module_to_xapi_vm_power_state(power_state: str) -> str | None:
-    """Maps module VM power states to XAPI VM power states."""
+    """Maps a module VM power state to the corresponding XAPI power state.
+
+    Args:
+        power_state: Module VM power state to map.
+
+    Returns:
+        str | None: Corresponding XAPI power state, or None if unsupported.
+    """
     vm_power_state_map = {
         "poweredon": "running",
         "poweredoff": "halted",
@@ -75,13 +95,13 @@ def module_to_xapi_vm_power_state(power_state: str) -> str | None:
 
 
 def is_valid_ip_addr(ip_addr: str) -> bool:
-    """Validates given string as IPv4 address for given string.
+    """Validates that the given string is an IPv4 address.
 
     Args:
-        ip_addr: string to validate as IPv4 address.
+        ip_addr: The string to validate.
 
     Returns:
-        bool: True if string is valid IPv4 address, else False.
+        bool: True if the given string is a valid IPv4 address, else False.
     """
     ip_addr_split = ip_addr.split(".")
 
@@ -101,13 +121,13 @@ def is_valid_ip_addr(ip_addr: str) -> bool:
 
 
 def is_valid_ip_netmask(ip_netmask: str) -> bool:
-    """Validates given string as IPv4 netmask.
+    """Validates that the given string is an IPv4 netmask.
 
     Args:
-        ip_netmask: string to validate as IPv4 netmask.
+        ip_netmask: The string to validate.
 
     Returns:
-        bool: True if string is valid IPv4 netmask, else False.
+        bool: True if the given string is a valid IPv4 netmask, else False.
     """
     ip_netmask_split = ip_netmask.split(".")
 
@@ -133,13 +153,13 @@ def is_valid_ip_netmask(ip_netmask: str) -> bool:
 
 
 def is_valid_ip_prefix(ip_prefix: str) -> bool:
-    """Validates given string as IPv4 prefix.
+    """Validates that the given string is an IPv4 prefix.
 
     Args:
-        ip_prefix: string to validate as IPv4 prefix.
+        ip_prefix: The string to validate.
 
     Returns:
-        bool: True if string is valid IPv4 prefix, else False.
+        bool: True if the given string is a valid IPv4 prefix, else False.
     """
     if not ip_prefix.isdigit():
         return False
@@ -154,12 +174,12 @@ def ip_prefix_to_netmask(ip_prefix: str, skip_check: bool = False) -> str:
 
     Args:
         ip_prefix: IPv4 prefix to convert.
-        skip_check: Skip validation of IPv4 prefix
-            (default: False). Use if you are sure IPv4 prefix is valid.
+        skip_check: Skip validation of the given IPv4 prefix (default: False).
+            Only use if you are sure the given IPv4 prefix is valid.
 
     Returns:
-        str: IPv4 netmask equivalent to given IPv4 prefix if
-        IPv4 prefix is valid, else an empty string.
+        str: The equivalent IPv4 netmask, or an empty string if validation
+        fails. When skip_check=True, the function assumes the prefix is valid.
     """
     if skip_check:
         ip_prefix_valid = True
@@ -177,12 +197,12 @@ def ip_netmask_to_prefix(ip_netmask: str, skip_check: bool = False) -> str:
 
     Args:
         ip_netmask: IPv4 netmask to convert.
-        skip_check: Skip validation of IPv4 netmask
-            (default: False). Use if you are sure IPv4 netmask is valid.
+        skip_check: Skip validation of the given IPv4 netmask (default: False).
+            Use if you are sure the given IPv4 netmask is valid.
 
     Returns:
-        str: IPv4 prefix equivalent to given IPv4 netmask if
-        IPv4 netmask is valid, else an empty string.
+        str: The equivalent IPv4 prefix, or an empty string if validation
+        fails. When skip_check=True, the function assumes the netmask is valid.
     """
     if skip_check:
         ip_netmask_valid = True
@@ -196,13 +216,13 @@ def ip_netmask_to_prefix(ip_netmask: str, skip_check: bool = False) -> str:
 
 
 def is_valid_ip6_addr(ip6_addr: str) -> bool:
-    """Validates given string as IPv6 address.
+    """Validates that the given string is an IPv6 address.
 
     Args:
-        ip6_addr: string to validate as IPv6 address.
+        ip6_addr: The string to validate.
 
     Returns:
-        bool: True if string is valid IPv6 address, else False.
+        bool: True if the given string is a valid IPv6 address, else False.
     """
     ip6_addr = ip6_addr.lower()
     ip6_addr_split = ip6_addr.split(":")
@@ -230,13 +250,13 @@ def is_valid_ip6_addr(ip6_addr: str) -> bool:
 
 
 def is_valid_ip6_prefix(ip6_prefix: str) -> bool:
-    """Validates given string as IPv6 prefix.
+    """Validates that the given string is an IPv6 prefix.
 
     Args:
-        ip6_prefix: string to validate as IPv6 prefix.
+        ip6_prefix: The string to validate.
 
     Returns:
-        bool: True if string is valid IPv6 prefix, else False.
+        bool: True if the given string is a valid IPv6 prefix, else False.
     """
     if not ip6_prefix.isdigit():
         return False
@@ -249,23 +269,23 @@ def is_valid_ip6_prefix(ip6_prefix: str) -> bool:
 def get_object_ref(module: AnsibleModule, name, uuid=None, obj_type="VM", fail=True, msg_prefix=""):
     """Finds and returns a reference to arbitrary XAPI object.
 
-    An object is searched by using either name (name_label) or UUID
-    with UUID taken precedence over name.
+    The function searches by name (name_label) or UUID.
+    If both are provided, the UUID takes precedence over the name.
 
     Args:
         module: Reference to Ansible module object.
         name (str): Name (name_label) of an object to search for.
         uuid (str): UUID of an object to search for.
         obj_type (str): Any valid XAPI object type. See XAPI docs.
-        fail (bool): Should function fail with error message if object
-            is not found or exit silently (default: True). The function
-            always fails if multiple objects with same name are found.
-        msg_prefix (str): A string error messages should be prefixed
-            with (default: "").
+        fail (bool): Whether to fail if an object is not found (default: True).
+            If False, the function returns None when object is not found. The
+            function always fails if multiple objects with the same name are
+            found.
+        msg_prefix (str): A string to prefix error messages with (default: "").
 
     Returns:
-        XAPI reference to found object or None if object is not found
-        and fail=False.
+        str | None: XAPI reference to the object found or None if fail=False
+        and the object is not found.
     """
     xapi_session = XAPI.connect(module)
 
@@ -283,27 +303,27 @@ def get_object_ref(module: AnsibleModule, name, uuid=None, obj_type="VM", fail=T
     # UUID has precedence over name.
     if uuid:
         try:
-            # Find object by UUID. If no object is found using given UUID,
-            # an exception will be generated.
+            # Find the object by UUID. XAPI raises an exception if no object
+            # is found.
             obj_ref = xapi_session.xenapi_request(f"{real_obj_type}.get_by_uuid", (uuid,))
         except XenAPI.Failure:
             if fail:
                 module.fail_json(msg=f"{msg_prefix}{obj_type} with UUID '{uuid}' not found!")
     elif name:
         try:
-            # Find object by name (name_label).
+            # Find the object by name (name_label).
             obj_ref_list = xapi_session.xenapi_request(f"{real_obj_type}.get_by_name_label", (name,))
         except XenAPI.Failure as f:
             module.fail_json(msg=f"XAPI ERROR: {f.details}")
 
-        # If obj_ref_list is empty.
+        # Check if obj_ref_list is empty.
         if not obj_ref_list:
             if fail:
                 module.fail_json(msg=f"{msg_prefix}{obj_type} with name '{name}' not found!")
-        # If obj_ref_list contains multiple object references.
+        # Check if obj_ref_list contains multiple object references.
         elif len(obj_ref_list) > 1:
             module.fail_json(msg=f"{msg_prefix}multiple {obj_type}s with name '{name}' found! Please use UUID.")
-        # The obj_ref_list contains only one object reference.
+        # Otherwise, obj_ref_list contains a single object reference.
         else:
             obj_ref = obj_ref_list[0]
     else:
@@ -313,16 +333,17 @@ def get_object_ref(module: AnsibleModule, name, uuid=None, obj_type="VM", fail=T
 
 
 def gather_vm_params(module: AnsibleModule, vm_ref):
-    """Gathers all VM parameters available in XAPI database.
+    """Gathers all VM parameters available in the XAPI database.
 
     Args:
         module: Reference to Ansible module object.
         vm_ref (str): XAPI reference to VM.
 
     Returns:
-        dict: VM parameters.
+        dict[str, Any]: VM parameters.
     """
-    # We silently return empty vm_params if bad vm_ref was supplied.
+    # Silently return an empty vm_params dictionary if the supplied vm_ref
+    # is invalid.
     if not vm_ref or vm_ref == "OpaqueRef:NULL":
         return {}
 
@@ -331,7 +352,8 @@ def gather_vm_params(module: AnsibleModule, vm_ref):
     try:
         vm_params = xapi_session.xenapi.VM.get_record(vm_ref)
 
-        # We need some params like affinity, VBDs, VIFs, VDIs etc. dereferenced.
+        # Some VM parameters are object references, so retrieve the
+        # corresponding records for affinity, VBDs, VIFs, and VDIs.
 
         # Affinity.
         if vm_params["affinity"] != "OpaqueRef:NULL":
@@ -343,9 +365,9 @@ def gather_vm_params(module: AnsibleModule, vm_ref):
         # VBDs.
         vm_vbd_params_list = [xapi_session.xenapi.VBD.get_record(vm_vbd_ref) for vm_vbd_ref in vm_params["VBDs"]]
 
-        # List of VBDs is usually sorted by userdevice but we sort just
+        # List of VBDs is usually sorted by userdevice, but we sort it just
         # in case. We need this list sorted by userdevice so that we can
-        # make positional pairing with module.params['disks'].
+        # pair its entries by position with module.params['disks'].
         vm_vbd_params_list = sorted(vm_vbd_params_list, key=lambda vm_vbd_params: int(vm_vbd_params["userdevice"]))
         vm_params["VBDs"] = vm_vbd_params_list
 
@@ -361,9 +383,9 @@ def gather_vm_params(module: AnsibleModule, vm_ref):
         # VIFs.
         vm_vif_params_list = [xapi_session.xenapi.VIF.get_record(vm_vif_ref) for vm_vif_ref in vm_params["VIFs"]]
 
-        # List of VIFs is usually sorted by device but we sort just
+        # List of VIFs is usually sorted by device, but we sort it just
         # in case. We need this list sorted by device so that we can
-        # make positional pairing with module.params['networks'].
+        # pair its entries by position with module.params['networks'].
         vm_vif_params_list = sorted(vm_vif_params_list, key=lambda vm_vif_params: int(vm_vif_params["device"]))
         vm_params["VIFs"] = vm_vif_params_list
 
@@ -411,9 +433,10 @@ def gather_vm_facts(module: AnsibleModule, vm_params):
             by gather_vm_params() function.
 
     Returns:
-        dict: VM facts.
+        dict[str, Any]: VM facts.
     """
-    # We silently return empty vm_facts if no vm_params are available.
+    # Silently return an empty vm_facts dictionary if no vm_params are
+    # available.
     if not vm_params:
         return {}
 
@@ -523,7 +546,7 @@ def set_vm_power_state(module: AnsibleModule, vm_ref, power_state, timeout=300):
     Args:
         module: Reference to Ansible module object.
         vm_ref (str): XAPI reference to VM.
-        power_state (str): Power state to put VM into. Accepted values:
+        power_state (str): Power state to put the VM into. Accepted values:
 
             - poweredon
             - poweredoff
@@ -532,13 +555,11 @@ def set_vm_power_state(module: AnsibleModule, vm_ref, power_state, timeout=300):
             - shutdownguest
             - rebootguest
 
-        timeout (int): timeout in seconds (default: 300).
+        timeout (int): Timeout in seconds (default: 300).
 
     Returns:
-        tuple (bool, str): Bool element is True if VM power state has
-        changed by calling this function, else False. Str element carries
-        a value of resulting power state as defined by XAPI - 'running',
-        'halted' or 'suspended'.
+        tuple[bool, str]: Whether the state changed and the resulting XAPI
+        power state.
     """
     # Fail if we don't have a valid VM reference.
     if not vm_ref or vm_ref == "OpaqueRef:NULL":
@@ -552,15 +573,16 @@ def set_vm_power_state(module: AnsibleModule, vm_ref, power_state, timeout=300):
     state_changed = False
 
     try:
-        # Get current state of the VM.
+        # Get the VM's current state.
         vm_power_state_current = xapi_to_module_vm_power_state(xapi_session.xenapi.VM.get_power_state(vm_ref).lower())
 
         if vm_power_state_current != power_state:
             if power_state == "poweredon":
                 if not module.check_mode:
-                    # VM can be in either halted, suspended, paused or running state.
-                    # For VM to be in running state, start has to be called on halted,
-                    # resume on suspended and unpause on paused VM.
+                    # The VM may be powered off (halted), suspended, paused, or
+                    # already running. To put it in the running state, call
+                    # start when it is halted, resume when it is suspended,
+                    # or unpause when it is paused.
                     if vm_power_state_current == "poweredoff":
                         xapi_session.xenapi.VM.start(vm_ref, False, False)
                     elif vm_power_state_current == "suspended":
@@ -569,24 +591,24 @@ def set_vm_power_state(module: AnsibleModule, vm_ref, power_state, timeout=300):
                         xapi_session.xenapi.VM.unpause(vm_ref)
             elif power_state == "poweredoff":
                 if not module.check_mode:
-                    # hard_shutdown will halt VM regardless of current state.
+                    # hard_shutdown halts the VM regardless of its current state.
                     xapi_session.xenapi.VM.hard_shutdown(vm_ref)
             elif power_state == "restarted":
-                # hard_reboot will restart VM only if VM is in paused or running state.
+                # hard_reboot restarts the VM only when it is paused or running.
                 if vm_power_state_current in ["paused", "poweredon"]:
                     if not module.check_mode:
                         xapi_session.xenapi.VM.hard_reboot(vm_ref)
                 else:
                     module.fail_json(msg=f"Cannot restart VM in state '{vm_power_state_current}'!")
             elif power_state == "suspended":
-                # running state is required for suspend.
+                # The VM must be in a running state for suspend.
                 if vm_power_state_current == "poweredon":
                     if not module.check_mode:
                         xapi_session.xenapi.VM.suspend(vm_ref)
                 else:
                     module.fail_json(msg=f"Cannot suspend VM in state '{vm_power_state_current}'!")
             elif power_state == "shutdownguest":
-                # running state is required for guest shutdown.
+                # The VM must be in a running state for guest shutdown.
                 if vm_power_state_current == "poweredon":
                     if not module.check_mode:
                         if timeout == 0:
@@ -600,7 +622,7 @@ def set_vm_power_state(module: AnsibleModule, vm_ref, power_state, timeout=300):
                 else:
                     module.fail_json(msg=f"Cannot shutdown guest when VM is in state '{vm_power_state_current}'!")
             elif power_state == "rebootguest":
-                # running state is required for guest reboot.
+                # The VM must be in a running state for guest reboot.
                 if vm_power_state_current == "poweredon":
                     if not module.check_mode:
                         if timeout == 0:
@@ -629,10 +651,10 @@ def wait_for_task(module: AnsibleModule, task_ref, timeout=300):
     Args:
         module: Reference to Ansible module object.
         task_ref (str): XAPI reference to task.
-        timeout (int): timeout in seconds (default: 300).
+        timeout (int): Timeout in seconds (default: 300).
 
     Returns:
-        str: failure message on failure, else an empty string.
+        str: Task failure status or "timeout"; an empty string on success.
     """
     # Fail if we don't have a valid task reference.
     if not task_ref or task_ref == "OpaqueRef:NULL":
@@ -644,8 +666,8 @@ def wait_for_task(module: AnsibleModule, task_ref, timeout=300):
 
     result = ""
 
-    # If we have to wait indefinitely, make time_left larger than 0 so we can
-    # enter while loop.
+    # For an indefinite wait, set time_left to a positive value so we can
+    # enter the while loop.
     if timeout == 0:
         time_left = 1
     else:
@@ -659,7 +681,7 @@ def wait_for_task(module: AnsibleModule, task_ref, timeout=300):
                 # Task is still running.
                 time.sleep(interval)
 
-                # We decrease time_left only if we don't wait indefinitely.
+                # Decrease time_left only for a finite wait.
                 if timeout != 0:
                     time_left -= interval
 
@@ -672,7 +694,7 @@ def wait_for_task(module: AnsibleModule, task_ref, timeout=300):
                 result = task_status
                 break
         else:
-            # We timed out.
+            # The wait timed out.
             result = "timeout"
 
         xapi_session.xenapi.task.destroy(task_ref)
@@ -688,12 +710,11 @@ def wait_for_vm_ip_address(module: AnsibleModule, vm_ref, timeout=300):
     Args:
         module: Reference to Ansible module object.
         vm_ref (str): XAPI reference to VM.
-        timeout (int): timeout in seconds (default: 300).
+        timeout (int): Timeout in seconds (default: 300).
 
     Returns:
-        dict: VM guest metrics as retrieved by
-        VM_guest_metrics.get_record() XAPI method with info
-        on IP address acquired.
+        dict[str, Any]: VM guest metrics record containing
+        the acquired IP address.
     """
     # Fail if we don't have a valid VM reference.
     if not vm_ref or vm_ref == "OpaqueRef:NULL":
@@ -704,8 +725,8 @@ def wait_for_vm_ip_address(module: AnsibleModule, vm_ref, timeout=300):
     vm_guest_metrics = {}
 
     try:
-        # We translate VM power state string so that error message can be
-        # consistent with module VM power states.
+        # Translate the VM power state so the error message uses the module's
+        # power-state names.
         vm_power_state = xapi_to_module_vm_power_state(xapi_session.xenapi.VM.get_power_state(vm_ref).lower())
 
         if vm_power_state != "poweredon":
@@ -713,8 +734,8 @@ def wait_for_vm_ip_address(module: AnsibleModule, vm_ref, timeout=300):
 
         interval = 2
 
-        # If we have to wait indefinitely, make time_left larger than 0 so we can
-        # enter while loop.
+        # For an indefinite wait, set time_left to a positive value so we can
+        # enter the while loop.
         if timeout == 0:
             time_left = 1
         else:
@@ -732,11 +753,11 @@ def wait_for_vm_ip_address(module: AnsibleModule, vm_ref, timeout=300):
 
             time.sleep(interval)
 
-            # We decrease time_left only if we don't wait indefinitely.
+            # Decrease time_left only for a finite wait.
             if timeout != 0:
                 time_left -= interval
         else:
-            # We timed out.
+            # The wait timed out.
             module.fail_json(msg="Timed out waiting for VM IP address!")
 
     except XenAPI.Failure as f:
@@ -752,8 +773,8 @@ def get_xenserver_version(module: AnsibleModule):
         module: Reference to Ansible module object.
 
     Returns:
-        list: Element [0] is major version. Element [1] is minor version.
-        Element [2] is update number.
+        list[int]: Parsed XenServer product version components, e.g.
+        [major, minor, update], or [0, 0, 0] if parsing fails.
     """
     xapi_session = XAPI.connect(module)
 
@@ -771,20 +792,25 @@ def get_xenserver_version(module: AnsibleModule):
 
 
 class XAPI:
-    """Class for XAPI session management."""
+    """Class for XAPI session management.
+
+    Attributes:
+        _xapi_session: Cached XAPI session, or None if no session has been
+            established.
+    """
 
     _xapi_session: t.Any | None = None
 
     @classmethod
     def connect(cls, module: AnsibleModule, disconnect_atexit=True):
-        """Establishes XAPI connection and returns session reference.
+        """Establishes XAPI connection and returns the session reference.
 
-        If no existing session is available, establishes a new one
-        and returns it, else returns existing one.
+        If no session exists, this method establishes one;
+        otherwise, it returns the existing session.
 
         Args:
             module: Reference to Ansible module object.
-            disconnect_atexit (bool): Controls if method should
+            disconnect_atexit (bool): Specifies whether this method should
                 register atexit handler to disconnect from XenServer
                 on module exit (default: True).
 
@@ -804,16 +830,16 @@ class XAPI:
             username = ""
             password = ""
         else:
-            # If scheme is not specified we default to http:// because https://
-            # is problematic in most setups.
+            # If the hostname has no scheme, use http:// by default because
+            # https:// causes problems in many setups.
             if not hostname.startswith("http://") and not hostname.startswith("https://"):
                 hostname = f"http://{hostname}"
 
             try:
-                # ignore_ssl is supported in XenAPI library from XenServer 7.2
-                # SDK onward but there is no way to tell which version we
-                # are using. TypeError will be raised if ignore_ssl is not
-                # supported.
+                # The XenAPI library added support for ignore_ssl in the
+                # XenServer 7.2 SDK. Since the library version cannot be
+                # determined, try passing it and fall back if that raises
+                # TypeError. This option also requires Python 2.7.9 or later.
                 cls._xapi_session = XenAPI.Session(hostname, ignore_ssl=ignore_ssl)
             except TypeError:
                 # Try without ignore_ssl.
@@ -837,22 +863,22 @@ class XAPI:
 class XenServerObject:
     """Base class for all XenServer objects.
 
-    This class contains active XAPI session reference and common
-    attributes with useful info about XenServer host/pool.
+    This class stores the active XAPI session and common attributes for the
+    XenServer host or pool.
 
     Attributes:
-        module: Reference to Ansible module object.
-        xapi_session: Reference to XAPI session.
+        module (AnsibleModule): Reference to Ansible module object.
+        xapi_session (XenAPI.Session): Reference to XAPI session.
         pool_ref (str): XAPI reference to a pool currently connected to.
-        default_sr_ref (str): XAPI reference to a pool default
-            Storage Repository.
-        host_ref (str): XAPI rerefence to a host currently connected to.
-        xenserver_version (list of str): Contains XenServer major and
-            minor version.
+        default_sr_ref (str): XAPI reference to the pool's default
+            storage repository (SR).
+        host_ref (str): XAPI reference to a host currently connected to.
+        xenserver_version (list[int]): Parsed XenServer product version
+            components.
     """
 
     def __init__(self, module: AnsibleModule) -> None:
-        """Inits XenServerObject using common module parameters.
+        """Initializes a XenServerObject using common module parameters.
 
         Args:
             module: Reference to Ansible module object.
