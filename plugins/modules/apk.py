@@ -330,7 +330,7 @@ def remove_packages(module, apk_path, names):
     packagelist = parse_for_packages(stdout)
     if rc == 0 and not module.check_mode:
         # apk info prints each remaining match, even when other requested packages are absent.
-        _, remaining, _ = module.run_command(apk_path + ["-v", "info", "--installed"] + installed, check_rc=False)
+        remaining = module.run_command(apk_path + ["-v", "info", "--installed"] + installed, check_rc=False)[1]
         if remaining.strip():
             rc = 1
     if rc != 0:
