@@ -309,6 +309,7 @@ def get_lvm_version(module):
         return None
     return mkversion(m.group(1), m.group(2), m.group(3))
 
+
 def get_pvs_free(module, pvs_cmd, vg, pvs, unit):
     """Return the summed free space of the given PVs in the requested unit."""
     with pvs_cmd("noheadings nosuffix units separator fields devices") as ctx:
@@ -325,6 +326,7 @@ def get_pvs_free(module, pvs_cmd, vg, pvs, unit):
             module.fail_json(msg=f"Physical volume {pv_name} does not belong to volume group {vg}")
         free += float(pv_free)
     return free
+
 
 def _run_resize(module, is_extend, lvextend, lvreduce, size_opt, size_value, resizefs, lv_name, pvs):
     size_key = f"size_{size_opt}"
