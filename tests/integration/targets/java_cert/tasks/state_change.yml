@@ -48,22 +48,6 @@
     passphrase: "{{ test_keystore2_password }}"
     certificate_path: "{{ test_cert_path }}"
     privatekey_path: "{{ test_key_path }}"
-  when:
-    - "not (ansible_facts.os_family == 'RedHat' and ansible_facts.distribution_version is version('8.0', '<'))"
-
-- name: Create the pkcs12 archive from the test x509 cert (command)
-  ansible.builtin.command:
-    cmd: >
-      openssl pkcs12 -export
-      -in {{ test_cert_path }}
-      -inkey {{ test_key_path }}
-      -name test_pkcs12_cert
-      -out {{ test_pkcs_path }}
-      -passout stdin
-    stdin: "{{ test_keystore2_password }}"
-  when:
-    - "ansible_facts.os_family == 'RedHat'"
-    - "ansible_facts.distribution_version is version('8.0', '<')"
 
 - name: Create the pkcs12 archive from the certificate we will be trying to add to the keystore
   community.crypto.openssl_pkcs12:
@@ -72,22 +56,6 @@
     passphrase: "{{ test_keystore2_password }}"
     certificate_path: "{{ test_cert2_path }}"
     privatekey_path: "{{ test_key2_path }}"
-  when:
-    - "not (ansible_facts.os_family == 'RedHat' and ansible_facts.distribution_version is version('8.0', '<'))"
-
-- name: Create the pkcs12 archive from the certificate we will be trying to add to the keystore (command)
-  ansible.builtin.command:
-    cmd: >
-      openssl pkcs12 -export
-      -in {{ test_cert2_path }}
-      -inkey {{ test_key2_path }}
-      -name test_pkcs12_cert
-      -out {{ test_pkcs2_path }}
-      -passout stdin
-    stdin: "{{ test_keystore2_password }}"
-  when:
-    - "ansible_facts.os_family == 'RedHat'"
-    - "ansible_facts.distribution_version is version('8.0', '<')"
 
 #
 # Run tests

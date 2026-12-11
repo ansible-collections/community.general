@@ -10,7 +10,7 @@ The skip statements in `tests/integration/targets/*/aliases` files may contain s
 
 For example:
 
-    skip/rhel8.8
+    skip/rhel10.1
     skip/centos6
     skip/macos
 
