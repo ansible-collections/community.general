@@ -30,6 +30,7 @@ tested_filesystems:
   swap: {fssize: 10, grow: false, new_uuid: null, label: null}  # grow not implemented
   ufs: {fssize: 10, grow: true, new_uuid: null, label: null}
   gfs2: {fssize: 50, grow: false, new_uuid: null, label: 'CLUSTER:LOCKSPACE'}
+  exfat: {fssize: 20, grow: false, new_uuid: null, label: null}  # grow not implemented
 
 
 get_uuid_any: "blkid -c /dev/null -o value -s UUID {{ dev }}"

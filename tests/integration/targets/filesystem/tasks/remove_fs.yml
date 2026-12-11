@@ -62,7 +62,8 @@
     that:
       - wipefs is changed
       - blkid.stdout | length == 0
-      - blkid.rc == 2 or ansible_facts.distribution == 'Alpine'
+      # wipefs leaves the 55aa of an exFAT boot sector, which blkid reads as an empty dos table
+      - blkid.rc == 2 or ansible_facts.distribution == 'Alpine' or fstype == 'exfat'
 
 # Do it again
 - name: "Remove filesystem (idempotency)"
