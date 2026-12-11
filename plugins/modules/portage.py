@@ -190,6 +190,14 @@ options:
     type: bool
     version_added: 5.8.0
 
+  with_test_deps:
+    description:
+      - If V(true), also pulls in the dependencies of the matched packages that are conditional on the C(test) USE flag,
+        even when C(test) is not enabled in C(FEATURES) (C(--with-test-deps y)).
+      - If V(false), passes C(--with-test-deps n). If not set, the option is not passed.
+    type: bool
+    version_added: 14.2.0
+
   quietbuild:
     description:
       - Redirect all build output to logs alone, and do not display it on stdout (C(--quiet-build)).
@@ -393,6 +401,7 @@ def emerge_packages(module, packages):
         "loadavg": "--load-average",
         "backtrack": "--backtrack",
         "withbdeps": "--with-bdeps",
+        "with_test_deps": "--with-test-deps",
         "select": "--select",
     }
 
@@ -583,6 +592,7 @@ def main():
             jobs=dict(type="int"),
             loadavg=dict(type="float"),
             withbdeps=dict(type="bool"),
+            with_test_deps=dict(type="bool"),
             quietbuild=dict(default=False, type="bool"),
             quietfail=dict(default=False, type="bool"),
         ),
