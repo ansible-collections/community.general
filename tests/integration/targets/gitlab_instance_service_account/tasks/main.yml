@@ -14,73 +14,103 @@
     state: present
 
 - name: Create gitlab instance service account
-  community.general.gitlab_instance_sa:
+  community.general.gitlab_instance_service_account:
     api_url: "{{ gitlab_host }}"
     api_token: "{{ gitlab_login_token }}"
     name: "{{ gitlab_user }}"
     username: "{{ gitlab_user }}"
     state: present
-  register: gitlab_instance_sa_create
+  register: gitlab_instance_service_account_create
 
 - name: Check instance service account has been created correctly
   ansible.builtin.assert:
     that:
-      - gitlab_instance_sa_create is changed
+      - gitlab_instance_service_account_create is changed
 
 - name: Create gitlab instance service account again
-  community.general.gitlab_instance_sa:
+  community.general.gitlab_instance_service_account:
     api_url: "{{ gitlab_host }}"
     api_token: "{{ gitlab_login_token }}"
     name: "{{ gitlab_user }}"
     username: "{{ gitlab_user }}"
     email: ""
     state: present
-  register: gitlab_instance_sa_create_again
+  register: gitlab_instance_service_account_create_again
 
 - name: Check state is not changed
   ansible.builtin.assert:
     that:
-      - gitlab_instance_sa_create_again is not changed
+      - gitlab_instance_service_account_create_again is not changed
 
 - name: Update service account's name
-  community.general.gitlab_instance_sa:
+  community.general.gitlab_instance_service_account:
     api_url: "{{ gitlab_host }}"
     api_token: "{{ gitlab_login_token }}"
     name: "{{ gitlab_user }} updated"
     username: "{{ gitlab_user }}"
     state: present
-  register: gitlab_instance_sa_update_name
+  register: gitlab_instance_service_account_update_name
 
 - name: Check state is changed
   ansible.builtin.assert:
     that:
-      - gitlab_instance_sa_update_name is changed
+      - gitlab_instance_service_account_update_name is changed
 
 - name: Update service account's name (Again)
-  community.general.gitlab_instance_sa:
+  community.general.gitlab_instance_service_account:
     api_url: "{{ gitlab_host }}"
     api_token: "{{ gitlab_login_token }}"
     name: "{{ gitlab_user }} updated"
     username: "{{ gitlab_user }}"
     state: present
-  register: gitlab_instance_sa_update_name_again
+  register: gitlab_instance_service_account_update_name_again
 
 - name: Check gitlab instance service account's name is not changed
   ansible.builtin.assert:
     that:
-      - gitlab_instance_sa_update_name_again is not changed
+      - gitlab_instance_service_account_update_name_again is not changed
 
 
 - name: Update service account's email
-  community.general.gitlab_instance_sa:
+  community.general.gitlab_instance_service_account:
     api_url: "{{ gitlab_host }}"
     api_token: "{{ gitlab_login_token }}"
     name: "{{ gitlab_user }} updated"
     username: "{{ gitlab_user }}"
     email: foo@bar.baz
-  register: gitlab_instance_sa_update_email
+  register: gitlab_instance_service_account_update_email
 
 - name: Check gitlab instance service account's email is changed
   ansible.builtin.assert:
     that:
-      - gitlab_instance_sa_update_email is changed
+      - gitlab_instance_service_account_update_email is changed
+
+- name: Remove service account
+  community.general.gitlab_instance_service_account:
+    api_url: "{{ gitlab_host }}"
+    api_token: "{{ gitlab_login_token }}"
+    name: "{{ gitlab_user }} updated"
+    username: "{{ gitlab_user }}"
+    email: foo@bar.baz
+    state: absent
+  register: gitlab_instance_service_account_deletion
+
+- name: Check gitlab instance service accoun't deletion
+  ansible.builtin.assert:
+    that:
+      - gitlab_instance_service_account_deletion is changed
+
+- name: Remove service account (Again)
+  community.general.gitlab_instance_service_account:
+    api_url: "{{ gitlab_host }}"
+    api_token: "{{ gitlab_login_token }}"
+    name: "{{ gitlab_user }} updated"
+    username: "{{ gitlab_user }}"
+    email: foo@bar.baz
+    state: absent
+  register: gitlab_instance_service_account_deletion
+
+- name: Check gitlab instance service accoun't deletion is not changed
+  ansible.builtin.assert:
+    that:
+      - gitlab_instance_service_account_deletion is not changed

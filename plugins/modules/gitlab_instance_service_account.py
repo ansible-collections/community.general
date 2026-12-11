@@ -11,7 +11,7 @@ module: gitlab_instance_service_account
 short_description: Create or update GitLab instance service accounts
 version_added: 14.2.0
 description:
-  - Create an instance service account on GitLab Self-Managed or GitLab Dedicated.
+  - Create, update and delete an instance service account on GitLab Self-Managed or GitLab Dedicated.
   - The module uses O(username) or O(email) to match an existing account and can update its O(name) and O(email).
   - If O(username) and O(email) match different accounts, the task fails before making any changes.
 author:
@@ -52,7 +52,7 @@ options:
     type: str
   state:
     description:
-      - The service account should be present.
+      - Create/update or delete service account.
     default: present
     type: str
     choices: ["present", "absent"]
@@ -84,6 +84,15 @@ EXAMPLES = r"""
     name: SA Name 2
     username: myserviceaccountname
     email: sa-test@example.com
+
+- name: "Remove service account"
+  community.general.gitlab_instance_service_account:
+    api_url: https://gitlab.example.com/
+    api_token: "{{ access_token }}"
+    name: SA Name 2
+    username: myserviceaccountname
+    email: sa-test@example.com
+    state: absent
 """
 
 RETURN = r"""
