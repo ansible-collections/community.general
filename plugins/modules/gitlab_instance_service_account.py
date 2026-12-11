@@ -109,6 +109,7 @@ from ansible.module_utils.basic import AnsibleModule
 
 from ansible_collections.community.general.plugins.module_utils._gitlab import (
     auth_argument_spec,
+    gitlab,
     gitlab_authentication,
 )
 
@@ -154,8 +155,10 @@ class GitLabServiceAccount:
             try:
                 self._gitlab.users.delete(service_account_id)
                 self._module.exit_json(changed=True, result=f"Successfully deleted username {service_account_username}")
-            except Exception as e:
-                self._module.exit_json(changed=False, result=f"Username {service_account_username} does not exist or already deleted")
+            except gitlab.exceptoins.GitlabDeleteError:
+                self._module.exit_json(
+                    changed=False, result=f"Username {service_account_username} does not exist or already deleted"
+                )
 
     def get_service_account_id(self, service_account_username):
         for sa in self.service_account_list:
