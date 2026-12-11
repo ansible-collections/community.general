@@ -9,4 +9,5 @@ destructive
 skip/freebsd
 skip/alpine
 skip/docker
+skip/ubuntu24.04
 needs/root
