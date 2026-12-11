@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 DOCUMENTATION = r"""
-module: gitlab_instance_sa
+module: gitlab_instance_service_account
 short_description: Create or update GitLab instance service accounts
 version_added: 14.2.0
 description:
@@ -19,6 +19,7 @@ author:
 requirements:
   - python-gitlab >= 8.3.0
   - Administrator access to the GitLab instance.
+  - GitLab 17.9 or later supports setting a custom email address at creation. Updating instance service accounts requires GitLab 18.2 or later.
 extends_documentation_fragment:
   - community.general._auth_basic
   - community.general._gitlab
@@ -32,38 +33,34 @@ attributes:
 
 notes:
   - The GitLab creation API makes O(name), O(username), and O(email) optional.
-  - GitLab 17.9 or later supports setting a custom email address at creation. Updating instance service accounts requires GitLab 18.2 or later.
 
 options:
   name:
     description:
       - Display name of the service account.
-    default: ""
     type: str
   username:
     description:
       - Username of the service account.
       - When creating an account with a custom username, use a username that is available on the instance.
-    default: ""
     type: str
   email:
     description:
       - Email address of the service account. A custom email for a new account must be unused.
       - When omitted or empty, GitLab generates an address for a new account and the module keeps the address of an existing account.
       - GitLab can require confirmation of a custom email address. Until confirmation, a repeat update may still report C(changed=true).
-    default: ""
     type: str
   state:
     description:
       - The service account should be present.
     default: present
     type: str
-    choices: ["present"]
+    choices: ["present", "absent"]
 """
 
 EXAMPLES = r"""
 - name: "Create GitLab Service Account"
-  community.general.gitlab_instance_sa:
+  community.general.gitlab_instance_service_account:
     api_url: https://gitlab.example.com/
     api_token: "{{ access_token }}"
     name: SA Name
@@ -72,7 +69,7 @@ EXAMPLES = r"""
     state: present
 
 - name: "Update SA email"
-  community.general.gitlab_instance_sa:
+  community.general.gitlab_instance_service_account:
     api_url: https://gitlab.example.com/
     api_token: "{{ access_token }}"
     name: SA Name
@@ -81,7 +78,7 @@ EXAMPLES = r"""
     state: present
 
 - name: "Update SA name"
-  community.general.gitlab_instance_sa:
+  community.general.gitlab_instance_service_account:
     api_url: https://gitlab.example.com/
     api_token: "{{ access_token }}"
     name: SA Name 2
@@ -142,6 +139,21 @@ class GitLabServiceAccount:
             message = f"{result['unconfirmed_email']} should be confirmed"
         self._module.exit_json(changed=True, result=f"{message}")
 
+    def delete_service_account(self, service_account_username):
+        service_account_id = self.get_service_account_id(service_account_username)
+        if not self._module.check_mode:
+            try:
+                self._gitlab.users.delete(service_account_id)
+                self._module.exit_json(changed=True, result=f"Successfully deleted username {service_account_username}")
+            except Exception as e:
+                self._module.exit_json(changed=False, result=f"Username {service_account_username} does not exist or already deleted")
+
+
+    def get_service_account_id(self, service_account_username):
+        for sa in self.service_account_list:
+            if sa.username == service_account_username:
+                return sa.id
+
     def service_account_exists(self, service_account):
         username = service_account["username"]
         email = service_account["email"]
@@ -170,7 +182,7 @@ def main():
             name=dict(type="str", default=""),
             username=dict(type="str", default=""),
             email=dict(type="str", default=""),
-            state=dict(type="str", default="present", choices=["present"]),
+            state=dict(type="str", default="present", choices=["present", "absent"]),
         )
     )
 
@@ -181,21 +193,23 @@ def main():
 
     gitlab_instance = gitlab_authentication(module)
 
-    instance_sa_name = module.params["name"]
-    instance_sa_username = module.params["username"].lower()
-    instance_sa_email = module.params["email"]
+    instance_service_account_name = module.params["name"]
+    instance_service_account_username = module.params["username"].lower()
+    instance_service_account_email = module.params["email"]
     state = module.params["state"]
 
-    gitlab_instance_sa = GitLabServiceAccount(module, gitlab_instance)
+    gitlab_instance_service_account = GitLabServiceAccount(module, gitlab_instance)
 
     if state == "present":
-        gitlab_instance_sa.create_or_update_service_account(
+        gitlab_instance_service_account.create_or_update_service_account(
             {
-                "name": instance_sa_name,
-                "email": instance_sa_email,
-                "username": instance_sa_username,
+                "name": instance_service_account_name,
+                "email": instance_service_account_email,
+                "username": instance_service_account_username,
             }
         )
+    if state == "absent":
+        gitlab_instance_service_account.delete_service_account(instance_service_account_username)
 
 
 if __name__ == "__main__":
