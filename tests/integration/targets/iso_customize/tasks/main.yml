@@ -22,6 +22,8 @@
     src_files:
       - "{{ test_dir }}/test01.cfg"
       - "{{ test_dir }}/test02.cfg"
+      - "{{ test_dir }}/empty01.cfg"
+      - "{{ test_dir }}/empty02.cfg"
     dest_iso: "{{ test_dir }}/test.iso"
     interchange_level: 3
 
@@ -34,6 +36,8 @@
     src_files:
       - "{{ test_dir }}/test01.cfg"
       - "{{ test_dir }}/test02.cfg"
+      - "{{ test_dir }}/empty01.cfg"
+      - "{{ test_dir }}/empty02.cfg"
     dest_iso: "{{ test_dir }}/test.iso"
     rock_ridge: "1.09"
 
@@ -46,6 +50,8 @@
     src_files:
       - "{{ test_dir }}/test01.cfg"
       - "{{ test_dir }}/test02.cfg"
+      - "{{ test_dir }}/empty01.cfg"
+      - "{{ test_dir }}/empty02.cfg"
     dest_iso: "{{ test_dir }}/test.iso"
     interchange_level: 3
     joliet: 3
@@ -60,6 +66,8 @@
     src_files:
       - "{{ test_dir }}/test01.cfg"
       - "{{ test_dir }}/test02.cfg"
+      - "{{ test_dir }}/empty01.cfg"
+      - "{{ test_dir }}/empty02.cfg"
     dest_iso: "{{ test_dir }}/test.iso"
     udf: true
 
