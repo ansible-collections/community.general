@@ -81,6 +81,23 @@ options:
     description:
       - List of physical volumes (for example V(/dev/sda, /dev/sdb)).
       - It is not used when shrinking the logical volume, because C(lvreduce) does not accept physical volumes.
+  stripes:
+    type: int
+    description:
+      - The number of stripes, according to lvcreate(8) and lvextend(8) C(--stripes).
+      - Used when creating or extending the logical volume. It is not used when shrinking the logical volume.
+      - It only applies to the space allocated by the module. It does not change the layout of the space already allocated
+        to the logical volume.
+    version_added: 14.2.0
+  stripe_size:
+    type: str
+    description:
+      - The size of each stripe, according to lvcreate(8) and lvextend(8) C(--stripesize), by default in kilobytes or
+        optionally with one of [kKmMgGtTpPeE] units, for example V(64k).
+      - Used when creating or extending the logical volume. It is not used when shrinking the logical volume.
+      - It only applies to the space allocated by the module. It does not change the layout of the space already allocated
+        to the logical volume.
+    version_added: 14.2.0
   thinpool:
     type: str
     description:
@@ -171,6 +188,22 @@ EXAMPLES = r"""
     vg: firefly
     lv: test
     size: +512M
+
+- name: Create a logical volume of 512m striped over 2 physical volumes
+  community.general.lvol:
+    vg: firefly
+    lv: test
+    size: 512
+    stripes: 2
+    stripe_size: 64k
+
+- name: Extend a striped logical volume, keeping the same stripes
+  community.general.lvol:
+    vg: firefly
+    lv: test
+    size: +512M
+    stripes: 2
+    stripe_size: 64k
 
 - name: Extend the logical volume to take all remaining space of the PVs and resize the underlying filesystem
   community.general.lvol:
@@ -313,7 +346,7 @@ def get_lvm_version(module):
 def _run_resize(module, is_extend, lvextend, lvreduce, size_opt, size_value, resizefs, lv_name, pvs):
     size_key = f"size_{size_opt}"
     if is_extend:
-        with lvextend(f"test resizefs {size_key} lv pvs") as ctx:
+        with lvextend(f"test resizefs {size_key} stripes stripe_size lv pvs") as ctx:
             return ctx.run(test=module.check_mode, resizefs=resizefs, **{size_key: size_value}, lv=[lv_name], pvs=pvs)
     else:
         with lvreduce(f"test force resizefs {size_key} lv") as ctx:
@@ -338,6 +371,8 @@ def main():
             resizefs=dict(type="bool", default=False),
             thinpool=dict(type="str"),
             pool_metadata_size=dict(type="str"),
+            stripes=dict(type="int"),
+            stripe_size=dict(type="str"),
         ),
         supports_check_mode=True,
         required_one_of=(["lv", "thinpool"],),
@@ -496,7 +531,7 @@ def main():
             size_value = f"{size}{size_unit}"
             if snapshot is not None:
                 if size_opt == "l":
-                    with lvcreate("test yes size_l is_snapshot lv opts vg") as ctx:
+                    with lvcreate("test yes size_l is_snapshot lv stripes stripe_size opts vg") as ctx:
                         rc, dummy, err = ctx.run(
                             test=module.check_mode,
                             yes=use_yes,
@@ -507,7 +542,7 @@ def main():
                             vg=[f"{vg}/{lv}"],
                         )
                 else:
-                    with lvcreate("test yes size_L is_snapshot lv opts vg") as ctx:
+                    with lvcreate("test yes size_L is_snapshot lv stripes stripe_size opts vg") as ctx:
                         rc, dummy, err = ctx.run(
                             test=module.check_mode,
                             yes=use_yes,
@@ -521,7 +556,7 @@ def main():
                 if lv:
                     if size_opt == "l":
                         module.fail_json(changed=False, msg="Thin volume sizing with percentage not supported.")
-                    with lvcreate("test yes lv size_V opts thin vg") as ctx:
+                    with lvcreate("test yes lv size_V stripes stripe_size opts thin vg") as ctx:
                         rc, dummy, err = ctx.run(
                             test=module.check_mode,
                             yes=use_yes,
@@ -532,7 +567,7 @@ def main():
                         )
                 else:
                     if size_opt == "l":
-                        with lvcreate("test yes size_l opts pool_metadata_size thin vg pvs") as ctx:
+                        with lvcreate("test yes size_l stripes stripe_size opts pool_metadata_size thin vg pvs") as ctx:
                             rc, dummy, err = ctx.run(
                                 test=module.check_mode,
                                 yes=use_yes,
@@ -542,7 +577,7 @@ def main():
                                 pvs=pvs,
                             )
                     else:
-                        with lvcreate("test yes size_L opts pool_metadata_size thin vg pvs") as ctx:
+                        with lvcreate("test yes size_L stripes stripe_size opts pool_metadata_size thin vg pvs") as ctx:
                             rc, dummy, err = ctx.run(
                                 test=module.check_mode,
                                 yes=use_yes,
@@ -553,7 +588,7 @@ def main():
                             )
             else:
                 if size_opt == "l":
-                    with lvcreate("test yes lv size_l opts vg pvs") as ctx:
+                    with lvcreate("test yes lv size_l stripes stripe_size opts vg pvs") as ctx:
                         rc, dummy, err = ctx.run(
                             test=module.check_mode,
                             yes=use_yes,
@@ -563,7 +598,7 @@ def main():
                             pvs=pvs,
                         )
                 else:
-                    with lvcreate("test yes lv size_L opts vg pvs") as ctx:
+                    with lvcreate("test yes lv size_L stripes stripe_size opts vg pvs") as ctx:
                         rc, dummy, err = ctx.run(
                             test=module.check_mode,
                             yes=use_yes,

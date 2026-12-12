@@ -18,6 +18,8 @@
   block:
     - ansible.builtin.import_tasks: setup.yml
 
+    - ansible.builtin.import_tasks: test_stripes.yml
+
     - ansible.builtin.import_tasks: test_thinpool.yml
 
     - ansible.builtin.import_tasks: test_pvs.yml
