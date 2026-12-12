@@ -1,0 +1,2 @@
+bugfixes:
+  - json_patch, json_patch_recipe, json_diff filter plugins - fix the cryptic deprecation warning caused by passing the _Ansible* types to the underlying ``jsonpatch`` library (https://github.com/ansible-collections/community.general/issues/13522, https://github.com/ansible-collections/community.general/pull/13535).
