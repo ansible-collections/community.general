@@ -1,0 +1,2 @@
+bugfixes:
+  - jira - do not require ``attachment.filename`` to exist when ``attachment.content`` is provided (https://github.com/ansible-collections/community.general/issues/10819, https://github.com/ansible-collections/community.general/pull/13507).
