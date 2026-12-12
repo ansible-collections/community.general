@@ -3,12 +3,6 @@
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-- name: Add a line to the file test02.cfg and make sure it succeed
-  ansible.builtin.lineinfile:
-    path: "{{ test_dir }}/test02.cfg"
-    regexp: "^test"
-    line: "test"
-
 - name: "Customize ISO file: add file, delete file and change file"
   community.general.iso_customize:
     src_iso: "{{ test_dir }}/test.iso"
@@ -18,8 +12,10 @@
     add_files:
       - src_file: "{{ test_dir }}/test01.cfg"
         dest_file: "/preseed/ubuntu.seed"
-      - src_file: "{{ test_dir }}/test02.cfg"
+      - src_file: "{{ test_dir }}/replacement.cfg"
         dest_file: "/test02.cfg"
+      - src_file: "{{ test_dir }}/replacement.cfg"
+        dest_file: "/empty01.cfg"
 
 - ansible.builtin.include_tasks: iso_mount.yml
   vars:
@@ -64,14 +60,23 @@
     msg: "Failed to replace the file test02.cfg"
   when: file_contents != "test"
 
+- name: Check the empty file empty01.cfg is replaced
+  ansible.builtin.stat:
+    path: "{{ mount_root_dir }}/empty01.cfg"
+  register: check_replaced_empty_file
+
+- name: Check the empty file empty02.cfg is kept
+  ansible.builtin.stat:
+    path: "{{ mount_root_dir }}/empty02.cfg"
+  register: check_kept_empty_file
+
+- ansible.builtin.assert:
+    that:
+      - check_replaced_empty_file.stat.size > 0
+      - check_kept_empty_file.stat.exists
+
 - name: Umount ISO
   ansible.posix.mount:
     path: "{{ mount_root_dir }}"
     fstab: "{{ test_dir }}/temp.fstab"
     state: unmounted
-
-- name: Delete line of file test02.cfg
-  ansible.builtin.lineinfile:
-    path: "{{ test_dir }}/test02.cfg"
-    regexp: "test"
-    state: absent

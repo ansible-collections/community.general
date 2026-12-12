@@ -64,9 +64,7 @@ options:
         type: str
         required: true
 notes:
-  - The function C(add_file) in pycdlib is designed to overwrite the existing file in ISO with type ISO9660 / Rock Ridge 1.12
-    / Joliet / UDF. But it does not overwrite the existing file in ISO with Rock Ridge 1.09 / 1.10. So we take workaround
-    "delete the existing file and then add file for ISO with Rock Ridge".
+  - When a file in O(add_files) already exists in the ISO file, it is removed before the new file is added.
 """
 
 EXAMPLES = r"""
@@ -206,21 +204,22 @@ def iso_add_file(module, opened_iso, iso_type, src_file, dest_file):
         iso_add_dirs(module, opened_iso, iso_type, file_dir)
 
     try:
+        # pycdlib does not overwrite existing files: remove the file from each tree it is added to below,
+        # one link at a time, since rm_file() handles zero-byte files differently across pycdlib versions.
+        if iso_check_file_exists(opened_iso, dest_file):
+            opened_iso.rm_hard_link(iso_path=file_in_iso_path)
+            if iso_type == "joliet":
+                opened_iso.rm_hard_link(joliet_path=dest_file)
+            elif iso_type == "udf":
+                opened_iso.rm_hard_link(udf_path=dest_file)
+
         if iso_type == "iso9660":
             opened_iso.add_file(file_local, iso_path=file_in_iso_path)
         elif iso_type == "rr":
-            # For ISO with Rock Ridge 1.09 / 1.10, it won't overwrite the existing file
-            # So we take workaround here: delete the existing file and then add file
-            if iso_check_file_exists(opened_iso, dest_file):
-                opened_iso.rm_file(iso_path=file_in_iso_path)
             opened_iso.add_file(file_local, iso_path=file_in_iso_path, rr_name=file_name)
         elif iso_type == "joliet":
             opened_iso.add_file(file_local, iso_path=file_in_iso_path, joliet_path=dest_file)
         elif iso_type == "udf":
-            # For ISO with UDF, it won't always succeed to overwrite the existing file
-            # So we take workaround here: delete the existing file and then add file
-            if iso_check_file_exists(opened_iso, dest_file):
-                opened_iso.rm_file(udf_path=dest_file)
             opened_iso.add_file(file_local, iso_path=file_in_iso_path, udf_path=dest_file)
     except Exception as err:
         msg = f"Failed to add local file {file_local} to ISO with error: {err}"
