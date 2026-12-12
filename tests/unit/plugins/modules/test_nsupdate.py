@@ -289,6 +289,36 @@ def test_no_change_when_record_matches(mocker, run_module):
     assert result["changed"] is False
 
 
+def test_modifies_ns_record_with_relative_record(mocker, run_module):
+    """The existing NS records are looked up by FQDN when record is relative to zone."""
+    fqdn = dns.name.from_text("ansible.example.org.")
+    rcodes = [dns.rcode.NOERROR, dns.rcode.NXRRSET, dns.rcode.NOERROR]
+    updates = []
+
+    def route(query, *args, **kwargs):
+        if isinstance(query, dns.update.Update):
+            updates.append(query)
+            return make_update_response(query, rcodes.pop(0))
+        response = dns.message.make_response(query)
+        if query.question[0].name != fqdn:
+            response.set_rcode(dns.rcode.REFUSED)
+            return response
+        rrset = response.find_rrset(dns.message.ANSWER, fqdn, dns.rdataclass.IN, dns.rdatatype.NS, create=True)
+        rrset.add(dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.NS, "ns1.example.org."), ttl=3600)
+        return response
+
+    mocker.patch("dns.query.tcp", side_effect=route)
+    result = run_module({**BASE_PARAMS, "type": "NS", "value": ["ns2.example.org."]})
+
+    assert not result.get("failed"), result
+    assert result["changed"] is True
+    update = updates[-1]
+    deleted = [rrset for rrset in update.update if rrset.deleting == dns.rdataclass.NONE]
+    assert [rd.target.derelativize(update.origin).to_text() for rrset in deleted for rd in rrset] == [
+        "ns1.example.org."
+    ]
+
+
 # ---------------------------------------------------------------------------
 # state=absent
 # ---------------------------------------------------------------------------
