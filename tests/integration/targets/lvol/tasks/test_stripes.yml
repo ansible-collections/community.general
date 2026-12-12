@@ -1,0 +1,53 @@
+---
+# Copyright (c) 2026, Alexei Znamensky
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Create striped logical volume (teststriped)
+  community.general.lvol:
+    vg: testvg1
+    lv: teststriped
+    size: 8m
+    stripes: 2
+    stripe_size: 64k
+  register: stripes_create_result
+
+- name: Create striped logical volume (teststriped) again
+  community.general.lvol:
+    vg: testvg1
+    lv: teststriped
+    size: 8m
+    stripes: 2
+    stripe_size: 64k
+  register: stripes_create_again_result
+
+- name: Extend striped logical volume (teststriped)
+  community.general.lvol:
+    vg: testvg1
+    lv: teststriped
+    size: 16m
+    stripes: 2
+    stripe_size: 64k
+  register: stripes_extend_result
+
+- name: Get segments of logical volume (teststriped)
+  ansible.builtin.command: lvs --segments --noheadings -o stripes,stripe_size --units k --nosuffix testvg1/teststriped
+  register: stripes_segments_result
+  changed_when: false
+
+- name: Assert striped logical volume (teststriped) created and extended
+  ansible.builtin.assert:
+    that:
+      - stripes_create_result is changed
+      - stripes_create_again_result is not changed
+      - stripes_extend_result is changed
+      - stripes_segments_result.stdout_lines | length > 0
+      - stripes_segments_result.stdout_lines | map('split') | map('first') | unique == ['2']
+      - stripes_segments_result.stdout_lines | map('split') | map('last') | map('float') | unique == [64.0]
+
+- name: Remove striped logical volume (teststriped)
+  community.general.lvol:
+    vg: testvg1
+    lv: teststriped
+    state: absent
+    force: true
