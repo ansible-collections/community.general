@@ -64,18 +64,6 @@ def run_module(capfd, args):
     "existing, args, expect_deprecation",
     [
         pytest.param(
-            [FakeDNSRecord("www", "A", "192.0.2.1")],
-            dict(record="www", type="CNAME", value="target.example.com"),
-            True,
-            id="cname_over_a",
-        ),
-        pytest.param(
-            [FakeDNSRecord("www", "CNAME", "target.example.com")],
-            dict(record="www", type="AAAA", value="2001:db8::1"),
-            True,
-            id="aaaa_over_cname",
-        ),
-        pytest.param(
             [FakeDNSRecord("www", "CNAME", "old.example.com")],
             dict(record="www", type="CNAME", value="target.example.com"),
             True,
@@ -88,22 +76,22 @@ def run_module(capfd, args):
             id="cname_replaced_with_solo",
         ),
         pytest.param(
-            [FakeDNSRecord("www", "CNAME", "old.example.com"), FakeDNSRecord("www", "TXT", "foo")],
-            dict(record="www", type="CNAME", value="target.example.com", solo=True),
-            True,
-            id="cname_with_solo_over_txt",
-        ),
-        pytest.param(
-            [FakeDNSRecord("mail", "A", "192.0.2.1")],
+            [FakeDNSRecord("mail", "CNAME", "old.example.com")],
             dict(record="www", type="CNAME", value="target.example.com"),
             False,
             id="cname_other_name",
         ),
         pytest.param(
             [FakeDNSRecord("www", "A", "192.0.2.1")],
-            dict(record="www", type="A", value="192.0.2.2"),
+            dict(record="www", type="CNAME", value="target.example.com"),
             False,
-            id="a_over_a",
+            id="cname_over_a",
+        ),
+        pytest.param(
+            [FakeDNSRecord("www", "CNAME", "target.example.com")],
+            dict(record="www", type="AAAA", value="2001:db8::1"),
+            False,
+            id="aaaa_over_cname",
         ),
     ],
 )
@@ -120,7 +108,7 @@ def test_cname_conflict_on_add(capfd, api, deprecate, existing, args, expect_dep
 
 
 def test_cname_conflict_check_mode(capfd, api, deprecate):
-    api.dns_records.return_value = [FakeDNSRecord("www", "A", "192.0.2.1")]
+    api.dns_records.return_value = [FakeDNSRecord("www", "CNAME", "old.example.com")]
 
     result = run_module(capfd, dict(record="www", type="CNAME", value="target.example.com", _ansible_check_mode=True))
 
@@ -131,7 +119,7 @@ def test_cname_conflict_check_mode(capfd, api, deprecate):
 
 def test_existing_conflict_not_reported(capfd, api, deprecate):
     api.dns_records.return_value = [
-        FakeDNSRecord("www", "A", "192.0.2.1"),
+        FakeDNSRecord("www", "CNAME", "old.example.com"),
         FakeDNSRecord("www", "CNAME", "target.example.com"),
     ]
 
