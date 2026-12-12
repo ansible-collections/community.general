@@ -757,6 +757,9 @@ class TestParted(ModuleTestCase):
         ("50%", "KiB", 2097152, (1048575, 10485)),
         ("33%", "KiB", 2097152, (692060, 10485)),
         ("1%", "KiB", 1000000, (10000, 4999)),
+        # 1% of the disk is a power of 2 bytes (2**29), parted still treats % as approximate
+        ("100%", "KiB", 104857600, (104857600, 524287)),
+        ("50%", "KiB", 104857600, (52428800, 524287)),
         ("-1s", "KiB", 2097152, (2097151, 0)),
         ("-10MiB", "KiB", 2097152, (2076671, 0)),
         ("-100", "MB", 2097152, (1901840, 976)),
@@ -786,3 +789,11 @@ def test_get_partition_sectors(mocker, output, number, expected):
     module.run_command.assert_called_once_with(
         ["/sbin/parted", "-s", "-m", "/dev/sdb", "--", "unit", "s", "print", "free"]
     )
+
+
+def test_get_end_location_full_disk_percent_needs_no_resize():
+    # 50 GiB disk with 512-byte sectors: the partition already ends on the last sector
+    disk_length = 104857600
+    max_end = current_end = disk_length - 1
+    desired_end, radius = get_end_location("100%", "KiB", disk_length, 512)
+    assert not (desired_end - radius > max_end or min(desired_end, max_end) != current_end)
