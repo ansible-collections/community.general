@@ -1,0 +1,2 @@
+bugfixes:
+  - qubes connection plugin - pass ``--no-gui`` to ``qvm-run`` so commands do not wait for a broken AppVM GUI session (https://github.com/QubesOS/qubes-issues/issues/11268, https://github.com/ansible-collections/community.general/pull/13485).
