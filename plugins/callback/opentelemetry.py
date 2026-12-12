@@ -408,9 +408,9 @@ class OpenTelemetrySource:
     def add_attributes_for_service_map_if_possible(self, span, task_data: TaskData) -> None:
         """Update the span attributes with the service that the task interacted with, if possible."""
 
-        redacted_url = mask_secret_values(self.parse_and_redact_url_if_possible(task_data.args))
+        redacted_url = self.parse_and_redact_url_if_possible(task_data.args)
         if redacted_url:
-            span.set_attribute("http.url", redacted_url.geturl())
+            span.set_attribute("http.url", mask_secret_values(redacted_url.geturl()))
 
     @staticmethod
     def parse_and_redact_url_if_possible(args):
