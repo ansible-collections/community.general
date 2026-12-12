@@ -12,4 +12,4 @@ source virtualenv.sh
 
 pip install jsonpatch
 
-ANSIBLE_ROLES_PATH=../ ansible-playbook runme.yml "$@"
+ANSIBLE_ROLES_PATH=../ ansible-playbook --vault-password-file password runme.yml "$@"

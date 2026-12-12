@@ -4,5 +4,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 - hosts: localhost
+  vars_files:
+    - vaulted_vars.yml
   roles:
     - { role: filter_json_patch }

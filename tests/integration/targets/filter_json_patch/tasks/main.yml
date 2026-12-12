@@ -21,6 +21,11 @@
             community.general.json_patch("add", "/bar/baz", "qux")
           ==
           {"foo": {"one": 1}, "bar": {"baz": "qux", "two": 2}}
+      - > # Insert a new vaulted key into a dictionary
+          dict_input |
+            community.general.json_patch("add", "/bar/bam", vaulted_string)
+          ==
+          {"foo": {"one": 1}, "bar": {"bam": "bar", "two": 2}}
       - > # Input is a string
           '{ "foo": { "one": 1 }, "bar": { "two": 2 } }' |
             community.general.json_patch("add", "/bar/baz", "qux")
@@ -88,7 +93,7 @@
           input |
             community.general.json_patch_recipe(operations)
           ==
-          {"bar":[2],"bax":1,"bay":1,"baz":[10,20,30]}
+          {"bar":[2],"bax":1,"bay":1,"baz":[10,20,30],"bam":"bar"}
   vars:
     input: {}
     operations:
@@ -98,6 +103,9 @@
       - op: 'add'
         path: '/bar'
         value: []
+      - op: 'add'
+        path: '/bam'
+        value: "{{ vaulted_string }}"
       - op: 'add'
         path: '/bar/-'
         value: 2
@@ -128,16 +136,31 @@
             sort(attribute='path')
           in [expected_1, expected_2]
   vars:
-    input: {"foo": 1, "bar":{"baz": 2}, "baw": [1, 2, 3], "hello": "day"}
-    target: {"foo": 1, "bar": {"baz": 2}, "baw": [1, 3], "baq": {"baz": 2}, "hello": "night"}
+    input:
+      foo: 1
+      bar: {"baz": 2}
+      baw: [1, 2, 3]
+      hello: "day"
+      ban: "{{ vaulted_string }}-remove"
+    target:
+      foo: 1
+      bar: {"baz": 2}
+      baw: [1, 3]
+      baq: {"baz": "{{ vaulted_string }}"}
+      hello: "night"
+      bam: "{{ vaulted_string }}"
     expected_1:
       # Older jsonpatch version
-      - {"op": "add", "path": "/baq", "value": {"baz": 2}}
+      - {"op": "add", "path": "/bam", "value": "bar"}
+      - {"op": "remove", "path": "/ban"}
+      - {"op": "add", "path": "/baq", "value": {"baz": "bar"}}
       - {"op": "remove", "path": "/baw/1"}
       - {"op": "replace", "path": "/hello", "value": "night"}
     expected_2:
       # Newer jsonpatch version
-      - {"op": "add", "path": "/baq", "value": {"baz": 2}}
+      - {"op": "add", "path": "/bam", "value": "bar"}
+      - {"op": "remove", "path": "/ban"}
+      - {"op": "add", "path": "/baq", "value": {"baz": "bar"}}
       - {"op": "remove", "path": "/baw/1"}
       - {"op": "move", "path": "/baw/1", "from": "/baw/2"}
       - {"op": "replace", "path": "/hello", "value": "night"}
