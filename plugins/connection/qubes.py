@@ -78,7 +78,7 @@ class Connection(ConnectionBase):
         local_cmd = []
 
         # For dom0
-        local_cmd.extend(["qvm-run", "--pass-io", "--service"])
+        local_cmd.extend(["qvm-run", "--no-gui", "--pass-io", "--service"])
         if self.user != "user":
             # Means we have a remote_user value
             local_cmd.extend(["-u", self.user])
@@ -141,7 +141,7 @@ class Connection(ConnectionBase):
         display.vvv(f"FETCH {in_path} TO {out_path}", host=self._remote_vmname)
 
         # We are running in dom0
-        cmd_args_list = ["qvm-run", "--pass-io", self._remote_vmname, f"cat {in_path}"]
+        cmd_args_list = ["qvm-run", "--no-gui", "--pass-io", self._remote_vmname, f"cat {in_path}"]
         with open(out_path, "wb") as fobj:
             p = subprocess.Popen(cmd_args_list, shell=False, stdout=fobj)
             p.communicate()
