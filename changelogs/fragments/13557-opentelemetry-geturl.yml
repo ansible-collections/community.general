@@ -1,0 +1,2 @@
+bugfixes:
+  - opentelemetry callback plugin - fix ``'list' object has no attribute 'geturl'`` error for tasks with URL arguments, which caused the trace to be cut off (https://github.com/ansible-collections/community.general/issues/13540, https://github.com/ansible-collections/community.general/pull/13557).
