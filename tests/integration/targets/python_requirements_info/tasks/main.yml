@@ -12,7 +12,7 @@
   ansible.builtin.pip:
     name: setuptools
     state: present
-  when: ansible_facts.distribution == 'MacOSX' and ansible_facts.distribution_version is version('15', '>=')
+  when: ansible_facts.distribution == 'MacOSX'
 
 - name: run python_requirements_info module
   community.general.python_requirements_info:
