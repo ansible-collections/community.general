@@ -51,7 +51,7 @@ def to_time_unit(human_time, unit="ms", **kwargs):
         return 0
 
     unit_to_short_form = UNIT_TO_SHORT_FORM
-    unit_factors = UNIT_FACTORS
+    unit_factors = UNIT_FACTORS.copy()
 
     unit = unit_to_short_form.get(unit.rstrip("s"), unit)
     if unit not in unit_factors:
