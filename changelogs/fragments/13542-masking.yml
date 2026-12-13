@@ -1,0 +1,2 @@
+bugfixes:
+  - "module utils - fix issue in module util that is currently not reachable from the collection's public API (https://github.com/ansible-collections/community.general/pull/13542)."
