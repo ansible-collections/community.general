@@ -70,6 +70,7 @@
       - "('1year' | community.general.to_months | int) == 12"
       - "('5years' | community.general.to_months(month=30, year=360)) == 60"
       - "('1years' | community.general.to_months(month=2, year=34)) == 17"
+      - "('1years' | community.general.to_months | int) == 12"
 
 - name: test to_years filter
   ansible.builtin.assert:
