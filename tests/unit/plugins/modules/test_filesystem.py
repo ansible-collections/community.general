@@ -157,3 +157,42 @@ def test_main_exfat_resize_is_not_supported(tmp_path, monkeypatch, patch_ansible
 
     assert "does not support resizing exfat" in result["msg"]
     assert not any(command[0] == "mkfs.exfat" for command in commands)
+
+
+def test_main_exfat_absent_wipes_nested_dos(tmp_path, monkeypatch, patch_ansible_module_uthelper):
+    image = tmp_path / "exfat.img"
+    image.touch()
+
+    result, commands = run_main_exfat(
+        monkeypatch, patch_ansible_module_uthelper, "exfat", dev=str(image), state="absent"
+    )
+
+    assert result["changed"] is True
+    assert [command for command in commands if command[0] == "wipefs"] == [
+        ["wipefs", "--all", str(image)],
+        ["wipefs", "--all", "--force", "--types", "dos", str(image)],
+    ]
+
+
+def test_main_exfat_absent_check_mode_wipes_nothing(tmp_path, monkeypatch, patch_ansible_module_uthelper):
+    image = tmp_path / "exfat.img"
+    image.touch()
+
+    result, commands = run_main_exfat(
+        monkeypatch, patch_ansible_module_uthelper, "exfat", dev=str(image), state="absent", _ansible_check_mode=True
+    )
+
+    assert result["changed"] is True
+    assert not any(command[0] == "wipefs" for command in commands)
+
+
+def test_main_absent_other_filesystem_is_not_forced(tmp_path, monkeypatch, patch_ansible_module_uthelper):
+    image = tmp_path / "ext4.img"
+    image.touch()
+
+    result, commands = run_main_exfat(
+        monkeypatch, patch_ansible_module_uthelper, "ext4", dev=str(image), state="absent"
+    )
+
+    assert result["changed"] is True
+    assert [command for command in commands if command[0] == "wipefs"] == [["wipefs", "--all", str(image)]]
