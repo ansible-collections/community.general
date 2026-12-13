@@ -1,0 +1,2 @@
+minor_changes:
+  - filetree lookup plugin - add ``path_resolution`` option to search the same paths as other lookups, ignoring the current working directory (https://github.com/ansible-collections/community.general/issues/9896, https://github.com/ansible-collections/community.general/pull/13567).
