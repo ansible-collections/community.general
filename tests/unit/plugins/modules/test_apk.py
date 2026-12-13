@@ -176,3 +176,51 @@ def test_allow_untrusted(mocker, tmp_path, allow_untrusted, expected):
         with pytest.raises(AnsibleExitJson):
             apk.main()
     assert run_command.call_args.args[0] == expected
+
+
+@pytest.mark.parametrize("rc", [0, 1])
+def test_remove_installed_package_in_check_mode(mocker, rc):
+    module = mocker.Mock(check_mode=True)
+    module.run_command.side_effect = [
+        (0, "tree-2.2.1-r0", ""),
+        (rc, "(1/1) Purging tree (2.2.1-r0)" if rc == 0 else "", ""),
+    ]
+    module.exit_json.side_effect = SystemExit
+    module.fail_json.side_effect = SystemExit
+
+    with pytest.raises(SystemExit):
+        apk.remove_packages(module, ["/sbin/apk"], ["tree"])
+
+    assert module.run_command.call_args_list == [
+        mock.call(["/sbin/apk", "-v", "info", "--installed", "tree"], check_rc=False),
+        mock.call(["/sbin/apk", "del", "--purge", "--simulate", "tree"], check_rc=False),
+    ]
+    if rc == 0:
+        assert module.exit_json.call_args.kwargs["changed"] is True
+        assert module.exit_json.call_args.kwargs["packages"] == ["tree"]
+    else:
+        module.fail_json.assert_called_once()
+
+
+@pytest.mark.parametrize("remaining", ["", "tree-2.2.1-r0\n"])
+def test_verify_multiple_package_removals(mocker, remaining):
+    module = mocker.Mock(check_mode=False)
+    module.exit_json.side_effect = SystemExit
+    module.fail_json.side_effect = SystemExit
+    module.run_command.side_effect = [
+        (0, "tree-2.2.1-r0", ""),
+        (0, "jq-1.7-r0", ""),
+        (0, "", ""),
+        (1 if remaining else 2, remaining, ""),
+    ]
+
+    with pytest.raises(SystemExit):
+        apk.remove_packages(module, ["/sbin/apk"], ["tree", "jq"])
+
+    assert module.run_command.call_args == mock.call(
+        ["/sbin/apk", "-v", "info", "--installed", "tree", "jq"], check_rc=False
+    )
+    if remaining:
+        module.fail_json.assert_called_once()
+    else:
+        assert module.exit_json.call_args.kwargs["changed"] is True
