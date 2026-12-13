@@ -1,0 +1,56 @@
+# Copyright (c) 2026 Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+---
+anchors:
+  emerge_result: &emerge_result
+    environ: {}
+    rc: 0
+    out: ''
+    err: ''
+test_cases:
+  - id: with_test_deps_unset
+    input:
+      package: '@world'
+    output:
+      changed: false
+      msg: No packages installed.
+    mocks:
+      run_command:
+        - command: [/testbin/emerge, --noreplace, --ask=n, '@world']
+          <<: *emerge_result
+  - id: with_test_deps_true
+    input:
+      package: '@world'
+      with_test_deps: true
+    output:
+      changed: false
+      msg: No packages installed.
+    mocks:
+      run_command:
+        - command: [/testbin/emerge, --noreplace, --with-test-deps, y, --ask=n, '@world']
+          <<: *emerge_result
+  - id: with_test_deps_false
+    input:
+      package: '@world'
+      with_test_deps: false
+    output:
+      changed: false
+      msg: No packages installed.
+    mocks:
+      run_command:
+        - command: [/testbin/emerge, --noreplace, --with-test-deps, n, --ask=n, '@world']
+          <<: *emerge_result
+  - id: with_test_deps_and_withbdeps
+    input:
+      package: '@world'
+      withbdeps: true
+      with_test_deps: true
+    output:
+      changed: false
+      msg: No packages installed.
+    mocks:
+      run_command:
+        - command: [/testbin/emerge, --noreplace, --with-bdeps, y, --with-test-deps, y, --ask=n, '@world']
+          <<: *emerge_result
