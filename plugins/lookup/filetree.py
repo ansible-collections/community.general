@@ -25,6 +25,22 @@ options:
       - A regular expression string to exclude files. Applies to the base name of the file or directory.
     type: str
     version_added: 12.0.0
+  path_resolution:
+    description:
+      - How relative paths in the terms are resolved.
+      - A term that cannot be found produces no entries.
+    type: str
+    choices:
+      legacy:
+        - Search for the parent directory of each term in the C(files/) subdirectory of the role or playbook directory,
+          and in a few other places, including the C(files/) subdirectory of the current working directory.
+        - The result may depend on the directory from which C(ansible-playbook) is executed.
+      search_path:
+        - Search for each term in the same paths as other lookups such as P(ansible.builtin.fileglob#lookup),
+          that is, the role and playbook directories listed in C(ansible_search_path) and their C(files/) subdirectories.
+        - The current working directory is not searched.
+    default: legacy
+    version_added: 14.2.0
 """
 
 EXAMPLES = r"""
@@ -60,6 +76,10 @@ EXAMPLES = r"""
 - name: list all files under web/
   ansible.builtin.debug:
     msg: "{{ lookup('community.general.filetree', 'web/') }}"
+
+- name: list all files under web/, searching only the role and playbook directories
+  ansible.builtin.debug:
+    msg: "{{ lookup('community.general.filetree', 'web/', path_resolution='search_path') }}"
 
 - name: list all files under web/; exclude .git and .node_modules
   ansible.builtin.debug:
@@ -236,11 +256,19 @@ class LookupModule(LookupBase):
         else:
             exclude_pattern = None
 
+        path_resolution = self.get_option("path_resolution")
+
         ret = []
         for term in terms:
-            term_file = os.path.basename(term)
-            dwimmed_path = self._loader.path_dwim_relative(basedir, "files", os.path.dirname(term))
-            path = os.path.join(dwimmed_path, term_file)
+            if path_resolution == "search_path":
+                path = self.find_file_in_search_path(variables or {}, "files", term, ignore_missing=True)
+                if path is None:
+                    display.vvv(f"filetree: '{term}' not found in search path")
+                    continue
+            else:
+                term_file = os.path.basename(term)
+                dwimmed_path = self._loader.path_dwim_relative(basedir, "files", os.path.dirname(term))
+                path = os.path.join(dwimmed_path, term_file)
             display.debug(f"Walking '{path}'")
             for root, dirs, files in os.walk(path, topdown=True):
                 # Filter files and directories using a regular expression
