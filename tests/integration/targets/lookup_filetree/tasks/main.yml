@@ -75,3 +75,23 @@
       - invalid_exclude is failed
       - "'Invalid exclude regular expression' in invalid_exclude.msg"
       - "'temp[1' in invalid_exclude.msg"
+
+- name: Lookup filetree relative to the role with path_resolution=search_path
+  ansible.builtin.set_fact:
+    filetree_search_path: "{{ lookup('community.general.filetree', 'role_tree', path_resolution='search_path') }}"
+
+- name: Verify the tree is found in the role files directory
+  ansible.builtin.assert:
+    that:
+      - filetree_search_path | map(attribute='root') | unique | list == [role_path ~ '/files/role_tree']
+      - filetree_search_path | selectattr('path', 'equalto', 'top.txt') | list | length == 1
+      - filetree_search_path | selectattr('path', 'equalto', 'sub/nested.txt') | list | length == 1
+
+- name: Lookup missing tree with path_resolution=search_path
+  ansible.builtin.set_fact:
+    filetree_search_path_missing: "{{ lookup('community.general.filetree', 'no_such_tree', path_resolution='search_path') }}"
+
+- name: Verify a missing tree produces no entries
+  ansible.builtin.assert:
+    that:
+      - filetree_search_path_missing | length == 0
