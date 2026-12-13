@@ -1,0 +1,2 @@
+minor_changes:
+  - systemd_info - add the ``scope`` option to query the user instance of ``systemd`` (https://github.com/ansible-collections/community.general/issues/10930, https://github.com/ansible-collections/community.general/pull/13512).
