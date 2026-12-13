@@ -124,7 +124,7 @@ class GitLabServiceAccount:
         sa, exist = self.service_account_exists(service_account)
         email = service_account["email"]
         name_changed = exist and sa.name != service_account["name"]
-        email_changed = exist and bool(email) and sa.email != email
+        email_changed = exist and email and sa.email != email
 
         if self._module.check_mode:
             self._module.exit_json(changed=not exist or name_changed or email_changed)
@@ -173,8 +173,8 @@ class GitLabServiceAccount:
 
         matched_account = None
         for sa in self.service_account_list:
-            username_matches = bool(username) and sa.username == username
-            email_matches = bool(email) and sa.email == email
+            username_matches = username and sa.username == username
+            email_matches = email and sa.email == email
             if not (username_matches or email_matches):
                 continue
             if matched_account is not None and matched_account.id != sa.id:
