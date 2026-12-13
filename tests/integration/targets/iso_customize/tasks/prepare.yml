@@ -5,7 +5,7 @@
 
 - name: install pycdlib
   ansible.builtin.pip:
-    name: "pycdlib < 1.23.0"  # TODO, see https://github.com/ansible-collections/community.general/issues/13548
+    name: pycdlib
     extra_args: "-c {{ remote_constraints }}"
 
 - name: Make sure the previous testing sub-directory is deleted
@@ -35,6 +35,19 @@
     line: "aaa"
 
 - name: Create temporary file test02.cfg for testing
+  ansible.builtin.copy:
+    dest: "{{ test_dir }}/test02.cfg"
+    content: "original\n"
+
+- name: Create empty temporary files empty01.cfg and empty02.cfg for testing
   ansible.builtin.file:
-    path: "{{ test_dir }}/test02.cfg"
+    path: "{{ test_dir }}/{{ item }}"
     state: touch
+  loop:
+    - empty01.cfg
+    - empty02.cfg
+
+- name: Create temporary file replacement.cfg for testing
+  ansible.builtin.copy:
+    dest: "{{ test_dir }}/replacement.cfg"
+    content: "test\n"

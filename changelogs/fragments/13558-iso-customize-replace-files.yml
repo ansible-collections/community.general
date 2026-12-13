@@ -1,0 +1,2 @@
+bugfixes:
+  - iso_customize - fix replacing existing files when using pycdlib 1.23.0 or newer (https://github.com/ansible-collections/community.general/issues/13548, https://github.com/ansible-collections/community.general/pull/13558).
