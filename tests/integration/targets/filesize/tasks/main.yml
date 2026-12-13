@@ -31,8 +31,6 @@
 
     - name: Include tasks to test playing with sparse files
       ansible.builtin.include_tasks: sparse.yml
-      when:
-        - not (ansible_facts.os_family == 'Darwin' and ansible_facts.distribution_version is version('11', '<'))
 
     - name: Include tasks to test playing with symlinks
       ansible.builtin.include_tasks: symlinks.yml

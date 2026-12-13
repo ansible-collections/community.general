@@ -43,7 +43,7 @@
       ansible.builtin.user:
         name: systemd-network
         state: present
-      when: ansible_facts.distribution == 'Fedora' and ansible_facts.distribution_major_version|int >= 37
+      when: ansible_facts.distribution == 'Fedora'
 
     - name: setup cloud-init to not probe the cloud platform the tests are running on
       ansible.builtin.copy:

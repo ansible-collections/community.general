@@ -3,13 +3,7 @@
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-- when:
-    # Fedora or RHEL >= 8
-    # This module requires the dnf module which is not available on RHEL 7.
-    - >
-      ansible_facts.distribution == 'Fedora'
-      or (ansible_facts.os_family == 'RedHat' and ansible_facts.distribution != 'Fedora'
-          and ansible_facts.distribution_major_version | int >= 8)
+- when: ansible_facts.os_family == 'RedHat'
   block:
     - ansible.builtin.meta: end_play
       # The module respawns with the system Python, which is no longer supported
@@ -71,11 +65,6 @@
               - baseurl | length > 0
 
     - name: Install test package from Copr
-      when:
-        # Copr does not build new packages for EOL Fedoras.
-        - >
-          not (ansible_facts.distribution == 'Fedora' and
-               ansible_facts.distribution_major_version | int < 35)
       block:
         - name: install test package from the copr
           ansible.builtin.package:
