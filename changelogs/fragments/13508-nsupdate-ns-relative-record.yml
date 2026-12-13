@@ -1,0 +1,2 @@
+bugfixes:
+  - nsupdate - fix ``list index out of range`` error when updating an NS record whose ``record`` is relative to ``zone`` (https://github.com/ansible-collections/community.general/issues/9876, https://github.com/ansible-collections/community.general/pull/13508).
