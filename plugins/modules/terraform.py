@@ -719,7 +719,10 @@ def main():
                 msg="Aborting command because it would destroy some resources. "
                 "Consider switching the 'check_destroy' to false to suppress this error"
             )
-        if state != "planned":
+        if state == "planned":
+            # terraform plan -detailed-exitcode exits with 2 when the plan has changes
+            changed = needs_application
+        else:
             # The plan was built from state_file, so the apply must use the same state.
             command.extend(_state_args(module, state_file))
             command.append(plan_file)
