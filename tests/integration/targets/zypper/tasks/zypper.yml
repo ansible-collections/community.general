@@ -491,12 +491,11 @@
       - zypper_rm is failed
       - zypper_rm.msg.startswith('Can not remove via URL.')
 
-# Leap 16 has no update_test pattern
+# Leap has no update_test pattern
 - name: set test pattern
   ansible.builtin.set_fact:
     zypper_test_pattern: >-
-      {{ 'sw_management' if ansible_facts.distribution == 'openSUSE Leap'
-         and ansible_facts.distribution_major_version is version('16', '>=') else 'update_test' }}
+      {{ 'sw_management' if ansible_facts.distribution == 'openSUSE Leap' else 'update_test' }}
 
 - name: remove test pattern
   community.general.zypper:

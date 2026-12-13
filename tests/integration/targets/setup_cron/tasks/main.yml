@@ -8,68 +8,65 @@
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-- when:
-    - not (ansible_facts.os_family == 'Alpine' and ansible_facts.distribution_version is version('3.15', '<'))  # TODO
+- name: Include distribution specific variables
+  ansible.builtin.include_vars: '{{ lookup(''first_found'', search) }}'
+  vars:
+    search:
+      files:
+        - '{{ ansible_facts.distribution | lower }}.yml'
+        - '{{ ansible_facts.os_family | lower }}.yml'
+        - '{{ ansible_facts.system | lower }}.yml'
+        - default.yml
+      paths:
+        - vars
+- name: install cron package
+  ansible.builtin.package:
+    name: '{{ cron_pkg }}'
+  when: (cron_pkg | default(false, true)) is truthy
+  register: cron_package_installed
+  until: cron_package_installed is success
+- when: (faketime_pkg | default(false, true)) is truthy
   block:
-    - name: Include distribution specific variables
-      ansible.builtin.include_vars: '{{ lookup(''first_found'', search) }}'
-      vars:
-        search:
-          files:
-            - '{{ ansible_facts.distribution | lower }}.yml'
-            - '{{ ansible_facts.os_family | lower }}.yml'
-            - '{{ ansible_facts.system | lower }}.yml'
-            - default.yml
-          paths:
-            - vars
-    - name: install cron package
+    - name: install cron and faketime packages
       ansible.builtin.package:
-        name: '{{ cron_pkg }}'
-      when: (cron_pkg | default(false, true)) is truthy
-      register: cron_package_installed
-      until: cron_package_installed is success
-    - when: (faketime_pkg | default(false, true)) is truthy
+        name: '{{ faketime_pkg }}'
+      register: faketime_package_installed
+      until: faketime_package_installed is success
+    - name: Find libfaketime path
+      ansible.builtin.shell: '{{ list_pkg_files }} {{ faketime_pkg }} | grep -F libfaketime.so.1'
+      register: libfaketime_path
+    - when: ansible_facts.service_mgr == 'systemd'
       block:
-        - name: install cron and faketime packages
-          ansible.builtin.package:
-            name: '{{ faketime_pkg }}'
-          register: faketime_package_installed
-          until: faketime_package_installed is success
-        - name: Find libfaketime path
-          ansible.builtin.shell: '{{ list_pkg_files }} {{ faketime_pkg }} | grep -F libfaketime.so.1'
-          register: libfaketime_path
-        - when: ansible_facts.service_mgr == 'systemd'
-          block:
-            - name: create directory for cron drop-in file
-              ansible.builtin.file:
-                path: /etc/systemd/system/{{ cron_service }}.service.d
-                state: directory
-                owner: root
-                group: root
-                mode: '0755'
-            - name: Use faketime with cron service
-              ansible.builtin.copy:
-                content: '[Service]
-
-                  Environment=LD_PRELOAD={{ libfaketime_path.stdout_lines[0].strip() }}
-
-                  Environment="FAKETIME=+0y x10"
-
-                  Environment=RANDOM_DELAY=0'
-                dest: /etc/systemd/system/{{ cron_service }}.service.d/faketime.conf
-                owner: root
-                group: root
-                mode: '0644'
-        - when: ansible_facts.system == 'FreeBSD'
-          name: Use faketime with cron service
-          ansible.builtin.copy:
-            content: cron_env='LD_PRELOAD={{ libfaketime_path.stdout_lines[0].strip() }} FAKETIME="+0y x10"'
-            dest: /etc/rc.conf.d/cron
+        - name: create directory for cron drop-in file
+          ansible.builtin.file:
+            path: /etc/systemd/system/{{ cron_service }}.service.d
+            state: directory
             owner: root
-            group: wheel
+            group: root
+            mode: '0755'
+        - name: Use faketime with cron service
+          ansible.builtin.copy:
+            content: '[Service]
+
+              Environment=LD_PRELOAD={{ libfaketime_path.stdout_lines[0].strip() }}
+
+              Environment="FAKETIME=+0y x10"
+
+              Environment=RANDOM_DELAY=0'
+            dest: /etc/systemd/system/{{ cron_service }}.service.d/faketime.conf
+            owner: root
+            group: root
             mode: '0644'
-    - name: enable cron service
-      ansible.builtin.service:
-        daemon-reload: '{{ (ansible_facts.service_mgr == ''systemd'') | ternary(true, omit) }}'
-        name: '{{ cron_service }}'
-        state: restarted
+    - when: ansible_facts.system == 'FreeBSD'
+      name: Use faketime with cron service
+      ansible.builtin.copy:
+        content: cron_env='LD_PRELOAD={{ libfaketime_path.stdout_lines[0].strip() }} FAKETIME="+0y x10"'
+        dest: /etc/rc.conf.d/cron
+        owner: root
+        group: wheel
+        mode: '0644'
+- name: enable cron service
+  ansible.builtin.service:
+    daemon-reload: '{{ (ansible_facts.service_mgr == ''systemd'') | ternary(true, omit) }}'
+    name: '{{ cron_service }}'
+    state: restarted
