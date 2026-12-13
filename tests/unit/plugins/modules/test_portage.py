@@ -5,36 +5,15 @@
 from __future__ import annotations
 
 import pytest
-from ansible_collections.community.internal_test_tools.tests.unit.plugins.modules.utils import (
-    AnsibleExitJson,
-    exit_json,
-)
 
 from ansible_collections.community.general.plugins.modules import portage
 
+from .uthelper import RunCommandMock, UTHelper
 
-@pytest.mark.parametrize(
-    "options, expected",
-    [
-        ({}, []),
-        ({"with_test_deps": True}, ["--with-test-deps", "y"]),
-        ({"with_test_deps": False}, ["--with-test-deps", "n"]),
-        ({"withbdeps": True, "with_test_deps": True}, ["--with-bdeps", "y", "--with-test-deps", "y"]),
-    ],
-)
-def test_emerge_dependency_options(options, expected, monkeypatch, patch_ansible_module_uthelper):
-    commands = []
 
-    def run_command(self, args, **kwargs):
-        commands.append(args)
-        return 0, "", ""
+@pytest.fixture(autouse=True)
+def patch_has_portage(mocker):
+    mocker.patch.object(portage, "HAS_PORTAGE", True)
 
-    monkeypatch.setattr(portage, "HAS_PORTAGE", True)
-    monkeypatch.setattr(portage.AnsibleModule, "get_bin_path", lambda self, name, **kwargs: name)
-    monkeypatch.setattr(portage.AnsibleModule, "run_command", run_command)
-    monkeypatch.setattr(portage.AnsibleModule, "exit_json", exit_json)
-    with patch_ansible_module_uthelper(dict(package="@world", **options)):
-        with pytest.raises(AnsibleExitJson):
-            portage.main()
 
-    assert commands == [["emerge", "--noreplace", *expected, "--ask=n", "@world"]]
+UTHelper.from_module(portage, __name__, mocks=[RunCommandMock])
