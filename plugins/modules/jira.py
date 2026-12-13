@@ -865,7 +865,7 @@ class JIRA(StateModuleHelper):
             raise ValueError("at least one of filename or content must be provided")
         mime = v.attachment.get("mimetype")
 
-        if not os.path.isfile(filename):
+        if content is None and not os.path.isfile(filename):
             raise ValueError(f"The provided filename does not exist: {filename}")
 
         content_type, data = self._prepare_attachment(filename, content, mime)
@@ -902,7 +902,7 @@ class JIRA(StateModuleHelper):
                 mime_type = "application/octet-stream"
         main_type, sep, sub_type = mime_type.partition("/")
 
-        if not content and filename:
+        if content is None:
             with open(to_bytes(filename, errors="surrogate_or_strict"), "rb") as f:
                 content = f.read()
         else:
