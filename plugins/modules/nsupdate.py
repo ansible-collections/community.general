@@ -500,7 +500,7 @@ class RecordManager:
             # > updating zone 'lab/IN': attempt to delete all SOA or NS records ignored
             # https://gitlab.isc.org/isc-projects/bind9/-/blob/v9_18/lib/ns/update.c#L3304
             # Let's perform dns inserts and updates first, deletes after.
-            query = dns.message.make_query(self.module.params["record"], self.module.params["type"])
+            query = dns.message.make_query(self.fqdn, self.module.params["type"])
             if self.keyring:
                 query.use_tsig(keyring=self.keyring, keyname=self.keyname, algorithm=self.algorithm)
 
