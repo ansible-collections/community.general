@@ -269,7 +269,7 @@ class Filesystem:
         if uuid and self.CHANGE_UUID and self.MKFS_SET_UUID_OPTIONS is None:
             self.change_uuid(new_uuid=uuid, dev=dev)
 
-    def wipefs(self, dev, nested_dos=False):
+    def wipefs(self, dev, remove_nested_dos=False):
         if self.module.check_mode:
             return
 
@@ -281,7 +281,7 @@ class Filesystem:
         wipefs = self.module.get_bin_path("wipefs", required=True)
         cmd = [wipefs, "--all", str(dev)]
         self.module.run_command(cmd, check_rc=True)
-        if nested_dos:
+        if remove_nested_dos:
             # wipefs keeps a dos table on a partition or image file unless forced
             self.module.run_command([wipefs, "--all", "--force", "--types", "dos", str(dev)], check_rc=True)
 
@@ -855,7 +855,7 @@ def main():
     elif fs:
         # wipe fs signatures
         filesystem = Filesystem(module)
-        filesystem.wipefs(dev, nested_dos=FILESYSTEMS.get(fs, Filesystem).WIPEFS_NESTED_DOS)
+        filesystem.wipefs(dev, remove_nested_dos=FILESYSTEMS.get(fs, Filesystem).WIPEFS_NESTED_DOS)
         changed = True
 
     module.exit_json(changed=changed)
