@@ -44,6 +44,8 @@ options:
   default:
     description:
       - Change the default policy for incoming or outgoing traffic.
+      - While C(ufw) is inactive, C(ufw status) does not report the default policies,
+        so the module reads the current ones from C(/etc/default/ufw) to decide whether a change is needed.
     type: str
     choices: [allow, deny, reject]
     aliases: [policy]
@@ -540,8 +542,12 @@ def main():
                 already_set = v in (value, "disabled")
             else:
                 # ufw only prints the default policies while it is active
-                current_default_values = read_default_policies(UFW_DEFAULTS_FILE)
-                already_set = current_default_values.get(params["direction"] or "incoming") == value
+                current_policy = read_default_policies(UFW_DEFAULTS_FILE).get(params["direction"] or "incoming")
+                if current_policy is None:
+                    module.warn(
+                        f"Could not determine the current default policy from {UFW_DEFAULTS_FILE}, assuming it needs to be changed."
+                    )
+                already_set = current_policy == value
 
             if not already_set:
                 changed = True
