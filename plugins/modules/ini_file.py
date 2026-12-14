@@ -278,6 +278,11 @@ def match_active_opt(option, line):
     return re.match(rf"(?: |\t)*(?P<comment>){option}(?: |\t)*(?P<sep>=|$)(?: |\t)*(?P<value>.*)", line)
 
 
+def is_comment_only(match):
+    # A comment naming the option without an "=" is not an inactive assignment.
+    return bool(match.group("comment") and not match.group("sep"))
+
+
 def update_section_line(option, changed, section_lines, index, changed_lines, ignore_spaces, newline, msg):
     option_changed = None
     if ignore_spaces:
@@ -444,7 +449,7 @@ def do_ini(
         for index, line in enumerate(section_lines):
             if match_function(option, line):
                 match = match_function(option, line)
-                if values and match.group("value") in values:
+                if values and match.group("value") in values and not is_comment_only(match):
                     matched_value = match.group("value")
                     if not matched_value and allow_no_value:
                         # replace existing option with no value line(s)
@@ -471,9 +476,7 @@ def do_ini(
         if len(values) > 0:
             for index, line in enumerate(section_lines):
                 line_match = match_function(option, line) if not changed_lines[index] else None
-                # skip comment-only lines (e.g. "; output_buffering" with no "="):
-                # "comment" is the comment char, "sep" is "=" or "" (end-of-line match)
-                if line_match and not (line_match.group("comment") and not line_match.group("sep")):
+                if line_match and not is_comment_only(line_match):
                     newline = f"{option}{sep}{values.pop(0)}\n"
                     (changed, msg) = update_section_line(
                         option, changed, section_lines, index, changed_lines, ignore_spaces, newline, msg
@@ -483,8 +486,7 @@ def do_ini(
         # remove all remaining option occurrences from the rest of the section
         for index in range(len(section_lines) - 1, 0, -1):
             line_match = match_function(option, section_lines[index]) if not changed_lines[index] else None
-            # skip comment-only lines (no "=") — only remove active or commented config lines
-            if line_match and not (line_match.group("comment") and not line_match.group("sep")):
+            if line_match and not is_comment_only(line_match):
                 del section_lines[index]
                 del changed_lines[index]
                 changed = True
