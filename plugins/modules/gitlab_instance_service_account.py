@@ -155,7 +155,7 @@ class GitLabServiceAccount:
             try:
                 self._gitlab.users.delete(service_account_id)
                 self._module.exit_json(changed=True, result=f"Successfully deleted username {service_account_username}")
-            except gitlab.exceptoins.GitlabDeleteError:
+            except gitlab.exceptions.GitlabDeleteError:
                 self._module.exit_json(
                     changed=False, result=f"Username {service_account_username} does not exist or already deleted"
                 )

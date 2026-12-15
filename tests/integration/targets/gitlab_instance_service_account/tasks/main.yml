@@ -100,6 +100,11 @@
     that:
       - gitlab_instance_service_account_deletion is changed
 
+- name: Wait for gitlab to remove user
+  ansible.builtin.pause:
+    minutes: 2
+  when: gitlab_instance_service_account_deletion is changed
+
 - name: Remove service account (Again)
   community.general.gitlab_instance_service_account:
     api_url: "{{ gitlab_host }}"
@@ -110,7 +115,22 @@
     state: absent
   register: gitlab_instance_service_account_deletion
 
-- name: Check gitlab instance service accoun't deletion is not changed
+- name: Check gitlab instance service account's deletion is not changed
   ansible.builtin.assert:
     that:
       - gitlab_instance_service_account_deletion is not changed
+
+- name: Remove non-existent service account
+  community.general.gitlab_instance_service_account:
+    api_url: "{{ gitlab_host }}"
+    api_token: "{{ gitlab_login_token }}"
+    name: "{{ gitlab_user }} updated"
+    username: "nonexistentusername"
+    email: foo@bar.baz
+    state: absent
+  register: gitlab_service_account_non_existent_deletion
+
+- name: Check non-existent gitlab instance service account's deletion is not changed
+  ansible.builtin.assert:
+    that:
+      - gitlab_service_account_non_existent_deletion is not changed
