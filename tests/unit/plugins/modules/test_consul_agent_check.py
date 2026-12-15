@@ -59,3 +59,21 @@ class TestConsulAgentCheckHeaders(ModuleTestCase):
             with self.assertRaises(AnsibleFailJson) as ctx:
                 consul_agent_check.main()
         assert "required by 'headers': http" in ctx.exception.args[0]["msg"]
+
+    def test_headers_reject_non_string_scalar_values(self):
+        for bad_value in (True, 384, 1.1, None, {"nested": "dict"}):
+            with set_module_args({**MODULE_ARGS, "headers": {"X-Test": bad_value}}):
+                with self.assertRaises(AnsibleFailJson) as ctx:
+                    consul_agent_check.main()
+            assert "Header 'X-Test' must be a string or a list of strings" in ctx.exception.args[0]["msg"]
+
+    def test_headers_reject_non_string_list_elements(self):
+        for bad_list in (["text/plain", 42], ["ok", True], ["ok", None]):
+            with set_module_args({**MODULE_ARGS, "headers": {"Accept": bad_list}}):
+                with self.assertRaises(AnsibleFailJson) as ctx:
+                    consul_agent_check.main()
+            assert "Header 'Accept' values must be strings" in ctx.exception.args[0]["msg"]
+
+    def test_headers_reject_non_string_header_name(self):
+        with self.assertRaisesRegex(ValueError, "Header name must be a string"):
+            consul_agent_check._normalize_headers({123: "value"})

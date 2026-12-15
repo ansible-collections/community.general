@@ -102,7 +102,7 @@ options:
         and of the result in check mode. Set C(no_log=true) on the task when they contain secrets.
       - Requires O(http) to be provided.
     type: dict
-    version_added: 14.1.0
+    version_added: 14.2.0
   timeout:
     description:
       - A custom HTTP check timeout. The Consul default is 10 seconds. Similar to the interval this is a number with a V(s)
@@ -215,6 +215,23 @@ _REQUIRED_BY = {
 _ARGUMENT_SPEC.update(AUTH_ARGUMENTS_SPEC)
 
 
+def _normalize_headers(headers):
+    normalized = {}
+    for name, value in headers.items():
+        if not isinstance(name, str):
+            raise ValueError(f"Header name must be a string, got {type(name).__name__}.")
+        if isinstance(value, str):
+            normalized[name] = [value]
+        elif isinstance(value, list):
+            for item in value:
+                if not isinstance(item, str):
+                    raise ValueError(f"Header '{name}' values must be strings, got {type(item).__name__}.")
+            normalized[name] = list(value)
+        else:
+            raise ValueError(f"Header '{name}' must be a string or a list of strings, got {type(value).__name__}.")
+    return normalized
+
+
 class ConsulAgentCheckModule(_ConsulModule):
     api_endpoint = "agent/check"
     result_key = "check"
@@ -230,6 +247,15 @@ class ConsulAgentCheckModule(_ConsulModule):
         "ExposedPort",
         "Definition",
     }
+
+    def __init__(self, module):
+        super().__init__(module)
+        self._headers = None
+        if self.params.get("headers") is not None:
+            try:
+                self._headers = _normalize_headers(self.params["headers"])
+            except ValueError as exc:
+                self._module.fail_json(msg=str(exc))
 
     def endpoint_url(self, operation, identifier=None):
         if operation == OPERATION_READ:
@@ -252,10 +278,7 @@ class ConsulAgentCheckModule(_ConsulModule):
     def map_param(self, k, v, is_update):
         if k == "headers" and v is not None:
             # The API field is singular and holds a list of values for each header.
-            return "Header", {
-                name: [str(item) for item in (value if isinstance(value, list) else [value])]
-                for name, value in v.items()
-            }
+            return "Header", self._headers
         return super().map_param(k, v, is_update)
 
     def prepare_object(self, existing, obj):
