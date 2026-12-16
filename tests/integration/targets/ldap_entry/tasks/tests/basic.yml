@@ -1,0 +1,110 @@
+---
+# Copyright (c) Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+####################################################################
+## Entry creation ###################################################
+####################################################################
+
+- name: Add entry
+  community.general.ldap_entry:
+    dn: uid=third,ou=users,dc=example,dc=com
+    objectClass:
+      - top
+      - posixAccount
+      - shadowAccount
+      - person
+      - organizationalPerson
+      - inetOrgPerson
+    attributes:
+      uid: third
+      uidNumber: 1113
+      gidNumber: 103
+      loginShell: /bin/sh
+      homeDirectory: /home/third
+      cn: Third test
+      gecos: Third test
+      displayName: Third Test
+      mail: third.test@example.com
+      sn: Test
+    state: present
+    bind_dn: cn=admin,dc=example,dc=com
+    bind_pw: Test1234!
+  register: result
+
+- name: Get entry
+  community.general.ldap_search:
+    dn: uid=third,ou=users,dc=example,dc=com
+    scope: base
+  ignore_errors: true
+  register: output
+
+- ansible.builtin.assert:
+    that:
+      - result is changed
+      - output.results | length == 1
+      - output.results.0.displayName == "Third Test"
+
+- name: Add entry again (idempotent)
+  community.general.ldap_entry:
+    dn: uid=third,ou=users,dc=example,dc=com
+    objectClass:
+      - top
+      - posixAccount
+      - shadowAccount
+      - person
+      - organizationalPerson
+      - inetOrgPerson
+    attributes:
+      uid: third
+      uidNumber: 1113
+      gidNumber: 103
+      loginShell: /bin/sh
+      homeDirectory: /home/third
+      cn: Third test
+      gecos: Third test
+      displayName: Third Test Modified
+      mail: third.test@example.com
+      sn: Test
+    state: present
+    bind_dn: cn=admin,dc=example,dc=com
+    bind_pw: Test1234!
+  register: result
+
+- name: Get entry
+  community.general.ldap_search:
+    dn: uid=third,ou=users,dc=example,dc=com
+    scope: base
+  ignore_errors: true
+  register: output
+
+- ansible.builtin.assert:
+    that:
+      - result is not changed
+      - output.results | length == 1
+      # displayName should not be modified
+      - output.results.0.displayName == "Third Test"
+
+- name: Remove entry
+  community.general.ldap_entry:
+    dn: uid=third,ou=users,dc=example,dc=com
+    state: absent
+    bind_dn: cn=admin,dc=example,dc=com
+    bind_pw: Test1234!
+  register: result
+
+- name: Get entry
+  community.general.ldap_search:
+    dn: ou=users,dc=example,dc=com
+    scope: onelevel
+    filter: "(uid=third)"
+  ignore_errors: true
+  register: output
+
+- ansible.builtin.assert:
+    that:
+      - result is changed
+      - output.results | length == 0
+
+
