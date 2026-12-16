@@ -107,4 +107,56 @@
       - result is changed
       - output.results | length == 0
 
+- name: Create automatically xordered entry (schema)
+  community.general.ldap_entry:
+    dn: cn=custom,cn=schema,cn=config
+    objectClass:
+      - olcSchemaConfig
+    state: present
+  register: result
+
+- name: Get xordered entry
+  community.general.ldap_search:
+    dn: cn=custom,cn=schema,cn=config
+  ignore_errors: true
+  register: output
+
+- ansible.builtin.assert:
+    that:
+      - result is changed
+      - output.results | length == 1
+
+# Gets all schemas before idempotent creation
+- name: Get all xordered entries
+  community.general.ldap_search:
+    dn: cn=schema,cn=config
+  ignore_errors: true
+  register: schemas
+
+- name: Create automatically xordered entry (schema) again (idempotent)
+  community.general.ldap_entry:
+    dn: cn=custom,cn=schema,cn=config
+    objectClass:
+      - olcSchemaConfig
+    state: present
+  register: result
+
+- name: Get xordered entry
+  community.general.ldap_search:
+    dn: cn=custom,cn=schema,cn=config
+  ignore_errors: true
+  register: output_idempotent
+
+# Gets all schemas after idempotent creation
+- name: Get all xordered entries
+  community.general.ldap_search:
+    dn: cn=schema,cn=config
+  ignore_errors: true
+  register: schemas_idempotent
+
+- ansible.builtin.assert:
+    that:
+      - result is not changed
+      - output.results.0.dn == output_idempotent.results.0.dn
+      - schemas.results | length == schemas_idempotent.results | length
 
