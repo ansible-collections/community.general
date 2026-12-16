@@ -159,4 +159,3 @@
       - result is not changed
       - output.results.0.dn == output_idempotent.results.0.dn
       - schemas.results | length == schemas_idempotent.results | length
-
