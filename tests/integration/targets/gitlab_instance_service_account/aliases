@@ -5,4 +5,4 @@
 azp/posix/1
 destructive
 gitlab/ci
-disabled
+heavy/gitlab
