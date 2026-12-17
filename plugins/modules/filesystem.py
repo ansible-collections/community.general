@@ -233,7 +233,6 @@ class Filesystem:
     CHANGE_UUID: str | None = None
     CHANGE_UUID_OPTION: str | None = None
     CHANGE_UUID_OPTION_HAS_ARG = True
-    WIPEFS_NESTED_DOS = False
 
     LANG_ENV = {"LANGUAGE": "C", "LC_ALL": "C"}
 
@@ -269,7 +268,7 @@ class Filesystem:
         if uuid and self.CHANGE_UUID and self.MKFS_SET_UUID_OPTIONS is None:
             self.change_uuid(new_uuid=uuid, dev=dev)
 
-    def wipefs(self, dev, remove_nested_dos=False):
+    def wipefs(self, dev):
         if self.module.check_mode:
             return
 
@@ -281,9 +280,6 @@ class Filesystem:
         wipefs = self.module.get_bin_path("wipefs", required=True)
         cmd = [wipefs, "--all", str(dev)]
         self.module.run_command(cmd, check_rc=True)
-        if remove_nested_dos:
-            # wipefs keeps a dos table on a partition or image file unless forced
-            self.module.run_command([wipefs, "--all", "--force", "--types", "dos", str(dev)], check_rc=True)
 
     def grow_cmd(self, target):
         """Build and return the resizefs commandline as list."""
@@ -655,8 +651,15 @@ class VFAT(Filesystem):
 
 class ExFAT(Filesystem):
     MKFS = "mkfs.exfat"
-    # the boot sector's 55aa stays after wipefs and reads as an empty dos table
-    WIPEFS_NESTED_DOS = True
+
+    def wipefs(self, dev):
+        super().wipefs(dev)
+        if self.module.check_mode:
+            return
+
+        wipefs = self.module.get_bin_path("wipefs", required=True)
+        # wipefs keeps a dos table on a partition or image file unless forced
+        self.module.run_command([wipefs, "--all", "--force", "--types", "dos", str(dev)], check_rc=True)
 
 
 class LVM(Filesystem):
@@ -854,8 +857,8 @@ def main():
 
     elif fs:
         # wipe fs signatures
-        filesystem = Filesystem(module)
-        filesystem.wipefs(dev, remove_nested_dos=FILESYSTEMS.get(fs, Filesystem).WIPEFS_NESTED_DOS)
+        filesystem = ExFAT(module) if fs == "exfat" else Filesystem(module)
+        filesystem.wipefs(dev)
         changed = True
 
     module.exit_json(changed=changed)
