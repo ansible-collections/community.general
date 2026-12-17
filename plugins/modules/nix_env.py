@@ -59,7 +59,7 @@ import xml.etree.ElementTree as ET
 from ansible.module_utils.basic import AnsibleModule
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    from ansible_collections.community.general.plugins.module_utils._typing import ArgumentSpecT, ModuleReturnChangedReq
+    from ansible_collections.community.general.plugins.module_utils._typing import ArgumentSpecT
 
 
 def get_argument_spec() -> ArgumentSpecT:
@@ -111,8 +111,7 @@ def main() -> None:
 
     if changed and not module.check_mode:
         run(action)
-    result: ModuleReturnChangedReq = {"changed": changed}
-    module.exit_json(**result)
+    module.exit_json(changed=changed)
 
 
 if __name__ == "__main__":

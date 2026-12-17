@@ -72,7 +72,7 @@ from urllib.parse import urlsplit
 from ansible.module_utils.basic import AnsibleModule
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    from ansible_collections.community.general.plugins.module_utils._typing import ArgumentSpecT, ModuleReturnChangedReq
+    from ansible_collections.community.general.plugins.module_utils._typing import ArgumentSpecT
 
 
 def get_argument_spec() -> ArgumentSpecT:
@@ -148,8 +148,7 @@ def main() -> None:
             run(["--update"] + names)
             changed = run(["--list-generations"]) != before or changed
 
-    result: ModuleReturnChangedReq = {"changed": changed}
-    module.exit_json(**result)
+    module.exit_json(changed=changed)
 
 
 if __name__ == "__main__":
