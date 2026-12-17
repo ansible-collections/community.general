@@ -43,7 +43,7 @@ def run_main(monkeypatch, patch_ansible_module_uthelper, update_stdout="", **par
 )
 def test_update_all(method, update_stdout, changed, monkeypatch, patch_ansible_module_uthelper):
     result, commands = run_main(
-        monkeypatch, patch_ansible_module_uthelper, update_stdout, name=["*"], state="latest", method=method
+        monkeypatch, patch_ansible_module_uthelper, update_stdout, state="latest_all", method=method
     )
 
     assert result["changed"] is changed
@@ -53,7 +53,7 @@ def test_update_all(method, update_stdout, changed, monkeypatch, patch_ansible_m
 
 def test_update_all_check_mode(monkeypatch, patch_ansible_module_uthelper):
     result, commands = run_main(
-        monkeypatch, patch_ansible_module_uthelper, name=["*"], state="latest", _ansible_check_mode=True
+        monkeypatch, patch_ansible_module_uthelper, state="latest_all", _ansible_check_mode=True
     )
 
     assert result["changed"] is True
@@ -63,11 +63,9 @@ def test_update_all_check_mode(monkeypatch, patch_ansible_module_uthelper):
 @pytest.mark.parametrize(
     "params, message",
     [
-        (dict(name=["*"], state="present"), "only be used with state=latest"),
-        (dict(name=["*"], state="absent"), "only be used with state=latest"),
-        (dict(name=["*", "org.gnome.Calculator"], state="latest"), "must be the only entry"),
-        (dict(name=["*"], state="latest", from_url="https://example.com/app.flatpakref"), "from_url"),
-        (dict(name=["*"], state="latest", from_file="/tmp/app.flatpak"), "from_file"),
+        (dict(state="latest_all", name=["org.gnome.Calculator"]), "cannot be used"),
+        (dict(state="latest_all", from_url="https://example.com/app.flatpakref"), "cannot be used"),
+        (dict(state="latest_all", from_file="/tmp/app.flatpak"), "cannot be used"),
     ],
 )
 def test_update_all_invalid_options(params, message, monkeypatch, patch_ansible_module_uthelper):
@@ -75,3 +73,11 @@ def test_update_all_invalid_options(params, message, monkeypatch, patch_ansible_
 
     assert message in result["msg"]
     assert not any(command[1] in ("install", "update", "uninstall") for command in commands)
+
+
+@pytest.mark.parametrize("state", ["present", "absent", "latest"])
+def test_name_is_required_without_latest_all(state, monkeypatch, patch_ansible_module_uthelper):
+    result, commands = run_main(monkeypatch, patch_ansible_module_uthelper, state=state)
+
+    assert "missing: name" in result["msg"]
+    assert not commands
