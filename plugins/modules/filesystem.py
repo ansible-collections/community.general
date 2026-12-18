@@ -653,13 +653,13 @@ class ExFAT(Filesystem):
     MKFS = "mkfs.exfat"
 
     def wipefs(self, dev):
+        # Plain wipefs first: it fails on a mounted filesystem, where --force would wipe it.
         super().wipefs(dev)
         if self.module.check_mode:
             return
 
         wipefs = self.module.get_bin_path("wipefs", required=True)
-        # The plain call above opens the device exclusively and fails if it is in use.
-        # It skips the nested dos table that exFAT leaves, so wipe that with --force.
+        # Plain wipefs skips the nested dos table that exFAT leaves. Remove it with --force.
         self.module.run_command([wipefs, "--all", "--force", "--types", "dos", str(dev)], check_rc=True)
 
 
@@ -821,12 +821,9 @@ def main():
             klass = FILESYSTEMS[fstype]
         except KeyError:
             module.fail_json(changed=False, msg=f"module does not support this filesystem ({fstype}) yet.")
-    else:
-        klass = FILESYSTEMS.get(fs, Filesystem)
 
-    filesystem = klass(module)
+        filesystem = klass(module)
 
-    if state == "present":
         if module.params["resize_compare_disk_blocks"] and (not resizefs or not isinstance(filesystem, Ext)):
             module.fail_json(
                 msg="resize_compare_disk_blocks requires resizefs=true and an ext2, ext3, ext4, or ext4dev filesystem"
@@ -861,6 +858,11 @@ def main():
 
     elif fs:
         # wipe fs signatures
+        klass = FILESYSTEMS.get(fs, Filesystem)
+        if klass.wipefs is Filesystem.wipefs:
+            # Btrfs, F2fs and LVM look up their tools when built, which removal does not need.
+            klass = Filesystem
+        filesystem = klass(module)
         filesystem.wipefs(dev)
         changed = True
 
