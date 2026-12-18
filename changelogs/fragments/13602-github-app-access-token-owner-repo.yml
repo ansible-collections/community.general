@@ -1,0 +1,2 @@
+minor_changes:
+  - github_app_access_token lookup plugin - add the ``owner`` and ``repo`` options to look up the installation ID from a repository (https://github.com/ansible-collections/community.general/issues/13525, https://github.com/ansible-collections/community.general/pull/13602).
