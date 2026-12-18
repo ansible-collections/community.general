@@ -658,7 +658,8 @@ class ExFAT(Filesystem):
             return
 
         wipefs = self.module.get_bin_path("wipefs", required=True)
-        # wipefs keeps a dos table on a partition or image file unless forced
+        # The plain call above opens the device exclusively and fails if it is in use.
+        # It skips the nested dos table that exFAT leaves, so wipe that with --force.
         self.module.run_command([wipefs, "--all", "--force", "--types", "dos", str(dev)], check_rc=True)
 
 
@@ -820,9 +821,12 @@ def main():
             klass = FILESYSTEMS[fstype]
         except KeyError:
             module.fail_json(changed=False, msg=f"module does not support this filesystem ({fstype}) yet.")
+    else:
+        klass = FILESYSTEMS.get(fs, Filesystem)
 
-        filesystem = klass(module)
+    filesystem = klass(module)
 
+    if state == "present":
         if module.params["resize_compare_disk_blocks"] and (not resizefs or not isinstance(filesystem, Ext)):
             module.fail_json(
                 msg="resize_compare_disk_blocks requires resizefs=true and an ext2, ext3, ext4, or ext4dev filesystem"
@@ -857,7 +861,6 @@ def main():
 
     elif fs:
         # wipe fs signatures
-        filesystem = ExFAT(module) if fs == "exfat" else Filesystem(module)
         filesystem.wipefs(dev)
         changed = True
 

@@ -196,3 +196,15 @@ def test_main_absent_other_filesystem_is_not_forced(tmp_path, monkeypatch, patch
 
     assert result["changed"] is True
     assert [command for command in commands if command[0] == "wipefs"] == [["wipefs", "--all", str(image)]]
+
+
+def test_main_absent_unknown_filesystem_uses_plain_wipefs(tmp_path, monkeypatch, patch_ansible_module_uthelper):
+    image = tmp_path / "luks.img"
+    image.touch()
+
+    result, commands = run_main_exfat(
+        monkeypatch, patch_ansible_module_uthelper, "crypto_LUKS", dev=str(image), state="absent"
+    )
+
+    assert result["changed"] is True
+    assert [command for command in commands if command[0] == "wipefs"] == [["wipefs", "--all", str(image)]]
