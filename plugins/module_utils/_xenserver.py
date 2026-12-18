@@ -839,7 +839,7 @@ class XAPI:
                 # The XenAPI library added support for ignore_ssl in the
                 # XenServer 7.2 SDK. Since the library version cannot be
                 # determined, try passing it and fall back if that raises
-                # TypeError. This option also requires Python 2.7.9 or later.
+                # TypeError.
                 cls._xapi_session = XenAPI.Session(hostname, ignore_ssl=ignore_ssl)
             except TypeError:
                 # Try without ignore_ssl.
