@@ -95,7 +95,7 @@ def test_main_ext_resize_option(options, changed, tmp_path, monkeypatch, patch_a
     assert result.value.args[0]["changed"] is changed
 
 
-def run_main_exfat(monkeypatch, patch_ansible_module_uthelper, blkid_type, **params):
+def run_main_exfat(monkeypatch, patch_ansible_module_uthelper, blkid_type, lookups=None, **params):
     commands = []
 
     def run_command(self, args, **kwargs):
@@ -104,7 +104,12 @@ def run_main_exfat(monkeypatch, patch_ansible_module_uthelper, blkid_type, **par
             return (0, f"{blkid_type}\n", "") if blkid_type else (2, "", "")
         return 0, "", ""
 
-    monkeypatch.setattr(filesystem.AnsibleModule, "get_bin_path", lambda self, name, **kwargs: name)
+    def get_bin_path(self, name, **kwargs):
+        if lookups is not None:
+            lookups.append(name)
+        return name
+
+    monkeypatch.setattr(filesystem.AnsibleModule, "get_bin_path", get_bin_path)
     monkeypatch.setattr(filesystem.AnsibleModule, "run_command", run_command)
     monkeypatch.setattr(filesystem.AnsibleModule, "exit_json", exit_json)
     monkeypatch.setattr(filesystem.AnsibleModule, "fail_json", fail_json)
@@ -207,4 +212,19 @@ def test_main_absent_unknown_filesystem_uses_plain_wipefs(tmp_path, monkeypatch,
     )
 
     assert result["changed"] is True
+    assert [command for command in commands if command[0] == "wipefs"] == [["wipefs", "--all", str(image)]]
+
+
+@pytest.mark.parametrize("blkid_type, tool", [("btrfs", "mkfs.btrfs"), ("f2fs", "mkfs.f2fs"), ("LVM2_member", "pvs")])
+def test_main_absent_needs_only_wipefs(blkid_type, tool, tmp_path, monkeypatch, patch_ansible_module_uthelper):
+    image = tmp_path / "fs.img"
+    image.touch()
+    lookups = []
+
+    result, commands = run_main_exfat(
+        monkeypatch, patch_ansible_module_uthelper, blkid_type, lookups=lookups, dev=str(image), state="absent"
+    )
+
+    assert result["changed"] is True
+    assert tool not in lookups
     assert [command for command in commands if command[0] == "wipefs"] == [["wipefs", "--all", str(image)]]
