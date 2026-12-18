@@ -1,0 +1,2 @@
+bugfixes:
+  - homebrew_tap - fix ``trust`` for a tap with a custom remote, which ``brew trust`` lists by its URL instead of its name; the module now reads the trust state from ``brew tap-info`` (https://github.com/ansible-collections/community.general/issues/13606, https://github.com/ansible-collections/community.general/pull/13607).

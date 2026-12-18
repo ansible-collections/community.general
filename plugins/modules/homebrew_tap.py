@@ -237,25 +237,26 @@ def remove_taps(module, brew_path, taps):
     return (failed, changed, msg)
 
 
-def trusted_taps(module: AnsibleModule, brew_path: str) -> set[str]:
-    """Returns the set of currently trusted taps."""
-    rc, out, err = module.run_command([brew_path, "trust", "--json", "v1"])
+def trusted_taps(module: AnsibleModule, brew_path: str, taps: list[str]) -> set[str]:
+    """Returns the normalized names of those of `taps` that Homebrew trusts."""
+    # `brew trust --json v1` lists a tap with a custom remote by its URL, not
+    # by its name, so ask Homebrew whether each tap is trusted instead of
+    # matching the entries of the trust list.
+    rc, out, err = module.run_command([brew_path, "tap-info", "--json=v1"] + taps)
     if rc != 0:
-        module.fail_json(
-            msg=f"failed to list trusted taps, the 'trust' option requires a Homebrew version providing 'brew trust': {err}"
-        )
+        module.fail_json(msg=f"failed to read the trust state of: {', '.join(taps)} due to {err}")
 
     try:
-        taps = json.loads(out)["taps"]
+        return {info["name"] for info in json.loads(out) if info["trusted"]}
     except (ValueError, KeyError, TypeError) as e:
-        module.fail_json(msg=f"failed to parse the output of 'brew trust --json v1': {e}")
-
-    return {normalized_tap(tap) for tap in taps}
+        module.fail_json(
+            msg=f"failed to parse the output of 'brew tap-info --json=v1', the 'trust' option requires a Homebrew version providing 'brew trust': {e}"
+        )
 
 
 def taps_to_change(module: AnsibleModule, brew_path: str, taps: list[str], trust: bool) -> list[str]:
     """Returns the taps whose trust state does not match `trust` yet."""
-    trusted = trusted_taps(module, brew_path)
+    trusted = trusted_taps(module, brew_path, taps)
     return [tap for tap in taps if (normalized_tap(tap) in trusted) != trust]
 
 
