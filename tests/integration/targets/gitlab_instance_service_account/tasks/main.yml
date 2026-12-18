@@ -15,8 +15,8 @@
 
 - name: Create gitlab instance service account
   community.general.gitlab_instance_service_account:
-    api_url: "{{ gitlab_host }}"
-    api_token: "{{ gitlab_login_token }}"
+    api_url: "{{ gitlab_api_url }}"
+    api_token: "{{ gitlab_api_token }}"
     name: "{{ gitlab_user }}"
     username: "{{ gitlab_user }}"
     state: present
@@ -29,8 +29,8 @@
 
 - name: Create gitlab instance service account again
   community.general.gitlab_instance_service_account:
-    api_url: "{{ gitlab_host }}"
-    api_token: "{{ gitlab_login_token }}"
+    api_url: "{{ gitlab_api_url }}"
+    api_token: "{{ gitlab_api_token }}"
     name: "{{ gitlab_user }}"
     username: "{{ gitlab_user }}"
     email: ""
@@ -44,8 +44,8 @@
 
 - name: Update service account's name
   community.general.gitlab_instance_service_account:
-    api_url: "{{ gitlab_host }}"
-    api_token: "{{ gitlab_login_token }}"
+    api_url: "{{ gitlab_api_url }}"
+    api_token: "{{ gitlab_api_token }}"
     name: "{{ gitlab_user }} updated"
     username: "{{ gitlab_user }}"
     state: present
@@ -58,8 +58,8 @@
 
 - name: Update service account's name (Again)
   community.general.gitlab_instance_service_account:
-    api_url: "{{ gitlab_host }}"
-    api_token: "{{ gitlab_login_token }}"
+    api_url: "{{ gitlab_api_url }}"
+    api_token: "{{ gitlab_api_token }}"
     name: "{{ gitlab_user }} updated"
     username: "{{ gitlab_user }}"
     state: present
@@ -73,8 +73,8 @@
 
 - name: Update service account's email
   community.general.gitlab_instance_service_account:
-    api_url: "{{ gitlab_host }}"
-    api_token: "{{ gitlab_login_token }}"
+    api_url: "{{ gitlab_api_url }}"
+    api_token: "{{ gitlab_api_token }}"
     name: "{{ gitlab_user }} updated"
     username: "{{ gitlab_user }}"
     email: foo@bar.baz
@@ -87,8 +87,8 @@
 
 - name: Remove service account
   community.general.gitlab_instance_service_account:
-    api_url: "{{ gitlab_host }}"
-    api_token: "{{ gitlab_login_token }}"
+    api_url: "{{ gitlab_api_url }}"
+    api_token: "{{ gitlab_api_token }}"
     name: "{{ gitlab_user }} updated"
     username: "{{ gitlab_user }}"
     email: foo@bar.baz
@@ -102,8 +102,8 @@
 
 - name: Remove service account (Again)
   community.general.gitlab_instance_service_account:
-    api_url: "{{ gitlab_host }}"
-    api_token: "{{ gitlab_login_token }}"
+    api_url: "{{ gitlab_api_url }}"
+    api_token: "{{ gitlab_api_token }}"
     name: "{{ gitlab_user }} updated"
     username: "{{ gitlab_user }}"
     email: foo@bar.baz
