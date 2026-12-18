@@ -7,6 +7,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
+import pytest
 from ansible.module_utils import basic
 from ansible_collections.community.internal_test_tools.tests.unit.plugins.modules.utils import (
     AnsibleExitJson,
@@ -662,3 +663,79 @@ class TestXCCRedfishCommand(unittest.TestCase):
 
                     with self.assertRaises(AnsibleExitJson):
                         module.main()
+
+
+VIRTUAL_MEDIA_RESOURCES = {
+    "/redfish/v1/Systems/Self": {"Id": "Self"},
+    "/redfish/v1/Managers/Self": {"VirtualMedia": {"@odata.id": "/redfish/v1/Managers/Self/VirtualMedia"}},
+    "/redfish/v1/Managers/Self/VirtualMedia": {
+        "Members": [{"@odata.id": "/redfish/v1/Managers/Self/VirtualMedia/CD1"}],
+    },
+    "/redfish/v1/Managers/Self/VirtualMedia/CD1": {
+        "Id": "CD1",
+        "MediaTypes": ["CD", "DVD"],
+        "Inserted": False,
+        "Image": None,
+        "ImageName": None,
+        "UserName": None,
+        "TransferProtocolType": None,
+        "Actions": {
+            "#VirtualMedia.InsertMedia": {
+                "target": "/redfish/v1/Managers/Self/VirtualMedia/CD1/Actions/VirtualMedia.InsertMedia",
+            },
+        },
+    },
+}
+
+
+def find_systems_resource(self):
+    self.systems_uri = "/redfish/v1/Systems/Self"
+    return {"ret": True}
+
+
+def find_managers_resource(self):
+    self.manager_uri = "/redfish/v1/Managers/Self"
+    return {"ret": True}
+
+
+def get_virtual_media_resource(self, uri, *args, **kwargs):
+    return {"ret": True, "data": VIRTUAL_MEDIA_RESOURCES[uri[len(self.root_uri) :]], "headers": {}}
+
+
+def test_virtual_media_insert_sends_password_missing_from_resource(mocker):
+    mocker.patch.multiple(basic.AnsibleModule, exit_json=exit_json, fail_json=fail_json)
+    mocker.patch.object(module.XCCRedfishUtils, "_find_systems_resource", find_systems_resource)
+    mocker.patch.object(module.XCCRedfishUtils, "_find_managers_resource", find_managers_resource)
+    mocker.patch.object(module.XCCRedfishUtils, "get_request", get_virtual_media_resource)
+    mock_post_request = mocker.patch.object(module.XCCRedfishUtils, "post_request", return_value={"ret": True})
+
+    with set_module_args(
+        {
+            "category": "Manager",
+            "command": "VirtualMediaInsert",
+            "baseuri": "10.245.39.251",
+            "username": "USERID",
+            "password": "PASSW0RD=21",
+            "virtual_media": {
+                "image_url": "https://10.10.10.10/files/image.iso",
+                "media_types": ["CD"],
+                "transfer_protocol_type": "HTTPS",
+                "username": "imageuser",
+                "password": "imagepass",
+            },
+        }
+    ):
+        with pytest.raises(AnsibleExitJson) as exc:
+            module.main()
+
+    assert exc.value.args[0]["changed"] is True
+    mock_post_request.assert_called_once_with(
+        "https://10.245.39.251/redfish/v1/Managers/Self/VirtualMedia/CD1/Actions/VirtualMedia.InsertMedia",
+        {
+            "Image": "https://10.10.10.10/files/image.iso",
+            "Inserted": True,
+            "UserName": "imageuser",
+            "Password": "imagepass",
+            "TransferProtocolType": "HTTPS",
+        },
+    )

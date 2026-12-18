@@ -3077,7 +3077,9 @@ class RedfishUtils:
     def _insert_virt_media_payload(options, param_map, data, ai):
         payload = {"Image": options.get("image_url")}
         for param, option in param_map.items():
-            if options.get(option) is not None and param in data:
+            # The Redfish spec requires services to return Password (as null, since it is write-only) when
+            # they support setting it, but some non-conformant services leave it out of the resource
+            if options.get(option) is not None and (param in data or param == "Password"):
                 allowable = ai.get(param, {}).get("AllowableValues", [])
                 if allowable and options.get(option) not in allowable:
                     return {
