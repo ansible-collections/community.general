@@ -1,0 +1,2 @@
+bugfixes:
+  - kernel_blacklist - do not create the blacklist file in check mode when it does not exist (https://github.com/ansible-collections/community.general/pull/13594).
