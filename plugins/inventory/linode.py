@@ -36,7 +36,10 @@ options:
     required: true
     choices: ['linode', 'community.general.linode']
   ip_style:
-    description: Populate hostvars with all information available from the Linode APIv4.
+    description:
+      - Populate hostvars with all information available from the Linode APIv4.
+      - With V(api), the IPv6 ranges of the instance are set in the C(ranges) host variable.
+        This requires C(linode_api4) 5.4.1 or newer.
     type: string
     default: plain
     choices:
@@ -201,12 +204,15 @@ class InventoryModule(BaseInventoryPlugin, Constructable, Cacheable):
             if ip_style == "api":
                 ips = instance.ips.ipv4.public + instance.ips.ipv4.private
                 ips += [instance.ips.ipv6.slaac, instance.ips.ipv6.link_local]
-                ips += instance.ips.ipv6.pools
 
                 for ip_type in {ip.type for ip in ips}:
                     self.inventory.set_variable(
                         hostname, ip_type, make_unsafe(self._ip_data([ip for ip in ips if ip.type == ip_type]))
                     )
+
+                ranges = getattr(instance.ips.ipv6, "ranges", None)
+                if ranges is not None:
+                    self.inventory.set_variable(hostname, "ranges", make_unsafe(self._ipv6_range_data(ranges)))
 
     def _ip_data(self, ip_list):
         data = []
@@ -223,6 +229,17 @@ class InventoryModule(BaseInventoryPlugin, Constructable, Cacheable):
                 }
             )
         return data
+
+    def _ipv6_range_data(self, ranges):
+        return [
+            {
+                "range": r.range,
+                "prefix": r.prefix,
+                "region": r.region.id,
+                "route_target": r.route_target,
+            }
+            for r in ranges
+        ]
 
     def _cacheable_inventory(self):
         return [i._raw_json for i in self.instances]
