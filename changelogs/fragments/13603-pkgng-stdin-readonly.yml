@@ -1,0 +1,2 @@
+bugfixes:
+  - pkgng - do not write to stdin for read-only ``pkg`` queries and dry runs, so they no longer fail with ``Broken pipe`` when ``pkg`` exits before reading its input (https://github.com/ansible-collections/community.general/issues/13603).
