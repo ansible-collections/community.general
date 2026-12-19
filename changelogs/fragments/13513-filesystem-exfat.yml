@@ -1,0 +1,2 @@
+minor_changes:
+  - filesystem - add support for the ``exfat`` filesystem type (https://github.com/ansible-collections/community.general/issues/11241, https://github.com/ansible-collections/community.general/pull/13513).
