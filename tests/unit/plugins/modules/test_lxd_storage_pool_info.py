@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from ansible_collections.community.internal_test_tools.tests.unit.plugins.modules.utils import (
     AnsibleExitJson,
@@ -124,3 +124,20 @@ class TestLXDStoragePoolInfo(ModuleTestCase):
         result = exc.exception.args[0]
         assert result["error_code"] == 503
         assert "Failed to retrieve storage pools" in result["msg"]
+
+    def test_server_cert_options_passed_to_client(self):
+        """The server certificate options are passed on to the LXD client."""
+        FakeLXDClient.responses = {
+            ("GET", "/1.0/storage-pools?recursion=1"): {"type": "sync", "metadata": []},
+        }
+        client_class = MagicMock(side_effect=FakeLXDClient)
+
+        with patch.object(self.module, "LXDClient", client_class):
+            with patch.object(self.module.os.path, "exists", return_value=False):
+                with self.assertRaises(AnsibleExitJson):
+                    with set_module_args({"server_cert": "/path/to/server.crt", "server_check_hostname": False}):
+                        self.module.main()
+
+        client_class.assert_called_once()
+        assert client_class.call_args.kwargs["server_cert_file"] == "/path/to/server.crt"
+        assert client_class.call_args.kwargs["server_check_hostname"] is False
