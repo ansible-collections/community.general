@@ -1,6 +1,6 @@
 #!/usr/bin/python
 #
-# Copyright (c) 2018, Bojan Vitnik <bvitnik@mainstream.rs>
+# Copyright (c) 2018, Bojan Vitnik <bvitnik@yahoo.com>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -8,22 +8,23 @@ from __future__ import annotations
 
 DOCUMENTATION = r"""
 module: xenserver_guest_powerstate
-short_description: Manages power states of virtual machines running on Citrix Hypervisor/XenServer host or pool
-description: This module can be used to power on, power off, restart or suspend virtual machine and gracefully reboot or shutdown
-  guest OS of virtual machine.
+short_description: Manages power states of virtual machines running on a XenServer/XCP-ng host or in a pool
+description:
+  - This module can power on, power off, restart, or suspend a virtual machine. It can also gracefully reboot or shut
+    down the VM's guest OS.
 author:
-  - Bojan Vitnik (@bvitnik) <bvitnik@mainstream.rs>
+  - Bojan Vitnik (@bvitnik) <bvitnik@yahoo.com>
 notes:
-  - Minimal supported version of XenServer is 5.6.
-  - Module was tested with XenServer 6.5, 7.1, 7.2, 7.6, Citrix Hypervisor 8.0, XCP-ng 7.6 and 8.0.
-  - 'To acquire XenAPI Python library, just run C(pip install XenAPI) on your Ansible Control Node. The library can also be
-    found inside Citrix Hypervisor/XenServer SDK (downloadable from Citrix website). Copy the C(XenAPI.py) file from the SDK
-    to your Python site-packages on your Ansible Control Node to use it. Latest version of the library can also be acquired
-    from GitHub: U(https://raw.githubusercontent.com/xapi-project/xen-api/master/scripts/examples/python/XenAPI/XenAPI.py).'
-  - If no scheme is specified in C(hostname), module defaults to C(http://) because C(https://) is problematic in most setups.
-    Make sure you are accessing XenServer host in trusted environment or use C(https://) scheme explicitly.
-  - 'To use C(https://) scheme for C(hostname) you have to either import host certificate to your OS certificate store or
-    use O(validate_certs=false) which requires XenAPI library from XenServer 7.2 SDK or newer.'
+  - The minimum supported version of XenServer is 5.6.
+  - The module was tested with XenServer versions ranging from 6.5 to 8.4 and XCP-ng versions ranging from 7.6 to 8.3.
+  - 'Install the XenAPI Python library on the Ansible Control Node by running C(pip install XenAPI). Alternatively, copy the
+    C(XenAPI.py) file from the XenServer SDK into the Python site-packages directory on the Control Node. The latest
+    version is also available from GitHub:
+    U(https://raw.githubusercontent.com/xapi-project/xen-api/refs/heads/master/python3/examples/XenAPI/XenAPI.py).'
+  - If no scheme is specified in C(hostname), the module defaults to C(http://) because C(https://) is problematic in most setups.
+    Make sure you are accessing a XenServer/XCP-ng host in a trusted environment or use the C(https://) scheme explicitly.
+  - To use the C(https://) scheme for C(hostname), import the host certificate into your OS certificate store or set
+    O(validate_certs=false). Setting this option requires the XenAPI library from the XenServer 7.2 SDK or newer.
 requirements:
   - XenAPI
 attributes:
@@ -34,37 +35,38 @@ attributes:
 options:
   state:
     description:
-      - Specify the state VM should be in.
-      - If O(state) is set to value other than V(present), then VM is transitioned into required state and facts are returned.
-      - If O(state) is set to V(present), then VM is just checked for existence and facts are returned.
+      - Specify the state that the VM should be in.
+      - If O(state) is set to a value other than V(present), the module transitions the VM to the requested state and returns
+        information about it.
+      - If O(state) is set to V(present), the module checks whether the VM exists and returns information about it.
     type: str
     default: present
     choices: [powered-on, powered-off, restarted, shutdown-guest, reboot-guest, suspended, present]
   name:
     description:
       - Name of the VM to manage.
-      - VMs running on XenServer do not necessarily have unique names. The module fails if multiple VMs with same name are
-        found.
-      - In case of multiple VMs with same name, use O(uuid) to uniquely specify VM to manage.
+      - VMs running on XenServer/XCP-ng do not necessarily have unique names. The module fails if multiple VMs with the same
+        name are found. Use O(uuid) to identify the VM in that case.
       - This parameter is case sensitive.
     type: str
     aliases: [name_label]
   uuid:
     description:
-      - UUID of the VM to manage if known. This is XenServer's unique identifier.
-      - It is required if name is not unique.
+      - UUID of the VM to manage. Use this to identify a VM when its name is not unique, or specify it instead of the name.
+      - This is the unique identifier assigned by XenServer/XCP-ng.
     type: str
   wait_for_ip_address:
     description:
-      - Wait until XenServer detects an IP address for the VM.
-      - This requires XenServer Tools to be preinstalled on the VM to work properly.
+      - Wait until XenServer/XCP-ng detects an IP address for the VM.
+      - This requires XenServer/XCP-ng Guest Tools to be preinstalled on the VM to work properly.
     type: bool
     default: false
   state_change_timeout:
     description:
-      - By default, module waits indefinitely for VM to change state or acquire an IP address if O(wait_for_ip_address=true).
-      - If this parameter is set to positive value, the module instead waits specified number of seconds for the state change.
-      - In case of timeout, module generates an error message.
+      - By default, the module waits indefinitely for the VM to change state or, if O(wait_for_ip_address=true), acquire an IP
+        address.
+      - If this parameter is set to a positive value, the module waits that many seconds for the state change or IP address.
+      - If the wait times out, the module returns an error.
     type: int
     default: 0
 extends_documentation_fragment:
@@ -73,7 +75,7 @@ extends_documentation_fragment:
 """
 
 EXAMPLES = r"""
-- name: Power on VM
+- name: Start VM
   community.general.xenserver_guest_powerstate:
     hostname: "{{ xenserver_hostname }}"
     username: "{{ xenserver_username }}"
@@ -81,7 +83,7 @@ EXAMPLES = r"""
     name: testvm_11
     state: powered-on
   delegate_to: localhost
-  register: facts
+  register: vm_info
 """
 
 RETURN = r"""
@@ -97,7 +99,7 @@ instance:
       "customization_agent": "native",
       "disks": [
         {
-          "name": "windows-template-testing-0",
+          "name": "testvm_11-0",
           "name_desc": "",
           "os_device": "xvda",
           "size": 42949672960,
@@ -108,7 +110,7 @@ instance:
           "vdi_type": "vhd"
         },
         {
-          "name": "windows-template-testing-1",
+          "name": "testvm_11-1",
           "name_desc": "",
           "os_device": "xvdb",
           "size": 42949672960,
@@ -128,7 +130,7 @@ instance:
       },
       "home_server": "",
       "is_template": false,
-      "name": "windows-template-testing",
+      "name": "testvm_11",
       "name_desc": "",
       "networks": [
         {
@@ -193,19 +195,19 @@ from ansible_collections.community.general.plugins.module_utils._xenserver impor
 
 
 class XenServerVM(XenServerObject):
-    """Class for managing XenServer VM.
+    """Class for managing a XenServer/XCP-ng VM.
 
     Attributes:
-        vm_ref (str): XAPI reference to VM.
-        vm_params (dict): A dictionary with VM parameters as returned
-            by gather_vm_params() function.
+        vm_ref (str): XAPI reference to the VM.
+        vm_params (dict[str, Any]): A dictionary of VM parameters returned by
+            the gather_vm_params() function.
     """
 
     def __init__(self, module):
-        """Inits XenServerVM using module parameters.
+        """Initializes the XenServerVM instance using module parameters.
 
         Args:
-            module: Reference to Ansible module object.
+            module: Reference to an AnsibleModule object.
         """
         super().__init__(module)
 
@@ -220,27 +222,27 @@ class XenServerVM(XenServerObject):
         self.gather_params()
 
     def gather_params(self):
-        """Gathers all VM parameters available in XAPI database."""
+        """Retrieves the VM parameters from the XAPI database."""
         self.vm_params = gather_vm_params(self.module, self.vm_ref)
 
     def gather_facts(self):
-        """Gathers and returns VM facts."""
+        """Retrieves and returns information about the VM."""
         return gather_vm_facts(self.module, self.vm_params)
 
     def set_power_state(self, power_state):
-        """Controls VM power state."""
+        """Controls the VM power state."""
         state_changed, current_state = set_vm_power_state(
             self.module, self.vm_ref, power_state, self.module.params["state_change_timeout"]
         )
 
-        # If state has changed, update vm_params.
+        # If the state has changed, update vm_params.
         if state_changed:
             self.vm_params["power_state"] = current_state.capitalize()
 
         return state_changed
 
     def wait_for_ip_address(self):
-        """Waits for VM to acquire an IP address."""
+        """Waits for the VM to acquire an IP address."""
         self.vm_params["guest_metrics"] = wait_for_vm_ip_address(
             self.module, self.vm_ref, self.module.params["state_change_timeout"]
         )
@@ -278,10 +280,10 @@ def main():
 
     result = {"failed": False, "changed": False}
 
-    # Module will exit with an error message if no VM is found.
+    # The module exits with an error message if no VM is found.
     vm = XenServerVM(module)
 
-    # Set VM power state.
+    # Set the VM power state.
     if module.params["state"] != "present":
         result["changed"] = vm.set_power_state(module.params["state"])
 
