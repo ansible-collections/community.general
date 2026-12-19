@@ -180,6 +180,8 @@ class JenkinsJob:
         self.token = module.params["token"]
         self.user = module.params["user"]
         self.jenkins_url = module.params["url"]
+        if not module.params["validate_certs"]:
+            os.environ["PYTHONHTTPSVERIFY"] = "0"
         self.server = self.get_jenkins_connection()
 
         self.result = {
@@ -192,8 +194,6 @@ class JenkinsJob:
         }
 
         self.EXCL_STATE = "excluded state"
-        if not module.params["validate_certs"]:
-            os.environ["PYTHONHTTPSVERIFY"] = "0"
 
     def get_jenkins_connection(self):
         try:
