@@ -1,4 +1,4 @@
-# Copyright (c) 2018, Bojan Vitnik <bvitnik@mainstream.rs>
+# Copyright (c) 2018, Bojan Vitnik <bvitnik@yahoo.com>
 # GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 
 class ModuleDocFragment:
-    # Common parameters for XenServer modules
+    # Common parameters for all XenServer modules.
     DOCUMENTATION = r"""
 options:
   hostname:
