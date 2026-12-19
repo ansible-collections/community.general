@@ -1,0 +1,2 @@
+minor_changes:
+  - nmcli - fail with a clear message when a connection that is a port of a master connection would receive IP settings (https://github.com/ansible-collections/community.general/issues/8558, https://github.com/ansible-collections/community.general/pull/13482).
