@@ -801,6 +801,8 @@ files:
     maintainers: SamyCoenen
   $modules/gitlab_user.py:
     maintainers: LennertMertens stgrace
+  $modules/gitlab_user_access_token.py:
+    maintainers: shaerpour heliasah
   $modules/golang_package.py:
     maintainers: shrbhosa
   $modules/google_chat.py:
