@@ -89,6 +89,15 @@ options:
       - Sets the record value.
     type: list
     elements: str
+  merge:
+    description:
+      - If V(true), add missing values and keep other values with the same record name and type.
+        By default, O(value) replaces the complete record set.
+      - Requires O(state=present) and a record type that allows multiple values, such as V(A) or V(SRV).
+      - O(ttl) applies to the entire record set, including existing values.
+    type: bool
+    default: false
+    version_added: 14.2.0
   protocol:
     description:
       - Sets the transport protocol (TCP or UDP). TCP is the recommended and a more robust option.
@@ -124,6 +133,15 @@ EXAMPLES = r"""
     zone: "example.org"
     record: "ansible"
     value: ["192.168.1.1", "192.168.1.2", "192.168.1.3"]
+
+- name: Register a service without removing other targets
+  community.general.nsupdate:
+    server: "ns1.example.org"
+    zone: "example.org"
+    record: "_mysvc._tcp"
+    type: SRV
+    value: "10 0 443 host2.example.org."
+    merge: true
 
 - name: Remove puppet.example.org CNAME
   community.general.nsupdate:
@@ -233,6 +251,7 @@ from ansible_collections.community.general.plugins.module_utils import _deps as 
 with deps.declare("dnspython", url="https://github.com/rthalley/dnspython"):
     import dns.message
     import dns.query
+    import dns.rdata
     import dns.rdtypes.ANY.TKEY
     import dns.resolver
     import dns.tsigkeyring
@@ -478,6 +497,48 @@ class RecordManager:
 
         return result
 
+    def merge_record(self):
+        params = self.module.params
+        origin = dns.name.from_text(self.zone)
+        name = dns.name.from_text(params["record"], origin)
+        try:
+            rdtype = dns.rdatatype.from_text(params["type"])
+        except dns.rdatatype.UnknownRdatatype as e:
+            self.module.fail_json(msg=f"Record error: {e}")
+        if dns.rdatatype.is_singleton(rdtype):
+            self.module.fail_json(msg=f"Record type {params['type']} does not support multiple values")
+
+        # Compare DNS data, so relative targets and their absolute names match.
+        try:
+            additions = {
+                dns.rdata.from_text(dns.rdataclass.IN, rdtype, entry, origin=origin, relativize=False)
+                for entry in self.value
+            }
+        except dns.exception.SyntaxError:
+            self.module.fail_json(msg="Invalid/malformed value")
+
+        lookup = self.lookup_record(name)
+        if lookup.rcode() not in (dns.rcode.NOERROR, dns.rcode.NXDOMAIN):
+            self.module.fail_json(msg=f"Failed to look up existing records: {dns.rcode.to_text(lookup.rcode())}")
+        if lookup.get_rrset(lookup.answer, name, dns.rdataclass.IN, dns.rdatatype.CNAME):
+            self.module.fail_json(msg=f"Cannot merge records at {name} because it is a CNAME")
+
+        current = lookup.get_rrset(lookup.answer, name, dns.rdataclass.IN, rdtype)
+        if current is None and rdtype == dns.rdatatype.NS:
+            current = lookup.get_rrset(lookup.authority, name, dns.rdataclass.IN, rdtype)
+        if current is not None and current.ttl == params["ttl"]:
+            additions.difference_update(current)
+        if not additions or self.module.check_mode:
+            return {"changed": bool(additions), "failed": False}
+
+        # Send only additions so concurrent registrations cannot overwrite one another.
+        update = dns.update.Update(self.zone, keyring=self.keyring, keyname=self.keyname, keyalgorithm=self.algorithm)
+        update.add(name, params["ttl"], *additions)
+        self.dns_rc = self.__do_update(update).rcode()
+        if self.dns_rc != dns.rcode.NOERROR:
+            return {"changed": False, "failed": True, "msg": f"Failed to add DNS records (rc: {int(self.dns_rc)})"}
+        return {"changed": True, "failed": False}
+
     def create_record(self):
         update = dns.update.Update(self.zone, keyring=self.keyring, keyname=self.keyname, keyalgorithm=self.algorithm)
         for entry in self.value:
@@ -587,18 +648,20 @@ class RecordManager:
         else:
             return 0
 
-    def ttl_changed(self):
-        query = dns.message.make_query(self.fqdn, self.module.params["type"])
+    def lookup_record(self, name):
+        query = dns.message.make_query(name, self.module.params["type"])
         if self.keyring:
             query.use_tsig(keyring=self.keyring, keyname=self.keyname, algorithm=self.algorithm)
 
         try:
-            lookup = self.query(query)
+            return self.query(query)
         except (dns.tsig.PeerBadKey, dns.tsig.PeerBadSignature) as e:
             self.module.fail_json(msg=f"TSIG update error ({e.__class__.__name__}): {e}")
         except (OSError, dns.exception.Timeout) as e:
             self.module.fail_json(msg=f"DNS server error: ({e.__class__.__name__}): {e}")
 
+    def ttl_changed(self):
+        lookup = self.lookup_record(self.fqdn)
         if lookup.rcode() != dns.rcode.NOERROR:
             self.module.fail_json(msg="Failed to lookup TTL of existing matching record.")
 
@@ -632,6 +695,7 @@ def main():
             type=dict(default="A", type="str"),
             ttl=dict(default=3600, type="int"),
             value=dict(type="list", elements="str"),
+            merge=dict(type="bool", default=False),
             protocol=dict(default="tcp", choices=["tcp", "udp", "tls"], type="str"),
             timeout=dict(default=10, type="float"),
         ),
@@ -646,10 +710,18 @@ def main():
     if len(module.params["record"]) == 0:
         module.fail_json(msg="record cannot be empty.")
 
+    if module.params["merge"]:
+        if module.params["state"] != "present":
+            module.fail_json(msg="merge=true requires state=present")
+        if not module.params["value"]:
+            module.fail_json(msg="merge=true requires at least one value")
+
     record = RecordManager(module)
     result = {}
     if module.params["state"] == "absent":
         result = record.remove_record()
+    elif module.params["merge"]:
+        result = record.merge_record()
     elif module.params["state"] == "present":
         result = record.create_or_update_record()
 

@@ -289,6 +289,103 @@ def test_no_change_when_record_matches(mocker, run_module):
     assert result["changed"] is False
 
 
+def test_replaces_record_by_default(mocker, run_module):
+    rcodes = [dns.rcode.NOERROR, dns.rcode.NXRRSET, dns.rcode.NOERROR]
+    tcp = mocker.patch("dns.query.tcp", side_effect=lambda q, *a, **kw: route_query(q, rcodes))
+    result = run_module({**BASE_PARAMS, "value": ["192.168.1.2"]})
+    assert result["changed"] is True
+    delete, add = tcp.call_args.args[0].update
+    assert delete.deleting == dns.rdataclass.ANY
+    assert add[0].address == "192.168.1.2"
+
+
+@pytest.mark.parametrize(
+    ("values", "ttl", "check_mode", "changed", "added"),
+    [
+        (["10 0 443 ONE"], 3600, False, False, []),
+        (["10 0 443 one.example.org.", "10 0 443 three"], 3600, False, True, ["three.example.org."]),
+        (["10 0 443 one"], 300, False, True, ["one.example.org."]),
+        (["10 0 443 three"], 3600, True, True, []),
+        (["10 0 443 two"], 3600, True, False, []),
+    ],
+)
+def test_merge_srv_records(mocker, run_module, values, ttl, check_mode, changed, added):
+    """A host can register its service without removing the other hosts."""
+    updates = []
+
+    def route(query, *args, **kwargs):
+        if isinstance(query, dns.update.Update):
+            updates.append(query)
+            return make_update_response(query)
+        name = dns.name.from_text("_mysvc._tcp.example.org.")
+        assert query.question[0].name == name
+        assert query.question[0].rdtype == dns.rdatatype.SRV
+        assert query.keyring is not None
+        response = dns.message.make_response(query)
+        rrset = response.find_rrset(dns.message.ANSWER, name, dns.rdataclass.IN, dns.rdatatype.SRV, create=True)
+        for host in ("one", "two"):
+            rrset.add(dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.SRV, f"10 0 443 {host}.example.org."), 3600)
+        return response
+
+    mocker.patch("dns.query.tcp", side_effect=route)
+    params = {**BASE_PARAMS, "record": "_mysvc._tcp", "type": "SRV", "merge": True, "value": values, "ttl": ttl}
+    result = run_module({**params, "_ansible_check_mode": check_mode})
+    assert not result.get("failed"), result
+    assert result["changed"] is changed
+    assert len(updates) == int(bool(added))
+    if added:
+        update = updates[0]
+        assert all(rr.deleting is None and rr.ttl == ttl for rr in update.update)
+        assert [rd.target.derelativize(update.origin).to_text() for rr in update.update for rd in rr] == added
+
+
+@pytest.mark.parametrize("rcode", [dns.rcode.NOERROR, dns.rcode.NXDOMAIN])
+def test_merge_creates_missing_records(mocker, run_module, rcode):
+    def route(query, *args, **kwargs):
+        if isinstance(query, dns.update.Update):
+            return make_update_response(query)
+        response = dns.message.make_response(query)
+        response.set_rcode(rcode)
+        return response
+
+    tcp = mocker.patch("dns.query.tcp", side_effect=route)
+    result = run_module({**BASE_PARAMS, "merge": True, "value": ["192.168.1.1", "192.168.1.2"]})
+    assert result["changed"] is True
+    update = tcp.call_args.args[0]
+    assert all(rr.deleting is None for rr in update.update)
+    assert {rd.address for rr in update.update for rd in rr} == {"192.168.1.1", "192.168.1.2"}
+
+
+def test_merge_lookup_failure_does_not_update(mocker, run_module):
+    def refuse(query, *args, **kwargs):
+        assert not isinstance(query, dns.update.Update)
+        response = dns.message.make_response(query)
+        response.set_rcode(dns.rcode.REFUSED)
+        return response
+
+    mocker.patch("dns.query.tcp", side_effect=refuse)
+    result = run_module({**BASE_PARAMS, "merge": True})
+    assert result["failed"] is True
+    assert "REFUSED" in result["msg"]
+
+
+@pytest.mark.parametrize(
+    ("params", "message"),
+    [
+        ({"state": "absent"}, "state=present"),
+        ({"type": "CNAME", "value": ["one.example.org."]}, "CNAME"),
+        ({"value": []}, "at least one value"),
+        ({"value": ["invalid"]}, "Invalid/malformed value"),
+    ],
+)
+def test_merge_rejects_invalid_input(mocker, run_module, params, message):
+    tcp = mocker.patch("dns.query.tcp")
+    result = run_module({**BASE_PARAMS, **params, "merge": True})
+    assert result["failed"] is True
+    assert message in result["msg"]
+    tcp.assert_not_called()
+
+
 def test_modifies_ns_record_with_relative_record(mocker, run_module):
     """The existing NS records are looked up by FQDN when record is relative to zone."""
     fqdn = dns.name.from_text("ansible.example.org.")
