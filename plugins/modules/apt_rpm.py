@@ -208,7 +208,7 @@ def check_package_version(module, name, local_rpm_path):
 
 
 def query_installed_version(module, name, requested_version):
-    rc, out, _ = module.run_command([RPM_PATH, "-q", "--queryformat", "%{EPOCH} %{VERSION} %{RELEASE}\n", "--", name])
+    rc, out, err = module.run_command([RPM_PATH, "-q", "--queryformat", "%{EPOCH} %{VERSION} %{RELEASE}\n", "--", name])
     if rc != 0:
         return False
 
@@ -238,7 +238,7 @@ def query_package_provides(module, name, allow_upgrade=False):
         local_rpm_path = name
         name = local_rpm_package_name(name)
     elif "=" in name:
-        package, _, version = name.partition("=")
+        package, version = name.split("=", 1)
         return query_installed_version(module, package, version)
 
     rc, out, err = module.run_command([RPM_PATH, "-q", "--provides", name])
