@@ -111,6 +111,10 @@ WATCH_ID = re.compile(r"us-software-jobs|nasa-posts|w-[a-f0-9]{32}")
 MAX_RESPONSE = 4 * 1024 * 1024
 
 
+def is_integer(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def read_watch(watch_id, options, timeout):
     url = f"https://tools.tensorust.com/watches/{watch_id}?{urlencode(options)}"
     try:
@@ -137,14 +141,14 @@ def read_watch(watch_id, options, timeout):
         not isinstance(data, Mapping)
         or data.get("id") != watch_id
         or data.get("product") not in ("linkedin-jobs", "instagram-posts")
-        or type(data.get("cursor")) is not int
+        or not is_integer(data.get("cursor"))
         or data["cursor"] < 0
         or not isinstance(data.get("stale"), bool)
         or not isinstance(data.get("truncated"), bool)
         or not isinstance(data.get("events"), list)
         or any(
             not isinstance(event, Mapping)
-            or type(event.get("seq")) is not int
+            or not is_integer(event.get("seq"))
             or not 0 < event["seq"] <= data["cursor"]
             or not isinstance(event.get("item"), Mapping)
             for event in data["events"]
