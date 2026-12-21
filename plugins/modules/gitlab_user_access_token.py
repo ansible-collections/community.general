@@ -166,36 +166,33 @@ class GitLabUserAccessToken:
         self.access_token_object = None
 
     def create_access_token(self, user, arguments):
-        changed = False
         if self._module.check_mode:
             return True
         try:
-            u = self._gitlab.users.list(search=user)[0]
+            u = self._get_user_by_name(user)
             self.access_token_object = u.personal_access_tokens.create(arguments)
-            changed = True
         except gitlab.exceptions.GitlabCreateError as e:
             self._module.fail_json(msg=f"Failed to create access token: {e}")
-
-        return changed
 
     def _get_user_by_name(self, user):
         result = self._gitlab.users.list(search=user)
         if not result:
             self._module.fail_json(msg=f"User [{user}] does not exist")
-        return result[0].id
+        return result[0]
 
     def find_access_token(self, user, name):
-        user_id = self._get_user_by_name(user)
-        access_tokens = [
-            token
-            for token in self._gitlab.personal_access_tokens.list(user_id=user_id, get_all=True)
-            if not getattr(token, "revoked", False)
-        ]
-        for access_token in access_tokens:
-            if access_token.name == name:
-                self.access_token_object = access_token
-                return True
-        return False
+        u = self._get_user_by_name(user)
+        try:
+            self.access_token_object = next(
+                (
+                    token
+                    for token in self._gitlab.personal_access_tokens.list(user_id=u.id, get_all=True)
+                    if not getattr(token, "revoked", False) and token.name == name
+                ),
+                None,
+            )
+        except gitlab.exceptions.GitlabListError as e:
+            self._module.fail_json(msg=f"Failed to find token for user {u.name}: {e}")
 
     def access_tokens_equal(self):
         if self.access_token_object.name != self._module.params["name"]:
