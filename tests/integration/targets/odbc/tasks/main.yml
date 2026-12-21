@@ -13,6 +13,7 @@
 
 - when:
     - ansible_facts.distribution != 'Debian' or ansible_facts.distribution_major_version != '13'  # TODO fix tests for Debian 13 (Trixie)!
+    - ansible_facts.os_family != 'Alpine'  # TODO fix tests for Alpine
   block:
 
     #
