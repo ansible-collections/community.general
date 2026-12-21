@@ -390,6 +390,8 @@ files:
   $lookups/revbitspss.py:
     maintainers: RevBits
   $lookups/shelvefile.py: {}
+  $lookups/tensorust_watch.py:
+    ignore: Mattbusel
   $lookups/tss.py:
     ignore: amigus
     maintainers: delineaKrehl tylerezimmerman
