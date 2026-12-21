@@ -438,6 +438,39 @@ TEST_CASES = [
             "repositories": REPOS.copy().disable("*").enable("awesomeos-99000"),
         },
     ],
+    # purge everything but a repository that does not exist, and ignore missing
+    [
+        {
+            "name": "repo-that-does-not-exist",
+            "purge": True,
+            "ignore_missing": True,
+        },
+        {
+            "id": "test_purge_everything_but_nonexisting_and_ignore_missing",
+            "run_command.calls": [
+                (
+                    [
+                        "/testbin/subscription-manager",
+                        "repos",
+                        "--list",
+                    ],
+                    SUBMAN_KWARGS,
+                    (0, REPOS_LIST_OUTPUT, ""),
+                ),
+                (
+                    [
+                        "/testbin/subscription-manager",
+                        "repos",
+                    ]
+                    + flatten([["--disable", i] for i in REPOS.ids_enabled()]),
+                    SUBMAN_KWARGS,
+                    (0, "", ""),
+                ),
+            ],
+            "changed": True,
+            "repositories": REPOS.copy().disable("*"),
+        },
+    ],
     # enable everything, then purge everything but content-label-27060
     [
         {
@@ -606,6 +639,29 @@ TEST_CASES = [
             "msg": "repo-that-does-not-exist is not a valid repository ID",
         },
     ],
+    # enable a repository that does not exist, and ignore missing
+    [
+        {
+            "name": "repo-that-does-not-exist",
+            "ignore_missing": True,
+        },
+        {
+            "id": "test_enable_nonexisting_and_ignore_missing",
+            "run_command.calls": [
+                (
+                    [
+                        "/testbin/subscription-manager",
+                        "repos",
+                        "--list",
+                    ],
+                    SUBMAN_KWARGS,
+                    (0, REPOS_LIST_OUTPUT, ""),
+                ),
+            ],
+            "changed": False,
+            "repositories": REPOS.copy(),
+        },
+    ],
     # disable an enabled repository
     [
         {
@@ -749,6 +805,40 @@ TEST_CASES = [
             ],
             "failed": True,
             "msg": "repo-that-does-not-exist is not a valid repository ID",
+        },
+    ],
+    # disable an enabled repository and a repository that does not exist, and ignore missing
+    [
+        {
+            "name": ["awesomeos-99000", "repo-that-does-not-exist"],
+            "state": "disabled",
+            "ignore_missing": True,
+        },
+        {
+            "id": "test_disable_single_and_nonexisting_and_ignore_missing",
+            "run_command.calls": [
+                (
+                    [
+                        "/testbin/subscription-manager",
+                        "repos",
+                        "--list",
+                    ],
+                    SUBMAN_KWARGS,
+                    (0, REPOS_LIST_OUTPUT, ""),
+                ),
+                (
+                    [
+                        "/testbin/subscription-manager",
+                        "repos",
+                        "--disable",
+                        "awesomeos-99000",
+                    ],
+                    SUBMAN_KWARGS,
+                    (0, "", ""),
+                ),
+            ],
+            "changed": True,
+            "repositories": REPOS.copy().disable("awesomeos-99000"),
         },
     ],
 ]
