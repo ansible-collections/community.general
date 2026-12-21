@@ -275,6 +275,8 @@ def main():
     if gitlab_access_token.access_token_object is not None:
         gitlab_access_token_exists = True
 
+    if module.check_mode:
+        module.exit_json(changed=True, access_token={})
     if state == "absent":
         if gitlab_access_token_exists:
             gitlab_access_token.access_token_object.delete()
@@ -282,8 +284,6 @@ def main():
         else:
             module.exit_json(changed=False, msg="Access token does not exists")
     if state == "present":
-        if module.check_mode:
-            module.exit_json(changed=True, msg="Successfully created access token", access_token={})
         if gitlab_access_token_exists:
             if (recreate == "always") or (not gitlab_access_token.access_tokens_equal() and recreate == "state_change"):
                 gitlab_access_token.access_token_object.delete()
