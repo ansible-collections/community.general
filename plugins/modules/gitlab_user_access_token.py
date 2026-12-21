@@ -175,7 +175,7 @@ class GitLabUserAccessToken:
             self._module.fail_json(msg=f"Failed to create access token: {e}")
 
     def _get_user_by_name(self, user):
-        result = self._gitlab.users.list(search=user)
+        result = self._gitlab.users.list(username=user)
         if not result:
             self._module.fail_json(msg=f"User [{user}] does not exist")
         return result[0]

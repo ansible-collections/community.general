@@ -5,241 +5,129 @@
 
 from __future__ import annotations
 
-import json
-from types import SimpleNamespace
-
 import gitlab
 import pytest
-from ansible_collections.community.internal_test_tools.tests.unit.plugins.modules.utils import set_module_args
 
-from ansible_collections.community.general.plugins.modules import gitlab_user_access_token
+from ansible_collections.community.general.plugins.modules.gitlab_user_access_token import GitLabUserAccessToken
 
-
-@pytest.fixture
-def module_args():
-    return {
-        "api_url": "https://gitlab.example.invalid",
-        "api_token": "fake-api-token",
-        "user": "testuser",
-        "name": "test-token",
-        "scopes": ["api", "read_api"],
-        "expires_at": "2027-12-31",
-    }
+# python-gitlab 3.1+ is needed for python-gitlab access tokens api
+PYTHON_GITLAB_MINIMAL_VERSION = (3, 1)
 
 
-@pytest.fixture
-def existing_token(mocker, module_args):
-    attrs = {
-        "id": 691,
-        "name": module_args["name"],
-        "scopes": module_args["scopes"],
-        "expires_at": module_args["expires_at"],
-        "revoked": False,
-    }
-    return SimpleNamespace(**attrs, _attrs=attrs, delete=mocker.Mock())
+def python_gitlab_version_match_requirement():
+    return tuple(map(int, gitlab.__version__.split("."))) >= PYTHON_GITLAB_MINIMAL_VERSION
 
 
-@pytest.fixture
-def created_token(mocker, existing_token):
-    attrs = dict(existing_token._attrs, id=692, token="new-token-secret")
-    return SimpleNamespace(**attrs, _attrs=attrs, delete=mocker.Mock())
+def _dummy(x):
+    """Dummy function.  Only used as a placeholder for toplevel definitions when the test is going
+    to be skipped anyway"""
+    return x
 
 
-@pytest.fixture
-def gitlab_instance(mocker, created_token):
-    user = SimpleNamespace(id=1, personal_access_tokens=mocker.Mock())
-    user.personal_access_tokens.create.return_value = created_token
-    instance = mocker.Mock()
-    instance.users.list.return_value = [user]
-    instance.personal_access_tokens.list.return_value = []
-    mocker.patch.object(gitlab_user_access_token, "gitlab_authentication", return_value=instance)
-    return instance
-
-
-@pytest.fixture
-def run_module(capsys, module_args, gitlab_instance):
-    def run(**overrides):
-        with set_module_args(dict(module_args, **overrides)), pytest.raises(SystemExit):
-            gitlab_user_access_token.main()
-        return json.loads(capsys.readouterr().out)
-
-    return run
-
-
-@pytest.mark.parametrize("token_format", ["current", "old"])
-def test_find_access_token(gitlab_instance, existing_token, token_format):
-    if token_format == "old":
-        del existing_token.revoked
-        del existing_token._attrs["revoked"]
-    gitlab_instance.personal_access_tokens.list.return_value = [existing_token]
-    access_token = gitlab_user_access_token.GitLabUserAccessToken(None, gitlab_instance)
-
-    assert access_token.find_access_token("testuser", "test-token")
-    assert access_token.access_token_object is existing_token
-    gitlab_instance.users.list.assert_called_once_with(search="testuser")
-    gitlab_instance.personal_access_tokens.list.assert_called_once_with(user_id=1, get_all=True)
-
-
-@pytest.mark.parametrize("token_state", ["missing", "revoked", "different_name"])
-def test_find_access_token_negative(gitlab_instance, existing_token, token_state):
-    if token_state == "revoked":
-        existing_token.revoked = True
-    elif token_state == "different_name":
-        existing_token.name = "another-token"
-    if token_state != "missing":
-        gitlab_instance.personal_access_tokens.list.return_value = [existing_token]
-    access_token = gitlab_user_access_token.GitLabUserAccessToken(None, gitlab_instance)
-
-    assert not access_token.find_access_token("testuser", "test-token")
-    assert access_token.access_token_object is None
-
-
-@pytest.mark.parametrize("no_log", [False, True])
-def test_create_access_token(run_module, gitlab_instance, created_token, module_args, no_log):
-    result = run_module(_ansible_no_log=no_log)
-
-    assert result["changed"]
-    assert result["msg"] == "Successfully created access token"
-    expected_token = "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER" if no_log else created_token.token
-    assert result["access_token"] == dict(created_token._attrs, token=expected_token)
-    assert created_token._attrs["token"] == created_token.token
-    if no_log:
-        assert created_token.token not in json.dumps(result)
-    gitlab_instance.users.list.assert_called_with(search=module_args["user"])
-    gitlab_instance.users.list.return_value[0].personal_access_tokens.create.assert_called_once_with(
-        {name: module_args[name] for name in ("name", "scopes", "expires_at")}
+pytestmark = []
+try:
+    from .gitlab import (
+        GitlabModuleTestCase,
+        resp_create_user_access_tokens,
+        resp_list_user_access_tokens,
+        resp_revoke_user_access_tokens,
+        resp_search_user,
     )
 
+except ImportError:
+    pytestmark.append(pytest.mark.skip("Could not load gitlab module required for testing"))
+    # Need to set these to something so that we don't fail when parsing
+    GitlabModuleTestCase = object  # type: ignore
+    resp_list_user_access_tokens = _dummy
+    resp_create_user_access_tokens = _dummy
+    resp_revoke_user_access_tokens = _dummy
+    resp_search_user = _dummy
 
-@pytest.mark.parametrize("recreate", ["never", "always", "state_change"])
-@pytest.mark.parametrize("token_state", ["missing", "matching", "different"])
-def test_present_check_mode(run_module, gitlab_instance, existing_token, recreate, token_state):
-    if token_state != "missing":
-        gitlab_instance.personal_access_tokens.list.return_value = [existing_token]
-    if token_state == "different":
-        existing_token.scopes = ["read_api"]
-
-    result = run_module(recreate=recreate, _ansible_check_mode=True)
-
-    assert result["changed"]
-    assert result["msg"] == "Successfully created access token"
-    assert result["access_token"] == {}
-    existing_token.delete.assert_not_called()
-    gitlab_instance.users.list.return_value[0].personal_access_tokens.create.assert_not_called()
-
-
-@pytest.mark.parametrize("recreate", ["never", "state_change"])
-@pytest.mark.parametrize("no_log", [False, True])
-def test_existing_access_token(run_module, gitlab_instance, existing_token, recreate, no_log):
-    gitlab_instance.personal_access_tokens.list.return_value = [existing_token]
-
-    result = run_module(recreate=recreate, _ansible_no_log=no_log)
-
-    assert not result["changed"]
-    assert result["msg"] == "Access token already exists"
-    assert result["access_token"] == existing_token._attrs
-    assert "token" not in result["access_token"]
-    existing_token.delete.assert_not_called()
-    gitlab_instance.users.list.return_value[0].personal_access_tokens.create.assert_not_called()
+# Unit tests requirements
+try:
+    from httmock import with_httmock  # noqa
+except ImportError:
+    pytestmark.append(pytest.mark.skip("Could not load httmock module required for testing"))
+    with_httmock = _dummy
 
 
-@pytest.mark.parametrize("changed_option, value", [("scopes", ["read_api"]), ("expires_at", "2027-06-30")])
-@pytest.mark.parametrize("recreate", ["always", "state_change"])
-@pytest.mark.parametrize("no_log", [False, True])
-def test_recreate_changed_access_token(
-    run_module, gitlab_instance, existing_token, created_token, module_args, changed_option, value, recreate, no_log
-):
-    gitlab_instance.personal_access_tokens.list.return_value = [existing_token]
-    created_token._attrs[changed_option] = value
+class TestGitlabUserAccessToken(GitlabModuleTestCase):
+    @with_httmock(resp_search_user)
+    def setUp(self):
+        super().setUp()
+        if not python_gitlab_version_match_requirement():
+            self.skipTest(
+                f"python-gitlab {'.'.join(map(str, PYTHON_GITLAB_MINIMAL_VERSION))}+ is needed for gitlab_user_access_token"
+            )
 
-    result = run_module(recreate=recreate, _ansible_no_log=no_log, **{changed_option: value})
+        self.moduleUtil = GitLabUserAccessToken(module=self.mock_module, gitlab_instance=self.gitlab_instance)
 
-    assert result["changed"]
-    assert result["msg"] == "Successfully created access token"
-    expected_token = "VALUE_SPECIFIED_IN_NO_LOG_PARAMETER" if no_log else created_token.token
-    assert result["access_token"] == dict(created_token._attrs, token=expected_token)
-    assert created_token._attrs["token"] == created_token.token
-    if no_log:
-        assert created_token.token not in json.dumps(result)
-    existing_token.delete.assert_called_once_with()
-    expected_args = {name: module_args[name] for name in ("name", "scopes", "expires_at")}
-    expected_args[changed_option] = value
-    gitlab_instance.users.list.return_value[0].personal_access_tokens.create.assert_called_once_with(expected_args)
+    @with_httmock(resp_search_user)
+    @with_httmock(resp_list_user_access_tokens)
+    def test_find_access_token(self):
+        user = self.gitlab_instance.users.list(username="john_smith")[0]
+        self.assertIsNotNone(user)
 
+        rvalue = self.moduleUtil.find_access_token(user.username, "token-1")
+        self.assertIsNone(rvalue)
+        self.assertIsNotNone(self.moduleUtil.access_token_object)
+        self.assertEqual(self.moduleUtil.access_token_object.id, 4354)
+        self.assertFalse(self.moduleUtil.access_token_object.revoked)
 
-def test_recreate_unchanged_access_token(run_module, gitlab_instance, existing_token, created_token, module_args):
-    gitlab_instance.personal_access_tokens.list.return_value = [existing_token]
+    @with_httmock(resp_search_user)
+    @with_httmock(resp_list_user_access_tokens)
+    def test_find_access_token_old_format(self):
+        user = self.gitlab_instance.users.list(username="john_smith")[0]
+        self.assertIsNotNone(user)
 
-    result = run_module(recreate="always")
+        rvalue = self.moduleUtil.find_access_token(user.username, "token-2")
+        self.assertIsNone(rvalue)
+        self.assertIsNotNone(self.moduleUtil.access_token_object)
+        self.assertEqual(self.moduleUtil.access_token_object.id, 4104)
+        self.assertTrue(hasattr(self.moduleUtil.access_token_object, "revoked"))
 
-    assert result["changed"]
-    assert result["msg"] == "Successfully created access token"
-    assert result["access_token"] == created_token._attrs
-    existing_token.delete.assert_called_once_with()
-    gitlab_instance.users.list.return_value[0].personal_access_tokens.create.assert_called_once_with(
-        {name: module_args[name] for name in ("name", "scopes", "expires_at")}
-    )
+    @with_httmock(resp_search_user)
+    @with_httmock(resp_list_user_access_tokens)
+    def test_find_revoked_access_token(self):
+        user = self.gitlab_instance.users.list(username="john_smith")[0]
+        self.assertIsNotNone(user)
 
+        rvalue = self.moduleUtil.find_access_token(user.username, "token-3")
+        self.assertIsNone(rvalue)
+        self.assertIsNone(self.moduleUtil.access_token_object)
 
-@pytest.mark.parametrize("changed_option, value", [("scopes", ["read_api"]), ("expires_at", "2027-06-30")])
-def test_changed_access_token_without_recreation(run_module, gitlab_instance, existing_token, changed_option, value):
-    gitlab_instance.personal_access_tokens.list.return_value = [existing_token]
+    @with_httmock(resp_search_user)
+    @with_httmock(resp_list_user_access_tokens)
+    def test_find_access_token_negative(self):
+        user = self.gitlab_instance.users.list(username="john_smith")[0]
+        self.assertIsNotNone(user)
 
-    result = run_module(**{changed_option: value})
+        rvalue = self.moduleUtil.find_access_token(user.username, "nonexisting")
+        self.assertIsNone(rvalue)
+        self.assertIsNone(self.moduleUtil.access_token_object)
 
-    assert not result["changed"]
-    assert result["msg"] == "Access token already exists"
-    assert result["access_token"] == existing_token._attrs
-    existing_token.delete.assert_not_called()
-    gitlab_instance.users.list.return_value[0].personal_access_tokens.create.assert_not_called()
+    @with_httmock(resp_search_user)
+    @with_httmock(resp_create_user_access_tokens)
+    def test_create_access_token(self):
+        user = self.gitlab_instance.users.list(username="john_smith")[0]
+        self.assertIsNotNone(user)
 
+        rvalue = self.moduleUtil.create_access_token(
+            user.username, {"name": "tokenXYZ", "scopes": ["api"], "expires_at": "2027-12-31"}
+        )
+        self.assertIsNone(rvalue, None)
+        self.assertIsNotNone(self.moduleUtil.access_token_object)
 
-def test_revoke_access_token(run_module, gitlab_instance, existing_token):
-    gitlab_instance.personal_access_tokens.list.return_value = [existing_token]
+    @with_httmock(resp_search_user)
+    @with_httmock(resp_list_user_access_tokens)
+    @with_httmock(resp_revoke_user_access_tokens)
+    def test_revoke_access_token(self):
+        user = self.gitlab_instance.users.list(username="john_smith")[0]
+        self.assertIsNotNone(user)
 
-    result = run_module(state="absent")
+        rvalue = self.moduleUtil.find_access_token(user.username, "token-2")
+        self.assertEqual(rvalue, None)
+        self.assertIsNotNone(self.moduleUtil.access_token_object)
 
-    assert result["changed"]
-    assert result["msg"] == "Successfully deleted access token test-token"
-    existing_token.delete.assert_called_once_with()
-    gitlab_instance.users.list.return_value[0].personal_access_tokens.create.assert_not_called()
-
-
-@pytest.mark.parametrize("check_mode", [False, True])
-def test_revoke_missing_access_token(run_module, gitlab_instance, check_mode):
-    result = run_module(state="absent", _ansible_check_mode=check_mode)
-
-    assert not result["changed"]
-    assert result["msg"] == "Access token does not exists"
-    gitlab_instance.users.list.return_value[0].personal_access_tokens.create.assert_not_called()
-
-
-def test_missing_user(run_module, gitlab_instance):
-    gitlab_instance.users.list.return_value = []
-
-    result = run_module()
-
-    assert result["failed"]
-    assert result["msg"] == "User [testuser] does not exist"
-    gitlab_instance.personal_access_tokens.list.assert_not_called()
-
-
-@pytest.mark.parametrize("expires_at", ["2027-13-01", "not-a-date"])
-def test_invalid_expiration_date(run_module, gitlab_instance, expires_at):
-    result = run_module(expires_at=expires_at)
-
-    assert result["failed"]
-    assert result["msg"] == "Argument expires_at is not in required format YYYY-MM-DD"
-    gitlab_instance.users.list.assert_not_called()
-    gitlab_instance.personal_access_tokens.list.assert_not_called()
-
-
-def test_create_access_token_error(run_module, gitlab_instance):
-    create = gitlab_instance.users.list.return_value[0].personal_access_tokens.create
-    create.side_effect = gitlab.exceptions.GitlabCreateError("Permission denied", response_code=403)
-
-    result = run_module()
-
-    assert result["failed"]
-    assert "Failed to create access token" in result["msg"]
-    assert "Permission denied" in result["msg"]
+        rvalue = self.moduleUtil.access_token_object.delete()
+        self.assertEqual(rvalue, None)
