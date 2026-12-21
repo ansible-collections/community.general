@@ -742,6 +742,17 @@ FILESYSTEMS = {
 }
 
 
+def get_filesystem(module, fstype, removal=False):
+    klass = FILESYSTEMS.get(fstype)
+    if removal:
+        # Btrfs, F2fs and LVM look up their tools when built, which removal does not need.
+        if klass is None or klass.wipefs is Filesystem.wipefs:
+            klass = Filesystem
+    elif klass is None:
+        module.fail_json(changed=False, msg=f"module does not support this filesystem ({fstype}) yet.")
+    return klass(module)
+
+
 def main():
     friendly_names = {
         "lvm": "LVM2_member",
@@ -817,12 +828,7 @@ def main():
         if fstype in friendly_names:
             fstype = friendly_names[fstype]
 
-        try:
-            klass = FILESYSTEMS[fstype]
-        except KeyError:
-            module.fail_json(changed=False, msg=f"module does not support this filesystem ({fstype}) yet.")
-
-        filesystem = klass(module)
+        filesystem = get_filesystem(module, fstype)
 
         if module.params["resize_compare_disk_blocks"] and (not resizefs or not isinstance(filesystem, Ext)):
             module.fail_json(
@@ -858,12 +864,7 @@ def main():
 
     elif fs:
         # wipe fs signatures
-        klass = FILESYSTEMS.get(fs, Filesystem)
-        if klass.wipefs is Filesystem.wipefs:
-            # Btrfs, F2fs and LVM look up their tools when built, which removal does not need.
-            klass = Filesystem
-        filesystem = klass(module)
-        filesystem.wipefs(dev)
+        get_filesystem(module, fs, removal=True).wipefs(dev)
         changed = True
 
     module.exit_json(changed=changed)
