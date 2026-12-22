@@ -745,8 +745,8 @@ FILESYSTEMS = {
 def get_filesystem(module, fstype, removal=False):
     klass = FILESYSTEMS.get(fstype)
     if removal:
-        # Btrfs, F2fs and LVM look up their tools when built, which removal does not need.
-        if klass is None or klass.wipefs is Filesystem.wipefs:
+        if klass in (None, Btrfs, F2fs, LVM):
+            # Btrfs, F2fs and LVM look up their tools when built, which removal does not need.
             klass = Filesystem
     elif klass is None:
         module.fail_json(changed=False, msg=f"module does not support this filesystem ({fstype}) yet.")
