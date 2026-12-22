@@ -1,0 +1,102 @@
+# Copyright (c) 2026 Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+---
+anchors:
+  environ: &env-def {check_rc: true}
+  version: &version
+    command: [/testbin/flatpak, --version]
+    environ: *env-def
+    rc: 0
+    out: "Flatpak 1.14.4\n"
+    err: ''
+  invalid_options: &invalid-options
+    failed: true
+    msg: With state=latest_all, 'name', 'from_url' and 'from_file' cannot be used.
+test_cases:
+  - id: latest_all_updated
+    input:
+      state: latest_all
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - *version
+        - command: [/testbin/flatpak, update, --system, --noninteractive]
+          environ: *env-def
+          rc: 0
+          out: "Updating org.gnome.Calculator\n"
+          err: ''
+  - id: latest_all_nothing_to_do
+    input:
+      state: latest_all
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - *version
+        - command: [/testbin/flatpak, update, --system, --noninteractive]
+          environ: *env-def
+          rc: 0
+          out: "Nothing to do.\n"
+          err: ''
+  - id: latest_all_user_nothing_to_update
+    input:
+      state: latest_all
+      method: user
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - *version
+        - command: [/testbin/flatpak, update, --user, --noninteractive]
+          environ: *env-def
+          rc: 0
+          out: "Nothing to update.\n"
+          err: ''
+  - id: latest_all_no_dependencies
+    input:
+      state: latest_all
+      no_dependencies: true
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - *version
+        - command: [/testbin/flatpak, update, --system, --noninteractive, --no-deps]
+          environ: *env-def
+          rc: 0
+          out: "Updating org.gnome.Calculator\n"
+          err: ''
+  - id: latest_all_check_mode
+    input:
+      state: latest_all
+    output:
+      changed: true
+    flags:
+      check: true
+    mocks:
+      run_command:
+        - *version
+  - id: latest_all_with_name
+    input:
+      state: latest_all
+      name: [org.gnome.Calculator]
+    output: *invalid-options
+    mocks:
+      run_command: []
+  - id: latest_all_with_from_url
+    input:
+      state: latest_all
+      from_url: https://example.com/app.flatpakref
+    output: *invalid-options
+    mocks:
+      run_command: []
+  - id: latest_all_with_from_file
+    input:
+      state: latest_all
+      from_file: /tmp/app.flatpak
+    output: *invalid-options
+    mocks:
+      run_command: []
