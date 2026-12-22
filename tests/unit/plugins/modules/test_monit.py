@@ -36,6 +36,10 @@ class MonitTest(unittest.TestCase):
             side_effect = [side_effect]
         return mock.patch.object(self.monit, "get_status", side_effect=side_effect)
 
+    def test_parse_status_pending_after_two_failed_checks(self):
+        out = "Process 'processX'\n  status  Resource limit matched | Connection failed - stop pending\n"
+        self.assertEqual(self.monit._parse_status(out, ""), monit.Status("NOT_MONITORED").pending())
+
     def test_change_state_fail(self):
         with self.patch_status([monit.Status("OK")] * 3):
             with self.assertRaises(AnsibleFailJson):
