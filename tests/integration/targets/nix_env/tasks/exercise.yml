@@ -25,6 +25,10 @@
       loop:
         - {args: {name: [], update: true}, message: Channel names}
         - {args: {update: false}, message: Supply a URL}
+        - {args: {url: 'file:/tmp/channel'}, message: Expected an HTTP}
+        - {args: {url: 'https://example.org:bad/channel'}, message: Expected an HTTP}
+        - {args: {name: .hidden, update: true}, message: Invalid channel name}
+        - {args: {name: [one, two], url: 'file:///tmp/channel'}, message: Supply at most one name}
         - {args: {url: ''}, message: Expected an HTTP}
         - {args: {url: '-invalid'}, message: Expected an HTTP}
         - {args: {url: '!invalid'}, message: Expected an HTTP}
@@ -32,7 +36,14 @@
         - {args: {url: '#invalid'}, message: Expected an HTTP}
         - {args: {url: 'https:///missing-host'}, message: Expected an HTTP}
       register: invalid_channel
-      failed_when: invalid_channel is not failed or item.message not in invalid_channel.msg
+      ignore_errors: true
+
+    - name: Verify each rejection
+      ansible.builtin.assert:
+        that:
+          - item is failed
+          - item.item.message in item.msg
+      loop: "{{ invalid_channel.results }}"
 
     - name: Create fixture channel directory
       ansible.builtin.file:
@@ -47,15 +58,11 @@
         content: |
           { sample = derivation {
               name = "cg-nix-package-1.0";
+              outputs = [ "out" "doc" ];
               system = builtins.currentSystem;
               builder = "/bin/sh";
-              args = [ "-c" "/bin/mkdir -p $out/bin && echo 1 > $out/bin/sample" ];
+              args = [ "-c" "/bin/mkdir -p $out/bin $doc/share/doc && echo 1 > $out/bin/sample" ];
           }; }
-
-    - name: Archive the channel
-      ansible.builtin.command:
-        argv: [tar, -cJf, channel-unstable.tar.xz, fixture]
-        chdir: "{{ nix_tmp.path }}"
 
     - name: Preview channel subscription
       community.general.nix_channel:
@@ -63,6 +70,27 @@
         url: "file://{{ nix_tmp.path }}/channel-unstable.tar.xz"
       check_mode: true
       register: preview_channel
+
+    - name: Subscribe before the local archive exists
+      community.general.nix_channel:
+        name: fixture
+        url: "file://{{ nix_tmp.path }}/channel-unstable.tar.xz"
+        update: true
+      register: failed_refresh
+      ignore_errors: true
+
+    - name: Verify the subscription changed before the refresh failed
+      ansible.builtin.assert:
+        that:
+          - failed_refresh is failed
+          - failed_refresh is changed
+          - failed_refresh.rc != 0
+          - "'channel-unstable.tar.xz' in failed_refresh.msg"
+
+    - name: Archive the channel
+      ansible.builtin.command:
+        argv: [tar, -cJf, channel-unstable.tar.xz, fixture]
+        chdir: "{{ nix_tmp.path }}"
 
     - name: Subscribe and fetch channel
       community.general.nix_channel:
@@ -175,7 +203,7 @@
 
     - name: Remove the derived channel by name
       community.general.nix_channel:
-        name: next.tar.xz
+        name: [next.tar.xz, next.tar.xz]
         state: absent
       register: remove_derived
 

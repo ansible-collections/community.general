@@ -58,6 +58,8 @@ import xml.etree.ElementTree as ET
 
 from ansible.module_utils.basic import AnsibleModule
 
+from ansible_collections.community.general.plugins.module_utils._nix import run_nix
+
 if t.TYPE_CHECKING:  # pragma: no cover
     from ansible_collections.community.general.plugins.module_utils._typing import ArgumentSpecT
 
@@ -75,15 +77,8 @@ def main() -> None:
     name = module.params["name"]
     state = module.params["state"]
 
-    def run(args: list[str]) -> str:
-        rc, stdout, stderr = module.run_command([nix_env] + args, check_rc=True, expand_user_and_vars=False)
-        for line in stderr.splitlines():
-            if line.startswith("warning: "):
-                module.warn(line[len("warning: ") :])
-        return stdout
-
     def query(args: list[str]) -> list[ET.Element]:
-        return ET.fromstring(run(["--query", "--xml", "--out-path"] + args)).findall("item")
+        return ET.fromstring(run_nix(module, nix_env, ["--query", "--xml", "--out-path"] + args)).findall("item")
 
     if not name or name.startswith("-"):
         module.fail_json(msg="Expected a nonempty package name or attribute path that does not start with a dash.")
@@ -110,7 +105,7 @@ def main() -> None:
         action = ["--install", "--attr", name]
 
     if changed and not module.check_mode:
-        run(action)
+        run_nix(module, nix_env, action)
     module.exit_json(changed=changed)
 
 

@@ -28,7 +28,7 @@ options:
   name:
     description:
       - Channel names. When adding a URL, specify at most one name. By default the last URL component is used,
-        with a trailing C(-stable) or C(-unstable) removed.
+        with a trailing C(-stable) or C(-unstable) removed. Repeated names select one channel.
       - Omit to update all subscribed channels with O(update=true).
     type: list
     elements: str
@@ -67,9 +67,11 @@ RETURN = r"""
 
 import re
 import typing as t
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from ansible.module_utils.basic import AnsibleModule
+
+from ansible_collections.community.general.plugins.module_utils._nix import run_nix
 
 if t.TYPE_CHECKING:  # pragma: no cover
     from ansible_collections.community.general.plugins.module_utils._typing import ArgumentSpecT
@@ -84,6 +86,18 @@ def get_argument_spec() -> ArgumentSpecT:
     )
 
 
+def parse_channel_url(url: str) -> SplitResult | None:
+    if not url.startswith(("http://", "https://", "file://")) or not url.isprintable() or " " in url:
+        return None
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme == "file":
+            return parsed if parsed.path.startswith("/") else None
+        return parsed if parsed.hostname and parsed.port != 0 else None
+    except ValueError:
+        return None
+
+
 def main() -> None:
     module = AnsibleModule(
         argument_spec=get_argument_spec(),
@@ -95,15 +109,9 @@ def main() -> None:
     update = module.params["update"]
     absent = module.params["state"] == "absent"
 
-    def run(args: list[str]) -> str:
-        rc, stdout, stderr = module.run_command([binary] + args, check_rc=True, expand_user_and_vars=False)
-        for line in stderr.splitlines():
-            if line.startswith("warning: "):
-                module.warn(line[len("warning: ") :])
-        return stdout
-
     if names == []:
         module.fail_json(msg="Channel names must be nonempty when supplied.")
+    # Remove or refresh each channel once, in the order supplied.
     names = list(dict.fromkeys(names or []))
     if absent and (url is not None or update):
         module.fail_json(msg="Removing subscriptions requires names only.")
@@ -112,41 +120,35 @@ def main() -> None:
     if url is not None:
         if len(names) > 1:
             module.fail_json(msg="Supply at most one name when subscribing to a URL.")
-        try:
-            parsed = urlsplit(url)
-            valid = (parsed.scheme in ("http", "https") and parsed.hostname and parsed.port != 0) or (
-                parsed.scheme == "file" and url.startswith("file://") and parsed.path.startswith("/")
-            )
-        except ValueError:
-            valid = False
-        if not valid or re.search(r"[\x00-\x20\x7f\s]", url):
+        parsed = parse_channel_url(url)
+        if parsed is None:
             module.fail_json(msg="Expected an HTTP or HTTPS channel URL with a host, or an absolute file URL.")
         names = names or [re.sub(r"-(un)?stable$", "", parsed.path.rstrip("/").rsplit("/", 1)[-1])]
         url = url.rstrip("/") if not (parsed.query or parsed.fragment) else url
-    if any(not re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_.-]*", name) or name in (".", "..") for name in names):
+    if any(not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", name) for name in names):
         module.fail_json(msg="Invalid channel name.")
 
     binary = module.get_bin_path("nix-channel", required=True)
-    channels = dict(line.split(None, 1) for line in run(["--list"]).splitlines())
+    channels = dict(line.split(None, 1) for line in run_nix(module, binary, ["--list"]).splitlines())
     changed = False
     for name in names:
         if absent and name in channels:
-            changed = True
             if not module.check_mode:
-                run(["--remove", name])
+                run_nix(module, binary, ["--remove", name], changed=changed)
+            changed = True
         elif url and channels.get(name) != url:
             changed = True
             if not module.check_mode:
-                run(["--add", url, name])
+                run_nix(module, binary, ["--add", url, name])
         elif update and name not in channels:
             module.fail_json(msg=f"Unknown channel: {name}")
     if update and (channels or url):
         if module.check_mode:
             changed = True
         else:
-            before = run(["--list-generations"])
-            run(["--update"] + names)
-            changed = run(["--list-generations"]) != before or changed
+            before = run_nix(module, binary, ["--list-generations"], changed=changed)
+            run_nix(module, binary, ["--update"] + names, changed=changed)
+            changed = run_nix(module, binary, ["--list-generations"], changed=changed) != before or changed
 
     module.exit_json(changed=changed)
 

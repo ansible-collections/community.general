@@ -1,0 +1,23 @@
+# Copyright (c) 2026, Travis Beale (@travisbeale)
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+---
+test_cases:
+  - id: remove_duplicate_name_once
+    input:
+      name: [example, example]
+      state: absent
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - command: [/testbin/nix-channel, --list]
+          environ: &options {check_rc: true, expand_user_and_vars: false}
+          rc: 0
+          out: "example https://example.org/channel\n"
+          err: ''
+        - command: [/testbin/nix-channel, --remove, example]
+          environ: *options
+          rc: 0
+          out: ''
+          err: ''
