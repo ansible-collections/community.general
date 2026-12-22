@@ -183,6 +183,8 @@ def main():
 
         for command in command_list:
             result[command] = dispatch[command](mgr_attributes)
+            if not result[command]["ret"]:
+                module.fail_json(msg=result[command]["msg"])
             if "changed" in result[command]:
                 changed |= result[command]["changed"]
 

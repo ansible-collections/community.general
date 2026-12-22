@@ -58,6 +58,8 @@ class iLORedfishUtils(RedfishUtils):
         setkey = mgr_attributes["mgr_attr_name"]
 
         nic_info = self.get_manager_ethernet_uri()
+        if nic_info.get("nic_addr") is None:
+            return nic_info
         ethuri = nic_info["nic_addr"]
 
         response = self.get_request(self.root_uri + ethuri)
@@ -132,6 +134,8 @@ class iLORedfishUtils(RedfishUtils):
     def set_dns_server(self, attr) -> dict[str, t.Any]:
         key = attr["mgr_attr_name"]
         nic_info = self.get_manager_ethernet_uri()
+        if nic_info.get("nic_addr") is None:
+            return nic_info
         uri = nic_info["nic_addr"]
 
         listofips = attr["mgr_attr_value"].split(" ")
@@ -157,6 +161,8 @@ class iLORedfishUtils(RedfishUtils):
         key = attr["mgr_attr_name"]
 
         nic_info = self.get_manager_ethernet_uri()
+        if nic_info.get("nic_addr") is None:
+            return nic_info
         ethuri = nic_info["nic_addr"]
 
         response = self.get_request(self.root_uri + ethuri)
@@ -194,6 +200,8 @@ class iLORedfishUtils(RedfishUtils):
         Key = mgrattr["mgr_attr_name"]
 
         nic_info = self.get_manager_ethernet_uri()
+        if nic_info.get("nic_addr") is None:
+            return nic_info
         ethuri = nic_info["nic_addr"]
 
         payload = {"Oem": {"Hpe": {"IPv4": {Key: False}}}}
