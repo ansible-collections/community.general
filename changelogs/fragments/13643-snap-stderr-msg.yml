@@ -1,0 +1,2 @@
+minor_changes:
+  - snap - use the stderr of the failed ``snap`` command as the failure message (https://github.com/ansible-collections/community.general/issues/13641, https://github.com/ansible-collections/community.general/pull/13643).
