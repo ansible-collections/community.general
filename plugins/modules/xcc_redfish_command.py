@@ -263,6 +263,26 @@ msg:
   returned: when failure or action/update success
   type: str
   sample: "Action was successful"
+location:
+  description:
+    - The C(Location) header of the response to the POST request, for example the URI of a task created by the service.
+  returned: when O(command=PostResource) or O(command=VirtualMediaInsert) sends a POST request and the service returns a C(Location) header
+  type: str
+  sample: "/redfish/v1/TaskService/Tasks/22"
+  version_added: 14.2.0
+response_data:
+  description: The body of the response to the POST request.
+  returned: when O(command=PostResource) and the service returns a response body
+  type: dict
+  sample:
+    {
+      "@odata.id": "/redfish/v1/TaskService/Tasks/22",
+      "@odata.type": "#Task.v1_4_2.Task",
+      "Id": "22",
+      "Name": "InsertMedia Action",
+      "TaskState": "New"
+    }
+  version_added: 14.2.0
 redfish_facts:
   description: Resource content.
   returned: when command == GetResource or command == GetCollectionResource
@@ -509,7 +529,10 @@ class XCCRedfishUtils(RedfishUtils):
         response = self.post_request(self.root_uri + action_uri, payload)
         if response["ret"] is False:
             return response
-        return {"ret": True, "changed": True, "msg": "VirtualMedia inserted"}
+        result = {"ret": True, "changed": True, "msg": "VirtualMedia inserted"}
+        if "location" in response["headers"]:
+            result["location"] = response["headers"]["location"]
+        return result
 
     def raw_get_resource(self, resource_uri):
         if resource_uri is None:
@@ -655,7 +678,12 @@ class XCCRedfishUtils(RedfishUtils):
         response = self.post_request(self.root_uri + resource_uri, request_body)
         if response["ret"] is False:
             return response
-        return {"ret": True, "changed": True}
+        result = {"ret": True, "changed": True}
+        if response["data"] is not None:
+            result["response_data"] = response["data"]
+        if "location" in response["headers"]:
+            result["location"] = response["headers"]["location"]
+        return result
 
 
 # More will be added as module features are expanded
@@ -778,7 +806,8 @@ def main():
         else:
             changed = result.get("changed", True)
             msg = result.get("msg", "Action was successful")
-            module.exit_json(changed=changed, msg=msg)
+            extra = {key: result[key] for key in ("location", "response_data") if key in result}
+            module.exit_json(changed=changed, msg=msg, **extra)
     else:
         module.fail_json(msg=to_native(result["msg"]))
 
