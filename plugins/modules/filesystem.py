@@ -743,13 +743,13 @@ FILESYSTEMS = {
 
 
 def get_filesystem(module, fstype, removal=False):
+    if not removal:
+        return FILESYSTEMS[fstype](module)
+    # The type on the device comes from blkid and can be one that is not in FILESYSTEMS.
     klass = FILESYSTEMS.get(fstype)
-    if removal:
-        if klass in (None, Btrfs, F2fs, LVM):
-            # Btrfs, F2fs and LVM look up their tools when built, which removal does not need.
-            klass = Filesystem
-    elif klass is None:
-        module.fail_json(changed=False, msg=f"module does not support this filesystem ({fstype}) yet.")
+    if klass in (None, Btrfs, F2fs, LVM):
+        # Btrfs, F2fs and LVM look up their tools when built, which removal does not need.
+        klass = Filesystem
     return klass(module)
 
 
