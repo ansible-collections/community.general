@@ -1,0 +1,2 @@
+bugfixes:
+  - snap - report the executed command in the ``cmd`` return value and in failure messages (https://github.com/ansible-collections/community.general/issues/13641, https://github.com/ansible-collections/community.general/pull/13642).
