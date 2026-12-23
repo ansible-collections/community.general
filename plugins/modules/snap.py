@@ -487,7 +487,10 @@ class Snap(StateModuleHelper):
             err_pkg = match.group("package_name")
             msg = f"Couldn't install {err_pkg} because it requires classic confinement"
         else:
-            msg = f"Ooops! Snap installation failed while executing '{self.vars.cmd}', please examine logs and error output for more details."
+            msg = (
+                err.strip()
+                or f"Ooops! Snap installation failed while executing '{self.vars.cmd}', please examine logs and error output for more details."
+            )
         self.do_raise(msg=msg)
 
     def _apply_hold(self, snaps):
@@ -591,7 +594,10 @@ class Snap(StateModuleHelper):
         self.vars.run_info = run_info
         if rc == 0:
             return
-        msg = f"Ooops! Snap operation failed while executing '{self.vars.cmd}', please examine logs and error output for more details."
+        msg = (
+            err.strip()
+            or f"Ooops! Snap operation failed while executing '{self.vars.cmd}', please examine logs and error output for more details."
+        )
         self.do_raise(msg=msg)
 
     def state_absent(self):
