@@ -1,0 +1,2 @@
+bugfixes:
+  - django_dumpdata - fix crash when using the ``output`` alias of the ``fixture`` option (https://github.com/ansible-collections/community.general/pull/13644).
