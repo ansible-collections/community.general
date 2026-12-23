@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import typing as t
 
+from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.common.dict_transformations import dict_merge
 
 from ansible_collections.community.general.plugins.module_utils import _cmd_runner_fmt as cmd_runner_fmt
@@ -16,8 +17,6 @@ from ansible_collections.community.general.plugins.module_utils._module_helper i
 from ansible_collections.community.general.plugins.module_utils._python_runner import PythonRunner
 
 if t.TYPE_CHECKING:
-    from ansible.module_utils.basic import AnsibleModule
-
     from ansible_collections.community.general.plugins.module_utils._cmd_runner import ArgFormatter
 
 
@@ -127,7 +126,11 @@ class DjangoModuleHelper(ModuleHelper):
         self.module["argument_spec"], self.arg_formats = self._build_args(
             self.module.get("argument_spec", {}), self.arg_formats, *(["std"] + self._django_args)
         )
-        super().__init__(self.module)
+        module = AnsibleModule(**self.module)
+        # module.params also holds the aliases used, which may clash with names reserved by VarDict
+        for alias in module.aliases:
+            module.params.pop(alias, None)
+        super().__init__(module)
         if self.django_admin_cmd is not None:
             self.vars.command = self.django_admin_cmd
 
