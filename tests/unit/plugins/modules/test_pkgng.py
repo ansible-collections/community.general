@@ -152,10 +152,30 @@ def test_pkg_is_run_with_stdin_fed_and_closed(run_command):
         with pytest.raises(AnsibleExitJson):
             pkgng.main()
 
-    # Every pkg invocation gets something on stdin, which run_command closes
-    # right after writing it, so an interactive question takes its default
-    # answer instead of blocking the task forever.
-    assert [call.kwargs.get("data") for call in run_command.call_args_list[1:]] == ["\n", "\n"]
+    # State-changing pkg invocations get something on stdin, which run_command
+    # closes right after writing it, so an interactive question takes its
+    # default answer instead of blocking the task forever. Read-only queries
+    # (pkg info) never ask a question, so they get no stdin payload.
+    assert [call.kwargs.get("data") for call in run_command.call_args_list[1:]] == ["\n", None]
+
+
+def test_dry_run_gets_no_stdin_payload(run_command):
+    run_command.side_effect = [
+        (0, "1.18.4", ""),  # pkg -v
+        (0, "", ""),  # pkg update
+        (0, "", ""),  # pkg info (package already installed)
+        (0, "", ""),  # pkg autoremove -n (dry run, nothing to remove)
+    ]
+
+    with set_module_args({"name": PACKAGE_NAME, "autoremove": True}):
+        with pytest.raises(AnsibleExitJson):
+            pkgng.main()
+
+    # A dry run never prompts, and writing to its stdin can fail with a broken
+    # pipe when pkg exits before reading it, so it must not get a payload.
+    dry_run_call = run_command.call_args_list[-1]
+    assert "autoremove" in dry_run_call.args[0] and "-n" in dry_run_call.args[0]
+    assert dry_run_call.kwargs.get("data") is None
 
 
 def test_annotate_keeps_its_own_stdin_payload(run_command):
