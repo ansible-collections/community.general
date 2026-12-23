@@ -389,7 +389,11 @@ TEST_SPEC = dict(
         dict(
             id="simple case",
             input={"name": ["hello-world"]},
-            output=dict(changed=True, snaps_installed=["hello-world"]),
+            output=dict(
+                changed=True,
+                snaps_installed=["hello-world"],
+                cmd="['/testbin/snap', 'install', 'hello-world']",
+            ),
             flags={},
             mocks=dict(
                 run_command=[
@@ -525,7 +529,14 @@ TEST_SPEC = dict(
         dict(
             id="issue_6803",
             input={"name": ["microk8s", "kubectl"], "classic": True},
-            output=dict(changed=True, snaps_installed=["microk8s", "kubectl"]),
+            output=dict(
+                changed=True,
+                snaps_installed=["microk8s", "kubectl"],
+                cmd=(
+                    "['/testbin/snap', 'install', '--classic', 'microk8s']; "
+                    "['/testbin/snap', 'install', '--classic', 'kubectl']"
+                ),
+            ),
             flags={},
             mocks=dict(
                 run_command=[
