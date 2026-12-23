@@ -1,0 +1,91 @@
+---
+# Copyright (c) 2026, Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Create logical volume (testresize)
+  community.general.lvol:
+    vg: testvg1
+    lv: testresize
+    size: 16m
+
+- name: Shrink logical volume (testresize) without pvs
+  community.general.lvol:
+    vg: testvg1
+    lv: testresize
+    size: 8m
+    force: true
+  register: shrink_nopvs_result
+
+- name: Get size of logical volume (testresize) after shrinking without pvs
+  ansible.builtin.command: lvs --noheadings --nosuffix --units b -o lv_size testvg1/testresize
+  register: shrink_nopvs_lvs
+  changed_when: false
+
+- name: Assert logical volume (testresize) shrunk without pvs
+  ansible.builtin.assert:
+    that:
+      - shrink_nopvs_result is changed
+      - shrink_nopvs_lvs.stdout | trim | int == 8388608
+
+- name: Shrink logical volume (testresize) with pvs set
+  community.general.lvol:
+    vg: testvg1
+    lv: testresize
+    size: 4m
+    pvs:
+      - "{{ loop_device1 }}"
+      - "{{ loop_device2 }}"
+    force: true
+  register: shrink_with_pvs_result
+
+- name: Shrink logical volume (testresize) with pvs set again
+  community.general.lvol:
+    vg: testvg1
+    lv: testresize
+    size: 4m
+    pvs:
+      - "{{ loop_device1 }}"
+      - "{{ loop_device2 }}"
+    force: true
+  register: shrink_with_pvs_again_result
+
+- name: Get size of logical volume (testresize) after shrinking with pvs set
+  ansible.builtin.command: lvs --noheadings --nosuffix --units b -o lv_size testvg1/testresize
+  register: shrink_with_pvs_lvs
+  changed_when: false
+
+- name: Assert logical volume (testresize) shrunk with pvs set, and idempotency on second execution
+  ansible.builtin.assert:
+    that:
+      - shrink_with_pvs_result is changed
+      - shrink_with_pvs_again_result is not changed
+      - shrink_with_pvs_lvs.stdout | trim | int == 4194304
+
+- name: Extend logical volume (testresize) to leave less than half of the volume group free
+  community.general.lvol:
+    vg: testvg1
+    lv: testresize
+    size: 56m
+
+# Without pvs, LVM takes %PVS from the size of the whole volume group, not from its free space
+- name: Extend logical volume (testresize) by more than the free space left, using percentage of PVS without pvs
+  community.general.lvol:
+    vg: testvg1
+    lv: testresize
+    size: +50%PVS
+  register: extend_pct_pvs_nopvs_result
+  ignore_errors: true
+
+- name: Assert extending logical volume (testresize) beyond the free space failed the free space check
+  ansible.builtin.assert:
+    that:
+      - extend_pct_pvs_nopvs_result is failed
+      - extend_pct_pvs_nopvs_result.msg is search('Not enough free space left')
+
+- name: Remove logical volume (testresize)
+  community.general.lvol:
+    vg: testvg1
+    lv: testresize
+    state: absent
+    force: true
