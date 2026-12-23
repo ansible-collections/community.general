@@ -633,6 +633,78 @@ TEST_SPEC = dict(
                 ],
             ),
         ),
+        dict(
+            id="install_failure_reports_stderr",
+            input={"name": ["hello-world"]},
+            output=dict(failed=True, msg='error: cannot install "hello-world": snap store unavailable'),
+            flags={},
+            mocks=dict(
+                run_command=[
+                    dict(
+                        command=["/testbin/snap", "version"],
+                        environ=default_env,
+                        rc=0,
+                        out=default_version_out,
+                        err="",
+                    ),
+                    dict(
+                        command=["/testbin/snap", "info", "hello-world"],
+                        environ=default_env,
+                        rc=0,
+                        out="name: hello-world\n",
+                        err="",
+                    ),
+                    dict(
+                        command=["/testbin/snap", "list"],
+                        environ=default_env,
+                        rc=0,
+                        out="",
+                        err="",
+                    ),
+                    dict(
+                        command=["/testbin/snap", "install", "hello-world"],
+                        environ=default_env,
+                        rc=1,
+                        out="",
+                        err='error: cannot install "hello-world": snap store unavailable\n',
+                    ),
+                ],
+            ),
+        ),
+        dict(
+            id="remove_failure_reports_stderr",
+            input={"name": ["hello-world"], "state": "absent"},
+            output=dict(failed=True, msg='error: cannot remove "hello-world": snap is busy'),
+            flags={},
+            mocks=dict(
+                run_command=[
+                    dict(
+                        command=["/testbin/snap", "version"],
+                        environ=default_env,
+                        rc=0,
+                        out=default_version_out,
+                        err="",
+                    ),
+                    dict(
+                        command=["/testbin/snap", "list"],
+                        environ=default_env,
+                        rc=0,
+                        out=(
+                            "Name         Version  Rev  Tracking       Publisher    Notes\n"
+                            "hello-world  6.4      29   latest/stable  canonical**  -\n"
+                        ),
+                        err="",
+                    ),
+                    dict(
+                        command=["/testbin/snap", "remove", "hello-world"],
+                        environ=default_env,
+                        rc=1,
+                        out="",
+                        err='error: cannot remove "hello-world": snap is busy\n',
+                    ),
+                ],
+            ),
+        ),
     ]
 )
 
