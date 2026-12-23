@@ -537,7 +537,11 @@ def main():
         # data="", so a newline is the smallest input that gets stdin wired up
         # and closed. pear and xbps in this collection already feed defaults
         # this way.
-        kwargs.setdefault("data", "\n")
+        # Read-only queries and dry runs (-n) never ask a question. Writing to
+        # their stdin is pointless, and it can fail with a broken pipe when pkg
+        # exits before reading it, so they get no data.
+        if action not in ("info", "query") and "-n" not in args:
+            kwargs.setdefault("data", "\n")
 
         return module.run_command(cmd + list(args), environ_update=pkgng_env, **kwargs)
 
