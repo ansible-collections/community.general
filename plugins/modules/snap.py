@@ -300,7 +300,7 @@ class Snap(StateModuleHelper):
         with self.runner(commands + ["name"]) as ctx:
             if bundle:
                 rc, out, err = ctx.run(state=state, name=actionable_names)
-                results_cmd.append(commands + actionable_names)
+                results_cmd.append(ctx.run_info["cmd"])
                 results_rc.append(rc)
                 results_out.append(out.strip())
                 results_err.append(err.strip())
@@ -308,7 +308,7 @@ class Snap(StateModuleHelper):
             else:
                 for name in actionable_names:
                     rc, out, err = ctx.run(state=state, name=name)
-                    results_cmd.append(commands + [name])
+                    results_cmd.append(ctx.run_info["cmd"])
                     results_rc.append(rc)
                     results_out.append(out.strip())
                     results_err.append(err.strip())
