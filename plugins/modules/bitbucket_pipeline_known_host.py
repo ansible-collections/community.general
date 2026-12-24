@@ -140,12 +140,12 @@ def get_existing_known_host(module, bitbucket):
         repo_slug=module.params["repository"],
     )
 
-    # Look through all response pages in search of hostname we need.
-    # The "next" link returned by the API points to an internal host, so the page URLs are built here instead.
+    # Look through all response pages in search of hostname we need
+    url = known_hosts_url
     page = 1
-    while True:
+    while url:
         info, content = bitbucket.request(
-            api_url=f"{known_hosts_url}?page={page}",
+            api_url=url,
             method="GET",
         )
 
@@ -160,10 +160,13 @@ def get_existing_known_host(module, bitbucket):
         if host is not None:
             return host
 
-        if "next" not in content:
-            return None
-
         page += 1
+        url = content.get("next")
+        # The API may return a "next" link pointing to an internal host that cannot be reached
+        if url and not url.startswith(f"{BitbucketHelper.BITBUCKET_API_URL}/"):
+            url = f"{known_hosts_url}?page={page}"
+
+    return None
 
 
 def get_host_key(module, hostname):

@@ -268,8 +268,26 @@ def test_find_known_host_on_second_page(request_mock, module_args):
 
     assert exc.value.args[0]["changed"] is False
     assert request_mock.call_args_list == [
-        call(api_url=f"{KNOWN_HOSTS_URL}?page=1", method="GET"),
+        call(api_url=KNOWN_HOSTS_URL, method="GET"),
         call(api_url=f"{KNOWN_HOSTS_URL}?page=2", method="GET"),
+    ]
+
+
+def test_follow_public_next_link(request_mock, module_args):
+    public_next_url = f"{KNOWN_HOSTS_URL}?page=2&pagelen=10"
+    request_mock.side_effect = [
+        (dict(status=200), {"values": [known_host("other.com")], "page": 1, "next": public_next_url}),
+        (dict(status=200), {"values": [known_host("example.com")], "page": 2}),
+    ]
+
+    with set_module_args(module_args):
+        with pytest.raises(AnsibleExitJson) as exc:
+            bitbucket_pipeline_known_host.main()
+
+    assert exc.value.args[0]["changed"] is False
+    assert request_mock.call_args_list == [
+        call(api_url=KNOWN_HOSTS_URL, method="GET"),
+        call(api_url=public_next_url, method="GET"),
     ]
 
 
@@ -286,7 +304,7 @@ def test_create_known_host_absent_from_all_pages(request_mock, module_args):
 
     assert exc.value.args[0]["changed"] is True
     assert request_mock.call_args_list == [
-        call(api_url=f"{KNOWN_HOSTS_URL}?page=1", method="GET"),
+        call(api_url=KNOWN_HOSTS_URL, method="GET"),
         call(api_url=f"{KNOWN_HOSTS_URL}?page=2", method="GET"),
         call(
             api_url=KNOWN_HOSTS_URL,
