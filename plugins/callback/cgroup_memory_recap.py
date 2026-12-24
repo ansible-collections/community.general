@@ -21,10 +21,7 @@ notes:
   - This C(cgroup) should only be used by Ansible to get accurate results.
   - To create the C(cgroup), first use a command such as C(sudo cgcreate -a ec2-user:ec2-user -t ec2-user:ec2-user -g memory:ansible_profile).
   - The plugin resets the maximum memory counter at startup by writing V(0) to O(max_mem_file), then reads this file again at the end of the playbook.
-  - cgroup v2 exposes current usage in C(memory.current) and, on newer kernels, peak usage in C(memory.peak). Depending on the kernel,
-    C(memory.peak) may be unavailable or read-only, or resets may affect only reads through the same open file descriptor. The callback reopens
-    the peak file, so using the v2 paths alone can cause a write error or an inaccurate execution maximum. cgroup v2 profiling is not supported.
-    See the L(kernel cgroup v2 documentation,https://docs.kernel.org/admin-guide/cgroup-v2.html).
+  - This plugin supports Linux cgroup v1 only. Do not use it with cgroup v2.
 options:
   max_mem_file:
     required: true
