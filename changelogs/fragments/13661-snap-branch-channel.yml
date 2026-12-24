@@ -1,0 +1,2 @@
+bugfixes:
+  - snap - fix idempotency when the requested channel has a branch (https://github.com/ansible-collections/community.general/issues/13640, https://github.com/ansible-collections/community.general/pull/13661).
