@@ -204,6 +204,9 @@ class InventoryModule(BaseInventoryPlugin, Constructable, Cacheable):
             if ip_style == "api":
                 ips = instance.ips.ipv4.public + instance.ips.ipv4.private
                 ips += [instance.ips.ipv6.slaac, instance.ips.ipv6.link_local]
+                if hasattr(instance.ips.ipv6, "pools"):
+                    # linode_api4 < 5.4.1
+                    ips += instance.ips.ipv6.pools
 
                 for ip_type in {ip.type for ip in ips}:
                     self.inventory.set_variable(
