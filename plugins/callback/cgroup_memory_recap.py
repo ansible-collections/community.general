@@ -9,8 +9,9 @@ author: Unknown (!UNKNOWN)
 name: cgroup_memory_recap
 type: aggregate
 requirements:
-  - whitelist in configuration
-  - cgroups
+  - Callback enabled in the Ansible configuration (C(callbacks_enabled))
+  - Linux cgroup v1 memory controller
+  - Read access to O(cur_mem_file) and read/write access to O(max_mem_file) for the user running Ansible
 short_description: Profiles maximum memory usage of tasks and full execution using cgroups
 description:
   - This is an Ansible callback plugin that profiles maximum memory usage of Ansible and individual tasks, and displays a
@@ -19,10 +20,17 @@ notes:
   - Requires ansible to be run from within a C(cgroup), such as with C(cgexec -g memory:ansible_profile ansible-playbook ...).
   - This C(cgroup) should only be used by Ansible to get accurate results.
   - To create the C(cgroup), first use a command such as C(sudo cgcreate -a ec2-user:ec2-user -t ec2-user:ec2-user -g memory:ansible_profile).
+  - The plugin resets the maximum memory counter at startup by writing V(0) to O(max_mem_file), then reads this file again at the end of the playbook.
+  - cgroup v2 exposes current usage in C(memory.current) and, on newer kernels, peak usage in C(memory.peak). Depending on the kernel,
+    C(memory.peak) may be unavailable or read-only, or resets may affect only reads through the same open file descriptor. The callback reopens
+    the peak file, so using the v2 paths alone can cause a write error or an inaccurate execution maximum. cgroup v2 profiling is not supported.
+    See the L(kernel cgroup v2 documentation,https://docs.kernel.org/admin-guide/cgroup-v2.html).
 options:
   max_mem_file:
     required: true
-    description: Path to cgroups C(memory.max_usage_in_bytes) file. Example V(/sys/fs/cgroup/memory/ansible_profile/memory.max_usage_in_bytes).
+    description:
+      - Path to the cgroup v1 C(memory.max_usage_in_bytes) file, which must allow the callback to reset and read the maximum usage.
+      - Example V(/sys/fs/cgroup/memory/ansible_profile/memory.max_usage_in_bytes).
     type: str
     env:
       - name: CGROUP_MAX_MEM_FILE
@@ -31,7 +39,9 @@ options:
         key: max_mem_file
   cur_mem_file:
     required: true
-    description: Path to C(memory.usage_in_bytes) file. Example V(/sys/fs/cgroup/memory/ansible_profile/memory.usage_in_bytes).
+    description:
+      - Path to the cgroup v1 C(memory.usage_in_bytes) file, sampled during each task.
+      - Example V(/sys/fs/cgroup/memory/ansible_profile/memory.usage_in_bytes).
     type: str
     env:
       - name: CGROUP_CUR_MEM_FILE
