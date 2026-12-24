@@ -168,7 +168,7 @@ class TestLXDStorageVolumeInfo(ModuleTestCase):
             with patch.object(self.module.os.path, "exists", return_value=False):
                 with self.assertRaises(AnsibleExitJson):
                     with set_module_args(
-                        {"pool": "default", "server_cert": "/path/to/server.crt", "server_check_hostname": False}
+                        {"pool": "default", "ca_path": "/path/to/server.crt", "server_check_hostname": False}
                     ):
                         self.module.main()
 

@@ -135,7 +135,7 @@ class TestLXDStoragePoolInfo(ModuleTestCase):
         with patch.object(self.module, "LXDClient", client_class):
             with patch.object(self.module.os.path, "exists", return_value=False):
                 with self.assertRaises(AnsibleExitJson):
-                    with set_module_args({"server_cert": "/path/to/server.crt", "server_check_hostname": False}):
+                    with set_module_args({"ca_path": "/path/to/server.crt", "server_check_hostname": False}):
                         self.module.main()
 
         client_class.assert_called_once()

@@ -157,6 +157,8 @@ files:
     maintainers: drybjed jtyr noles pduveau KellerFuchs eryx12o45
   $doc_fragments/_lxca_common.py:
     maintainers: navalkp prabhosa
+  $doc_fragments/_lxd.py:
+    maintainers: conloos smcavoy we10710aa
   $doc_fragments/_manageiq.py:
     maintainers: $team_manageiq
   $doc_fragments/_nomad.py:
