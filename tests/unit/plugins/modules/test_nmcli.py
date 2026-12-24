@@ -646,6 +646,49 @@ ipv6.ignore-auto-routes:                no
 bond.options:                           mode=active-backup,primary=non_existent_primary,xmit_hash_policy=layer3+4
 """
 
+TESTCASE_BOND_BRIDGE_PORT = [
+    {
+        "type": "bond",
+        "conn_name": "non_existent_nw_device",
+        "ifname": "bond_non_existant",
+        "mode": "active-backup",
+        "slave_type": "bridge",
+        "master": "br0",
+        "state": "present",
+        "_ansible_check_mode": False,
+    }
+]
+
+TESTCASE_BOND_BRIDGE_PORT_SHOW_OUTPUT = """\
+connection.id:                          non_existent_nw_device
+connection.interface-name:              bond_non_existant
+connection.autoconnect:                 yes
+connection.master:                      br0
+connection.slave-type:                  bridge
+802-3-ethernet.mtu:                     auto
+bond.options:                           mode=active-backup
+"""
+
+TESTCASE_BOND_VRF_PORT_SHOW_OUTPUT = """\
+connection.id:                          non_existent_nw_device
+connection.interface-name:              bond_non_existant
+connection.autoconnect:                 yes
+connection.master:                      vrf10
+connection.slave-type:                  vrf
+ipv4.method:                            manual
+ipv4.addresses:                         10.10.10.10/24
+ipv4.gateway:                           10.10.10.1
+ipv4.ignore-auto-dns:                   no
+ipv4.ignore-auto-routes:                no
+ipv4.never-default:                     no
+ipv4.may-fail:                          yes
+ipv6.method:                            auto
+ipv6.ignore-auto-dns:                   no
+ipv6.ignore-auto-routes:                no
+802-3-ethernet.mtu:                     auto
+bond.options:                           mode=active-backup,primary=non_existent_primary,xmit_hash_policy=layer3+4
+"""
+
 TESTCASE_BOND_NO_MTU_SHOW_OUTPUT = """\
 connection.id:                          non_existent_nw_device
 connection.interface-name:              bond_non_existant
@@ -2061,6 +2104,16 @@ def mocked_bond_connection_unchanged(mocker):
 
 
 @pytest.fixture
+def mocked_bond_bridge_port_connection_unchanged(mocker):
+    mocker_set(mocker, connection_exists=True, execute_return=(0, TESTCASE_BOND_BRIDGE_PORT_SHOW_OUTPUT, ""))
+
+
+@pytest.fixture
+def mocked_bond_vrf_port_connection_unchanged(mocker):
+    mocker_set(mocker, connection_exists=True, execute_return=(0, TESTCASE_BOND_VRF_PORT_SHOW_OUTPUT, ""))
+
+
+@pytest.fixture
 def mocked_bond_no_mtu_connection_unchanged(mocker):
     mocker_set(mocker, connection_exists=True, execute_return=(0, TESTCASE_BOND_NO_MTU_SHOW_OUTPUT, ""))
 
@@ -2623,6 +2676,51 @@ def test_bond_connection_unchanged_without_mtu(mocked_bond_no_mtu_connection_unc
 
     for call in nmcli.Nmcli.execute_command.call_args_list:
         assert "modify" not in call.args[0]
+
+
+@pytest.mark.parametrize("patch_ansible_module", TESTCASE_BOND, indirect=["patch_ansible_module"])
+def test_bond_port_without_master_fails(mocked_bond_bridge_port_connection_unchanged, capfd):
+    """
+    Test : Bond connection that is a bridge port fails when IP settings would be applied without master
+    """
+    with pytest.raises(SystemExit):
+        nmcli.main()
+
+    out, err = capfd.readouterr()
+    results = json.loads(out)
+    assert results["failed"]
+    assert "is a port of 'br0' with slave type 'bridge'" in results["msg"]
+
+    for call in nmcli.Nmcli.execute_command.call_args_list:
+        assert "modify" not in call.args[0]
+
+
+@pytest.mark.parametrize("patch_ansible_module", TESTCASE_BOND_BRIDGE_PORT, indirect=["patch_ansible_module"])
+def test_bond_port_with_master_unchanged(mocked_bond_bridge_port_connection_unchanged, capfd):
+    """
+    Test : Bond connection that is a bridge port is unchanged when master and slave_type are set
+    """
+    with pytest.raises(SystemExit):
+        nmcli.main()
+
+    out, err = capfd.readouterr()
+    results = json.loads(out)
+    assert not results.get("failed")
+    assert not results["changed"]
+
+
+@pytest.mark.parametrize("patch_ansible_module", TESTCASE_BOND, indirect=["patch_ansible_module"])
+def test_bond_vrf_port_without_master_unchanged(mocked_bond_vrf_port_connection_unchanged, capfd):
+    """
+    Test : Bond connection that is a VRF port keeps its IP settings without master
+    """
+    with pytest.raises(SystemExit):
+        nmcli.main()
+
+    out, err = capfd.readouterr()
+    results = json.loads(out)
+    assert not results.get("failed")
+    assert not results["changed"]
 
 
 @pytest.mark.parametrize("patch_ansible_module", TESTCASE_BOND_MODE_UNSET_PRESERVE, indirect=["patch_ansible_module"])
