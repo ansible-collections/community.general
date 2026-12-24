@@ -9,20 +9,36 @@ author: Unknown (!UNKNOWN)
 name: cgroup_memory_recap
 type: aggregate
 requirements:
-  - whitelist in configuration
-  - cgroups
+  - The Linux cgroup memory controller must be available.
+  - Ansible must execute inside a dedicated memory cgroup.
+  - The configured memory usage file must be readable.
+  - The configured peak memory file must support resetting the counter.
 short_description: Profiles maximum memory usage of tasks and full execution using cgroups
 description:
   - This is an Ansible callback plugin that profiles maximum memory usage of Ansible and individual tasks, and displays a
     recap at the end using cgroups.
 notes:
-  - Requires ansible to be run from within a C(cgroup), such as with C(cgexec -g memory:ansible_profile ansible-playbook ...).
-  - This C(cgroup) should only be used by Ansible to get accurate results.
-  - To create the C(cgroup), first use a command such as C(sudo cgcreate -a ec2-user:ec2-user -t ec2-user:ec2-user -g memory:ansible_profile).
+  - The callback profiles memory consumption of the cgroup containing the Ansible controller process.
+  - Use a dedicated cgroup containing only the Ansible execution to avoid including unrelated processes.
+  - For cgroup v1, create a memory cgroup using C(cgcreate) and run Ansible inside it using C(cgexec).
+  - For example, create a cgroup with C(sudo cgcreate -a USER:USER -t USER:USER -g memory:ansible_profile).
+  - Then execute the playbook using C(cgexec -g memory:ansible_profile ansible-playbook playbook.yml).
+  - For cgroup v2, systemd-managed scopes can provide dedicated cgroups.
+  - For example, C(systemd-run --user --scope ansible-playbook playbook.yml) starts Ansible inside a temporary scope.
+  - On cgroup v2, C(memory.current) reports current memory usage and C(memory.peak) reports peak memory usage.
+  - The callback currently resets the configured peak memory file by writing C(0) and subsequently reads it using a new file descriptor.
+  - The callback resets the peak memory file by writing C(0).
+  - On cgroup v2, resetting C(memory.peak) affects subsequent reads through the same file descriptor.
+  - The current implementation closes this descriptor before reading the peak value.
+  - The user running Ansible must have appropriate permissions to access the configured memory files.
 options:
   max_mem_file:
     required: true
-    description: Path to cgroups C(memory.max_usage_in_bytes) file. Example V(/sys/fs/cgroup/memory/ansible_profile/memory.max_usage_in_bytes).
+    description:
+      - Path to the cgroup peak memory usage file.
+      - For cgroup v1, use C(memory.max_usage_in_bytes).
+      - For cgroup v2, the corresponding interface is C(memory.peak).
+      - The current reset implementation does not preserve cgroup v2 file-descriptor-specific reset behavior.
     type: str
     env:
       - name: CGROUP_MAX_MEM_FILE
@@ -31,7 +47,10 @@ options:
         key: max_mem_file
   cur_mem_file:
     required: true
-    description: Path to C(memory.usage_in_bytes) file. Example V(/sys/fs/cgroup/memory/ansible_profile/memory.usage_in_bytes).
+    description:
+      - Path to the cgroup current memory usage file.
+      - For cgroup v1, use C(memory.usage_in_bytes).
+      - For cgroup v2, use C(memory.current).
     type: str
     env:
       - name: CGROUP_CUR_MEM_FILE
