@@ -1,0 +1,2 @@
+minor_changes:
+  - xcc_redfish_command - add ``location`` and ``response_data`` return values for POST commands (https://github.com/ansible-collections/community.general/issues/8279, https://github.com/ansible-collections/community.general/pull/13479).

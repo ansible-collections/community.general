@@ -7,6 +7,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
+import pytest
 from ansible.module_utils import basic
 from ansible_collections.community.internal_test_tools.tests.unit.plugins.modules.utils import (
     AnsibleExitJson,
@@ -658,7 +659,59 @@ class TestXCCRedfishCommand(unittest.TestCase):
                 }
 
                 with patch.object(module.XCCRedfishUtils, "post_request") as mock_post_request:
-                    mock_post_request.return_value = {"ret": True, "msg": "post success"}
+                    mock_post_request.return_value = {"ret": True, "data": None, "headers": {}}
 
                     with self.assertRaises(AnsibleExitJson):
                         module.main()
+
+
+INSERT_MEDIA_URI = "/redfish/v1/Managers/Self/VirtualMedia/CD1/Actions/VirtualMedia.InsertMedia"
+TASK_DATA = {
+    "@odata.id": "/redfish/v1/TaskService/Tasks/22",
+    "@odata.type": "#Task.v1_4_2.Task",
+    "Id": "22",
+    "TaskState": "New",
+}
+
+
+@pytest.mark.parametrize(
+    "post_response, expected",
+    [
+        pytest.param(
+            {"ret": True, "data": TASK_DATA, "headers": {"location": "/redfish/v1/TaskService/Tasks/22"}},
+            {"location": "/redfish/v1/TaskService/Tasks/22", "response_data": TASK_DATA},
+            id="task_created",
+        ),
+        pytest.param({"ret": True, "data": None, "headers": {}}, {}, id="no_content"),
+    ],
+)
+def test_post_resource_returns_response(mocker, post_response, expected):
+    mocker.patch.multiple(basic.AnsibleModule, exit_json=exit_json, fail_json=fail_json)
+    mocker.patch.object(
+        module.XCCRedfishUtils,
+        "get_request",
+        return_value={
+            "ret": True,
+            "data": {"Actions": {"#VirtualMedia.InsertMedia": {"target": INSERT_MEDIA_URI}}},
+        },
+    )
+    mocker.patch.object(module.XCCRedfishUtils, "post_request", return_value=post_response)
+
+    with set_module_args(
+        {
+            "category": "Raw",
+            "command": "PostResource",
+            "baseuri": "10.245.39.251",
+            "username": "USERID",
+            "password": "PASSW0RD=21",
+            "resource_uri": INSERT_MEDIA_URI,
+            "request_body": {"Image": "https://10.10.10.10/files/image.iso"},
+        }
+    ):
+        with pytest.raises(AnsibleExitJson) as exc:
+            module.main()
+
+    result = exc.value.args[0]
+    assert result["changed"] is True
+    for key in ("location", "response_data"):
+        assert result.get(key) == expected.get(key)
