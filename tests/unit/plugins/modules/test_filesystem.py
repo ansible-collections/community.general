@@ -12,6 +12,7 @@ from ansible_collections.community.internal_test_tools.tests.unit.plugins.module
     AnsibleFailJson,
     exit_json,
     fail_json,
+    set_module_args,
 )
 
 from ansible_collections.community.general.plugins.modules import filesystem
@@ -95,136 +96,112 @@ def test_main_ext_resize_option(options, changed, tmp_path, monkeypatch, patch_a
     assert result.value.args[0]["changed"] is changed
 
 
-def run_main_exfat(monkeypatch, patch_ansible_module_uthelper, blkid_type, lookups=None, **params):
-    commands = []
+@pytest.fixture
+def image(tmp_path):
+    path = tmp_path / "fs.img"
+    path.touch()
+    return str(path)
 
-    def run_command(self, args, **kwargs):
-        commands.append(args)
+
+@pytest.fixture
+def blkid_type():
+    # Override in a test with @pytest.mark.parametrize("blkid_type", [...])
+    return None
+
+
+@pytest.fixture
+def module_mocks(mocker, blkid_type):
+    def run_command(args, **kwargs):
         if args[0] == "blkid":
             return (0, f"{blkid_type}\n", "") if blkid_type else (2, "", "")
         return 0, "", ""
 
-    def get_bin_path(self, name, **kwargs):
-        if lookups is not None:
-            lookups.append(name)
-        return name
+    mocks = dict(
+        exit_json=exit_json,
+        fail_json=fail_json,
+        get_bin_path=mocker.MagicMock(side_effect=lambda name, **kwargs: name),
+        run_command=mocker.MagicMock(side_effect=run_command),
+    )
+    mocker.patch.multiple(filesystem.AnsibleModule, **mocks)
+    return mocks
 
-    monkeypatch.setattr(filesystem.AnsibleModule, "get_bin_path", get_bin_path)
-    monkeypatch.setattr(filesystem.AnsibleModule, "run_command", run_command)
-    monkeypatch.setattr(filesystem.AnsibleModule, "exit_json", exit_json)
-    monkeypatch.setattr(filesystem.AnsibleModule, "fail_json", fail_json)
-    with patch_ansible_module_uthelper(dict(fstype="exfat", **params)):
-        with pytest.raises((AnsibleExitJson, AnsibleFailJson)) as result:
-            filesystem.main()
-    return result.value.args[0], commands
+
+@pytest.fixture
+def run_module(module_mocks):
+    def _run(**params):
+        with set_module_args(params):
+            with pytest.raises((AnsibleExitJson, AnsibleFailJson)) as result:
+                filesystem.main()
+        commands = [call.args[0] for call in module_mocks["run_command"].call_args_list]
+        return result.value.args[0], commands
+
+    return _run
 
 
 @pytest.mark.parametrize("check_mode", [False, True])
-def test_main_exfat_create(check_mode, tmp_path, monkeypatch, patch_ansible_module_uthelper):
-    image = tmp_path / "exfat.img"
-    image.touch()
-
-    result, commands = run_main_exfat(
-        monkeypatch, patch_ansible_module_uthelper, None, dev=str(image), _ansible_check_mode=check_mode
-    )
+def test_main_exfat_create(check_mode, image, run_module):
+    result, commands = run_module(dev=image, fstype="exfat", _ansible_check_mode=check_mode)
 
     assert result["changed"] is True
-    assert (["mkfs.exfat", str(image)] in commands) is not check_mode
+    assert (["mkfs.exfat", image] in commands) is not check_mode
 
 
-def test_main_exfat_existing_is_unchanged(tmp_path, monkeypatch, patch_ansible_module_uthelper):
-    image = tmp_path / "exfat.img"
-    image.touch()
-
-    result, commands = run_main_exfat(monkeypatch, patch_ansible_module_uthelper, "exfat", dev=str(image))
+@pytest.mark.parametrize("blkid_type", ["exfat"])
+def test_main_exfat_existing_is_unchanged(image, run_module):
+    result, commands = run_module(dev=image, fstype="exfat")
 
     assert result["changed"] is False
     assert not any(command[0] == "mkfs.exfat" for command in commands)
 
 
-def test_main_exfat_does_not_overwrite_other_filesystem(tmp_path, monkeypatch, patch_ansible_module_uthelper):
-    image = tmp_path / "exfat.img"
-    image.touch()
-
-    result, commands = run_main_exfat(monkeypatch, patch_ansible_module_uthelper, "ext4", dev=str(image))
+@pytest.mark.parametrize("blkid_type", ["ext4"])
+def test_main_exfat_does_not_overwrite_other_filesystem(image, run_module):
+    result, commands = run_module(dev=image, fstype="exfat")
 
     assert "already used as ext4" in result["msg"]
     assert not any(command[0] == "mkfs.exfat" for command in commands)
 
 
-def test_main_exfat_resize_is_not_supported(tmp_path, monkeypatch, patch_ansible_module_uthelper):
-    image = tmp_path / "exfat.img"
-    image.touch()
-
-    result, commands = run_main_exfat(
-        monkeypatch, patch_ansible_module_uthelper, "exfat", dev=str(image), resizefs=True
-    )
+@pytest.mark.parametrize("blkid_type", ["exfat"])
+def test_main_exfat_resize_is_not_supported(image, run_module):
+    result, commands = run_module(dev=image, fstype="exfat", resizefs=True)
 
     assert "does not support resizing exfat" in result["msg"]
     assert not any(command[0] == "mkfs.exfat" for command in commands)
 
 
-def test_main_exfat_absent_wipes_nested_dos(tmp_path, monkeypatch, patch_ansible_module_uthelper):
-    image = tmp_path / "exfat.img"
-    image.touch()
-
-    result, commands = run_main_exfat(
-        monkeypatch, patch_ansible_module_uthelper, "exfat", dev=str(image), state="absent"
-    )
+@pytest.mark.parametrize("blkid_type", ["exfat"])
+def test_main_exfat_absent_wipes_nested_dos(image, run_module):
+    result, commands = run_module(dev=image, state="absent")
 
     assert result["changed"] is True
     assert [command for command in commands if command[0] == "wipefs"] == [
-        ["wipefs", "--all", str(image)],
-        ["wipefs", "--all", "--force", "--types", "dos", str(image)],
+        ["wipefs", "--all", image],
+        ["wipefs", "--all", "--force", "--types", "dos", image],
     ]
 
 
-def test_main_exfat_absent_check_mode_wipes_nothing(tmp_path, monkeypatch, patch_ansible_module_uthelper):
-    image = tmp_path / "exfat.img"
-    image.touch()
-
-    result, commands = run_main_exfat(
-        monkeypatch, patch_ansible_module_uthelper, "exfat", dev=str(image), state="absent", _ansible_check_mode=True
-    )
+@pytest.mark.parametrize("blkid_type", ["exfat"])
+def test_main_exfat_absent_check_mode_wipes_nothing(image, run_module):
+    result, commands = run_module(dev=image, state="absent", _ansible_check_mode=True)
 
     assert result["changed"] is True
     assert not any(command[0] == "wipefs" for command in commands)
 
 
-def test_main_absent_other_filesystem_is_not_forced(tmp_path, monkeypatch, patch_ansible_module_uthelper):
-    image = tmp_path / "ext4.img"
-    image.touch()
-
-    result, commands = run_main_exfat(
-        monkeypatch, patch_ansible_module_uthelper, "ext4", dev=str(image), state="absent"
-    )
+@pytest.mark.parametrize("blkid_type", ["ext4", "crypto_LUKS"])
+@pytest.mark.parametrize("params", [{}, {"fstype": "exfat"}])
+def test_main_absent_other_filesystem_is_not_forced(params, image, run_module):
+    result, commands = run_module(dev=image, state="absent", **params)
 
     assert result["changed"] is True
-    assert [command for command in commands if command[0] == "wipefs"] == [["wipefs", "--all", str(image)]]
-
-
-def test_main_absent_unknown_filesystem_uses_plain_wipefs(tmp_path, monkeypatch, patch_ansible_module_uthelper):
-    image = tmp_path / "luks.img"
-    image.touch()
-
-    result, commands = run_main_exfat(
-        monkeypatch, patch_ansible_module_uthelper, "crypto_LUKS", dev=str(image), state="absent"
-    )
-
-    assert result["changed"] is True
-    assert [command for command in commands if command[0] == "wipefs"] == [["wipefs", "--all", str(image)]]
+    assert [command for command in commands if command[0] == "wipefs"] == [["wipefs", "--all", image]]
 
 
 @pytest.mark.parametrize("blkid_type, tool", [("btrfs", "mkfs.btrfs"), ("f2fs", "mkfs.f2fs"), ("LVM2_member", "pvs")])
-def test_main_absent_needs_only_wipefs(blkid_type, tool, tmp_path, monkeypatch, patch_ansible_module_uthelper):
-    image = tmp_path / "fs.img"
-    image.touch()
-    lookups = []
-
-    result, commands = run_main_exfat(
-        monkeypatch, patch_ansible_module_uthelper, blkid_type, lookups=lookups, dev=str(image), state="absent"
-    )
+def test_main_absent_needs_only_wipefs(tool, image, run_module, module_mocks):
+    result, commands = run_module(dev=image, state="absent")
 
     assert result["changed"] is True
-    assert tool not in lookups
-    assert [command for command in commands if command[0] == "wipefs"] == [["wipefs", "--all", str(image)]]
+    assert tool not in [call.args[0] for call in module_mocks["get_bin_path"].call_args_list]
+    assert [command for command in commands if command[0] == "wipefs"] == [["wipefs", "--all", image]]
