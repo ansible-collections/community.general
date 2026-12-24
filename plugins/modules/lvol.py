@@ -80,7 +80,6 @@ options:
     elements: str
     description:
       - List of physical volumes (for example V(/dev/sda, /dev/sdb)).
-      - It is not used when shrinking the logical volume, because C(lvreduce) does not accept physical volumes.
   thinpool:
     type: str
     description:
@@ -267,6 +266,7 @@ from ansible_collections.community.general.plugins.module_utils._lvm import (
     lvreduce_runner,
     lvremove_runner,
     lvs_runner,
+    pvs_runner,
     vgs_runner,
 )
 
@@ -310,15 +310,33 @@ def get_lvm_version(module):
     return mkversion(m.group(1), m.group(2), m.group(3))
 
 
+def get_pvs_free(module, pvs_cmd, vg, pvs, unit):
+    """Return the summed free space of the given PVs in the requested unit."""
+    with pvs_cmd("noheadings nosuffix units separator fields devices") as ctx:
+        rc, out, err = ctx.run(units=unit.lower(), separator=";", fields="pv_name,vg_name,pv_free", devices=pvs)
+    if rc != 0:
+        module.fail_json(msg=f"Failed to query physical volumes {', '.join(pvs)}", rc=rc, err=err)
+
+    free = 0.0
+    for line in out.splitlines():
+        if not line.strip():
+            continue
+        pv_name, pv_vg, pv_free = (field.strip() for field in line.split(";"))
+        if pv_vg != vg:
+            module.fail_json(msg=f"Physical volume {pv_name} does not belong to volume group {vg}")
+        free += float(pv_free)
+    return free
+
+
 def _run_resize(module, is_extend, lvextend, lvreduce, size_opt, size_value, resizefs, lv_name, pvs):
     size_key = f"size_{size_opt}"
     if is_extend:
         with lvextend(f"test resizefs {size_key} lv pvs") as ctx:
             return ctx.run(test=module.check_mode, resizefs=resizefs, **{size_key: size_value}, lv=[lv_name], pvs=pvs)
     else:
-        with lvreduce(f"test force resizefs {size_key} lv") as ctx:
+        with lvreduce(f"test force resizefs {size_key} lv pvs") as ctx:
             return ctx.run(
-                test=module.check_mode, force=True, resizefs=resizefs, **{size_key: size_value}, lv=[lv_name]
+                test=module.check_mode, force=True, resizefs=resizefs, **{size_key: size_value}, lv=[lv_name], pvs=pvs
             )
 
 
@@ -418,6 +436,7 @@ def main():
     lvextend = lvextend_runner(module)
     lvreduce = lvreduce_runner(module)
     lvchange = lvchange_runner(module)
+    pvs_cmd = pvs_runner(module)
 
     # Get information on volume group requested
     with vgs("noheadings nosuffix units separator fields vg") as ctx:
@@ -595,11 +614,17 @@ def main():
             # Resize LV based on % value
             tool = None
             size_free = this_vg["free"]
-            if size_whole == "VG" or size_whole == "PVS":
-                size_requested = size_percent * this_vg["size"] / 100
+            if size_whole == "PVS" and size_operator == "+":
+                # "+N%PVS" adds N% of the free space of the given PVs (all PVs of the VG if omitted);
+                # the new extents must come from these PVs.
+                size_base = get_pvs_free(module, pvs_cmd, vg, pvs, unit) if pvs else this_vg["free"]
+                size_free = size_base
+            elif size_whole == "VG" or size_whole == "PVS":
+                size_base = this_vg["size"]
             else:  # size_whole == 'FREE':
-                size_requested = size_percent * this_vg["free"] / 100
+                size_base = this_vg["free"]
 
+            size_requested = size_percent * size_base / 100
             if size_operator == "+":
                 size_requested += this_lv["size"]
             elif size_operator == "-":
