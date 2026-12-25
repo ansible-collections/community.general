@@ -213,6 +213,9 @@ class LXDProjectManagement:
         if self.cert_file is None:
             self.cert_file = default_cert_file()
         self.debug = self.module._verbosity >= 4
+        self.token = self.module.params["token"]
+        if self.token is None:
+            self.token = os.environ.get("ANSIBLE_LXD_OIDC_TOKEN")
 
         try:
             if self.module.params["url"] != ANSIBLE_LXD_DEFAULT_URL:
@@ -225,7 +228,9 @@ class LXDProjectManagement:
             self.module.fail_json(msg=e.msg)
 
         try:
-            self.client = LXDClient(self.url, key_file=self.key_file, cert_file=self.cert_file, debug=self.debug)
+            self.client = LXDClient(
+                self.url, key_file=self.key_file, cert_file=self.cert_file, debug=self.debug, token=self.token
+            )
         except LXDClientException as e:
             self.module.fail_json(msg=e.msg)
         self.trust_password = self.module.params["trust_password"]
@@ -400,6 +405,7 @@ def main():
             client_key=dict(type="path", aliases=["key_file"]),
             client_cert=dict(type="path", aliases=["cert_file"]),
             trust_password=dict(type="str", no_log=True),
+            token=dict(type="str", no_log=True),
         ),
         supports_check_mode=False,
     )

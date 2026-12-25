@@ -160,6 +160,14 @@ options:
         set core.trust_password <some random password>). See U(https://www.stgraber.org/2016/04/18/lxd-api-direct-interaction/).'
       - If trust_password is set, this module send a request for authentication before sending any requests.
     type: str
+  token:
+    description:
+      - An optional OIDC bearer token used to authenticate API requests against the LXD server.
+      - When O(token) is set, every API request is sent with an C(Authorization: Bearer) header.
+      - When O(token) is not set, the module falls back to the C(ANSIBLE_LXD_OIDC_TOKEN) environment variable,
+        which lets operators keep the token out of playbooks.
+    type: str
+    no_log: true
 notes:
   - Instances can be a container or a virtual machine, both of them must have unique name. If you attempt to create an instance
     with a name that already existed in the users namespace, the module simply returns as "unchanged".
@@ -467,6 +475,9 @@ class LXDContainerManagement:
         if self.cert_file is None:
             self.cert_file = f"{os.environ['HOME']}/.config/lxc/client.crt"
         self.debug = self.module._verbosity >= 4
+        self.token = self.module.params["token"]
+        if self.token is None:
+            self.token = os.environ.get("ANSIBLE_LXD_OIDC_TOKEN")
 
         try:
             if self.module.params["url"] != ANSIBLE_LXD_DEFAULT_URL:
@@ -479,7 +490,9 @@ class LXDContainerManagement:
             self.module.fail_json(msg=e.msg)
 
         try:
-            self.client = LXDClient(self.url, key_file=self.key_file, cert_file=self.cert_file, debug=self.debug)
+            self.client = LXDClient(
+                self.url, key_file=self.key_file, cert_file=self.cert_file, debug=self.debug, token=self.token
+            )
         except LXDClientException as e:
             self.module.fail_json(msg=e.msg)
 
@@ -849,6 +862,7 @@ def main():
                 aliases=["cert_file"],
             ),
             trust_password=dict(type="str", no_log=True),
+            token=dict(type="str", no_log=True),
         ),
         supports_check_mode=True,
     )
