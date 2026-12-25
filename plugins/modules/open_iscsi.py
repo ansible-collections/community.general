@@ -440,6 +440,10 @@ def main():
                 # That will allow to skip target where we have no rights to login
                 login_to_all_nodes = True
                 check_rc = False
+            elif nodes:
+                target = nodes[0]
+            else:
+                module.fail_json(msg="No target found")
         else:
             # check given target is in cache
             check_target = False

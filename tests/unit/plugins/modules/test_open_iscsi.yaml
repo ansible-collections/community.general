@@ -137,6 +137,49 @@ test_cases:
           out: ''
           err: ''
 
+  - id: login_needed_single_node_no_target
+    input:
+      login: true
+    output:
+      changed: true
+      connection_changed: true
+      devicenodes: []
+    mocks:
+      glob_glob:
+        return: []
+      time_sleep: true
+      run_command:
+        - *iscsiadm-node-cached
+        - *iscsiadm-session-empty
+        - command: [/testbin/iscsiadm, --mode, node, --targetname, *target, --login]
+          environ: {check_rc: true}
+          rc: 0
+          out: ''
+          err: ''
+
+  - id: login_already_loggedon_single_node_no_target
+    input:
+      login: true
+    output:
+      changed: false
+      devicenodes: []
+    mocks:
+      glob_glob:
+        return: []
+      run_command:
+        - *iscsiadm-node-cached
+        - *iscsiadm-session-active
+
+  - id: login_no_nodes_no_target
+    input:
+      login: true
+    output:
+      failed: true
+      msg: No target found
+    mocks:
+      run_command:
+        - *iscsiadm-node-empty
+
   - id: login_needed_with_portal
     input:
       login: true
