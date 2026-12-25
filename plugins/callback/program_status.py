@@ -14,7 +14,8 @@ description:
   - Reports whether a playbook is running, waiting for input, finished, or failed to the terminal,
     using the Program Status Protocol (OSC 7501).
   - Terminals that support the protocol can show this for example in a tab header.
-    Other terminals ignore it. It does not work with tmux 3.5a.
+    Other terminals ignore it. So does tmux (tested with 3.5a and 3.6a), so no status is shown inside it,
+    even if the terminal it runs in supports the protocol.
   - Nothing is written if standard output is not a terminal.
   - A playbook interrupted with Ctrl+C is reported as idle. One that stops early because of a fatal error is reported
     as failed.
