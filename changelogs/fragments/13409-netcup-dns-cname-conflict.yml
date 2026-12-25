@@ -1,0 +1,2 @@
+deprecated_features:
+  - netcup_dns - accepting multiple ``CNAME`` records for the same name is deprecated and will result in an error in community.general 16.0.0 (https://github.com/ansible-collections/community.general/pull/13409).

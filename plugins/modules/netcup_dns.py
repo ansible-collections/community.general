@@ -53,6 +53,8 @@ options:
       - Support for V(OPENPGPKEY), V(SMIMEA) and V(SSHFP) was added in community.general 8.1.0.
       - Record types V(OPENPGPKEY) and V(SMIMEA) require nc-dnsapi >= 0.1.5.
       - Record type V(SSHFP) requires nc-dnsapi >= 0.1.6.
+      - Adding a V(CNAME) record to a name that already has another V(CNAME) record is deprecated and will result in an error
+        in community.general 16.0.0. This does not apply when O(solo=true), as the other V(CNAME) records are removed.
     choices: ['A', 'AAAA', 'MX', 'CNAME', 'CAA', 'SRV', 'TXT', 'TLSA', 'NS', 'DS', 'OPENPGPKEY', 'SMIMEA', 'SSHFP']
     required: true
     type: str
@@ -295,6 +297,14 @@ def main():
                         has_changed = True
 
                 if not record_exists:
+                    if not solo and has_other_cname(all_records, record):
+                        module.deprecate(
+                            f"Adding the CNAME record for {record.hostname!r} results in more than one CNAME record "
+                            "for the same name. Accepting multiple CNAME records for the same name is deprecated "
+                            "and will result in an error in community.general 16.0.0.",
+                            version="16.0.0",
+                            collection_name="community.general",
+                        )
                     if not module.check_mode:
                         all_records = api.add_dns_record(domain, record)
 
@@ -315,6 +325,10 @@ def main():
         module.fail_json(msg=str(ex))
 
     module.exit_json(changed=has_changed, diff=diff, result={"records": [record_data(r) for r in all_records]})
+
+
+def has_other_cname(records, record):
+    return record.type == "CNAME" and any(r.hostname == record.hostname and r.type == "CNAME" for r in records)
 
 
 def record_data(r):
