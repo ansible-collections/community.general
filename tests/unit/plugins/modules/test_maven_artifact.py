@@ -200,6 +200,89 @@ def test_find_version_by_spec(mocker, version_by_spec, version_choosed):
     assert mvn_downloader.find_version_by_spec(artifact) == version_choosed
 
 
+def _metadata(*versions):
+    entries = "".join(f"<version>{version}</version>" for version in versions)
+    return f"<metadata><versioning><versions>{entries}</versions></versioning></metadata>".encode()
+
+
+@pytest.mark.parametrize(
+    "patch_ansible_module, versions, version_by_spec, version_choosed",
+    [
+        (None, ["9.4.5.0", "9.4.5.1", "10.0.1.0"], "[9,10)", "9.4.5.1"),
+        (None, ["9.4.5.0", "9.4.5.1", "10.0.1.0"], "[9,10]", "9.4.5.1"),
+        (None, ["9.4.5.0", "9.4.5.1", "10.0.1.0"], "[9.4.5.1]", "9.4.5.1"),
+        (None, ["9.4.5.0", "9.4.5.1", "9.4.6.0", "10.0.1.0"], "9.4.5.0", "9.4.5.1"),
+        (None, ["9.4.5.0", "9.4.5.1", "10.0.1.0"], "[10,)", "10.0.1.0"),
+        (None, ["1.2.9", "1.2.10", "1.10.0", "2.0.0"], "[1,2)", "1.10.0"),
+        (None, ["1.2.3.RELEASE", "1.2.4.RELEASE", "1.3.0.RELEASE", "2.0.0.RELEASE"], "[1.2,2)", "1.3.0.RELEASE"),
+        (None, ["1.2.3.RELEASE", "1.2.4.RELEASE", "2.0.0.RELEASE"], "[1.2.3,1.2.4]", "1.2.4.RELEASE"),
+        (None, ["1.2.3.RELEASE", "1.2.4.RELEASE", "2.0.0.RELEASE"], "[1.2.3,1.2.4)", "1.2.3.RELEASE"),
+        (None, ["5.3.1.Final", "5.3.2.Final", "6.0.0.Final"], "(,6.0.0)", "5.3.2.Final"),
+        (None, ["1.0-SNAPSHOT", "1.0-alpha-1", "1.0-beta-1", "1.0-rc1", "1.0", "1.0-sp1"], "[1.0,)", "1.0-sp1"),
+        (None, ["0.9", "1.0-SNAPSHOT", "1.0-alpha-1", "1.0-beta-1", "1.0-rc1", "1.0"], "(,1.0)", "0.9"),
+        (None, ["1.0-alpha-1", "1.0-beta-1", "1.0-rc1", "1.0-SNAPSHOT"], "(,1.0]", "1.0-SNAPSHOT"),
+        (None, ["1.0", "1.0.0", "1.0-ga"], "[1.0]", "1.0-ga"),
+    ],
+)
+@pytest.mark.usefixtures("patch_ansible_module")
+def test_find_version_by_spec_with_unusual_versions(mocker, versions, version_by_spec, version_choosed):
+    _getContent = mocker.patch(
+        "ansible_collections.community.general.plugins.modules.maven_artifact.MavenDownloader._getContent"
+    )
+    _getContent.return_value = _metadata(*versions)
+
+    artifact = maven_artifact.Artifact("com.example", "demo", None, version_by_spec)
+    mvn_downloader = maven_artifact.MavenDownloader(basic.AnsibleModule, "https://repo1.maven.org/maven2")
+
+    assert mvn_downloader.find_version_by_spec(artifact) == version_choosed
+
+
+@pytest.mark.parametrize(
+    "patch_ansible_module, version_by_spec, message",
+    [
+        (None, "[3.0,3.1)", "No version found"),
+        (None, "(,1.0],[1.2,)", "not supported"),
+        (None, "[,]", "not supported"),
+    ],
+)
+@pytest.mark.usefixtures("patch_ansible_module")
+def test_find_version_by_spec_errors(mocker, version_by_spec, message):
+    _getContent = mocker.patch(
+        "ansible_collections.community.general.plugins.modules.maven_artifact.MavenDownloader._getContent"
+    )
+    _getContent.return_value = _metadata("1.0", "2.0")
+
+    artifact = maven_artifact.Artifact("com.example", "demo", None, version_by_spec)
+    mvn_downloader = maven_artifact.MavenDownloader(basic.AnsibleModule, "https://repo1.maven.org/maven2")
+
+    with pytest.raises(ValueError, match=message):
+        mvn_downloader.find_version_by_spec(artifact)
+
+
+@pytest.mark.parametrize(
+    "lower, higher",
+    [
+        ("9.4.5.0", "9.4.5.1"),
+        ("1.2.9", "1.2.10"),
+        ("1.0-alpha", "1.0-beta"),
+        ("1.0-rc1", "1.0-SNAPSHOT"),
+        ("1.0-SNAPSHOT", "1.0"),
+        ("1.0", "1.0-sp1"),
+        ("1.0-sp1", "1.0-foo"),
+        ("1.2.3.RELEASE", "1.2.4.RELEASE"),
+        ("1.2.3.RELEASE", "1.2.3.1"),
+    ],
+)
+def test_compare_maven_versions(lower, higher):
+    assert maven_artifact.compare_maven_versions(lower, higher) < 0
+    assert maven_artifact.compare_maven_versions(higher, lower) > 0
+
+
+@pytest.mark.parametrize("left, right", [("1.0", "1.0.0"), ("1.2.3.RELEASE", "1.2.3"), ("1.0-GA", "1.0.Final")])
+def test_compare_maven_versions_equal(left, right):
+    assert maven_artifact.compare_maven_versions(left, right) == 0
+
+
 # Metadata with multiple snapshotVersion entries per extension (as produced by GitHub Packages).
 # The entries are deliberately NOT in chronological order to verify that
 # resolution uses the <updated> timestamp rather than relying on list position.
@@ -393,3 +476,8 @@ def test_should_keep_version_in_filename(
         )
         == expected
     )
+
+
+@pytest.mark.xfail(reason="Simplified Maven comparison: 1.0.0-beta is not normalized to 1-beta")
+def test_compare_maven_versions_trailing_zeros_before_qualifier():
+    assert maven_artifact.compare_maven_versions("1.0.0-beta", "1-beta") == 0

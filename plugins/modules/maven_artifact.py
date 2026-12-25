@@ -258,7 +258,6 @@ import re
 import shutil
 import tempfile
 import traceback
-from re import match
 from urllib.parse import urlparse
 
 from ansible.module_utils.ansible_release import __version__ as ansible_version
@@ -281,19 +280,119 @@ except ImportError:
     BOTO_IMP_ERR = traceback.format_exc()
     HAS_BOTO = False
 
-SEMANTIC_VERSION_IMP_ERR = None
-try:
-    from semantic_version import Spec, Version
-
-    HAS_SEMANTIC_VERSION = True
-except ImportError:
-    SEMANTIC_VERSION_IMP_ERR = traceback.format_exc()
-    HAS_SEMANTIC_VERSION = False
-
-
 from ansible.module_utils.basic import AnsibleModule, missing_required_lib
 from ansible.module_utils.common.text.converters import to_bytes, to_text
 from ansible.module_utils.urls import fetch_url
+
+# Known Maven qualifiers in ascending order, see org.apache.maven.artifact.versioning.ComparableVersion.
+_MAVEN_QUALIFIERS = ("alpha", "beta", "milestone", "rc", "snapshot", "", "sp")
+_MAVEN_QUALIFIER_ALIASES = {"cr": "rc", "ga": "", "final": "", "release": ""}
+_MAVEN_RELEASE_RANK = _MAVEN_QUALIFIERS.index("")
+
+
+def _parse_maven_version(version):
+    version = version.lower()
+    items = []
+    for token in re.finditer(r"\d+|[a-z]+", version):
+        text = token.group()
+        if text.isdigit():
+            items.append(("n", int(text)))
+            continue
+        if token.end() < len(version) and version[token.end()].isdigit():
+            text = {"a": "alpha", "b": "beta", "m": "milestone"}.get(text, text)
+        text = _MAVEN_QUALIFIER_ALIASES.get(text, text)
+        if text in _MAVEN_QUALIFIERS:
+            items.append(("q", _MAVEN_QUALIFIERS.index(text), ""))
+        else:
+            items.append(("q", len(_MAVEN_QUALIFIERS), text))
+    while items and (items[-1] == ("n", 0) or items[-1] == ("q", _MAVEN_RELEASE_RANK, "")):
+        items.pop()
+    return items
+
+
+def _compare_maven_items(left, right):
+    if left is None and right is None:
+        return 0
+    if left is None:
+        return -_compare_maven_items(right, None)
+    if right is None:
+        if left[0] == "n":
+            return int(left[1] > 0)
+        return (left[1] > _MAVEN_RELEASE_RANK) - (left[1] < _MAVEN_RELEASE_RANK)
+    if left[0] != right[0]:
+        return 1 if left[0] == "n" else -1
+    return (left[1:] > right[1:]) - (left[1:] < right[1:])
+
+
+def compare_maven_versions(left, right):
+    left_items = _parse_maven_version(left)
+    right_items = _parse_maven_version(right)
+    for index in range(max(len(left_items), len(right_items))):
+        result = _compare_maven_items(
+            left_items[index] if index < len(left_items) else None,
+            right_items[index] if index < len(right_items) else None,
+        )
+        if result:
+            return result
+    return 0
+
+
+def _maven_compatible_upper_bound(version):
+    """Exclusive upper bound for a bare version: bump the second to last numeric component, drop the last one."""
+    prefix = re.match(r"\d+(?:\.\d+)*", version)
+    if not prefix:
+        return None
+    parts = [int(part) for part in prefix.group().split(".")]
+    index = max(len(parts) - 2, 0)
+    return ".".join(str(part) for part in parts[:index] + [parts[index] + 1])
+
+
+def _is_before_upper_bound(version, upper, inclusive):
+    result = compare_maven_versions(version, upper)
+    if result >= 0:
+        return result == 0 and inclusive
+    if not inclusive:
+        # Pre-releases of an exclusive upper bound (such as 4.12-beta-1 for "[4.10,4.12)") are not part of the range.
+        release = re.match(r"\d+(?:\.\d+)*", version)
+        return not (release and compare_maven_versions(release.group(), upper) == 0)
+    return True
+
+
+def build_maven_version_matcher(version_by_spec):
+    """Return a predicate telling whether a version satisfies the given Maven version range, or None if unsupported."""
+    spec = version_by_spec.strip()
+    bound = r"[0-9A-Za-z._+-]*"
+    exact = re.match(rf"^\[\s*(?P<version>{bound})\s*\]$", spec)
+    ranged = re.match(rf"^(?P<open>[\[(])\s*(?P<lower>{bound})\s*,\s*(?P<upper>{bound})\s*(?P<close>[\])])$", spec)
+    bare = re.match(rf"^(?P<version>{bound})$", spec)
+
+    if exact and exact.group("version"):
+        wanted = exact.group("version")
+        return lambda version: compare_maven_versions(version, wanted) == 0
+    if ranged:
+        lower, upper = ranged.group("lower"), ranged.group("upper")
+        if not lower and not upper:
+            return None
+        lower_inclusive = ranged.group("open") == "["
+        upper_inclusive = ranged.group("close") == "]"
+
+        def matches_range(version):
+            if lower:
+                result = compare_maven_versions(version, lower)
+                if result < 0 or (result == 0 and not lower_inclusive):
+                    return False
+            return not upper or _is_before_upper_bound(version, upper, upper_inclusive)
+
+        return matches_range
+    if bare and bare.group("version"):
+        lower = bare.group("version")
+        upper = _maven_compatible_upper_bound(lower)
+        if upper is None:
+            return lambda version: compare_maven_versions(version, lower) == 0
+        return lambda version: (
+            compare_maven_versions(version, lower) >= 0 and _is_before_upper_bound(version, upper, False)
+        )
+    return None
 
 
 def split_pre_existing_dir(dirname):
@@ -395,46 +494,24 @@ class MavenDownloader:
         path = f"/{artifact.path(False)}/{self.metadata_file_name}"
         content = self._getContent(self.base + path, f"Failed to retrieve the maven metadata file: {path}")
         xml = etree.fromstring(content)
-        original_versions = xml.xpath("/metadata/versioning/versions/version/text()")
-        versions = []
-        for version in original_versions:
-            try:
-                versions.append(Version.coerce(version))
-            except ValueError:
-                # This means that version string is not a valid semantic versioning
-                pass
+        versions = xml.xpath("/metadata/versioning/versions/version/text()")
 
-        parse_versions_syntax = {
-            # example -> (,1.0]
-            r"^\(,(?P<upper_bound>[0-9.]*)]$": "<={upper_bound}",
-            # example -> 1.0
-            r"^(?P<version>[0-9.]*)$": "~={version}",
-            # example -> [1.0]
-            r"^\[(?P<version>[0-9.]*)\]$": "=={version}",
-            # example -> [1.2, 1.3]
-            r"^\[(?P<lower_bound>[0-9.]*),\s*(?P<upper_bound>[0-9.]*)\]$": ">={lower_bound},<={upper_bound}",
-            # example -> [1.2, 1.3)
-            r"^\[(?P<lower_bound>[0-9.]*),\s*(?P<upper_bound>[0-9.]+)\)$": ">={lower_bound},<{upper_bound}",
-            # example -> [1.5,)
-            r"^\[(?P<lower_bound>[0-9.]*),\)$": ">={lower_bound}",
-        }
+        matcher = build_maven_version_matcher(artifact.version_by_spec)
+        if matcher is None:
+            raise ValueError(f"The spec version {artifact.version_by_spec} is not supported! ")
 
-        for regex, spec_format in parse_versions_syntax.items():
-            regex_result = match(regex, artifact.version_by_spec)
-            if regex_result:
-                spec = Spec(spec_format.format(**regex_result.groupdict()))
-                selected_version = spec.select(versions)
+        selected_version = None
+        for version in versions:
+            # On ties (for example 1.0 and 1.0.0) the version listed last in the metadata wins.
+            if matcher(version) and (
+                selected_version is None or compare_maven_versions(version, selected_version) >= 0
+            ):
+                selected_version = version
 
-                if not selected_version:
-                    raise ValueError(f"No version found with this spec version: {artifact.version_by_spec}")
+        if selected_version is None:
+            raise ValueError(f"No version found with this spec version: {artifact.version_by_spec}")
 
-                # To deal when repos on maven don't have patch number on first build (e.g. 3.8 instead of 3.8.0)
-                if str(selected_version) not in original_versions:
-                    selected_version.patch = None
-
-                return str(selected_version)
-
-        raise ValueError(f"The spec version {artifact.version_by_spec} is not supported! ")
+        return selected_version
 
     def find_latest_version_available(self, artifact):
         if self.latest_version_found:
@@ -683,9 +760,6 @@ def main():
 
     if not HAS_LXML_ETREE:
         module.fail_json(msg=missing_required_lib("lxml"), exception=LXML_ETREE_IMP_ERR)
-
-    if module.params["version_by_spec"] and not HAS_SEMANTIC_VERSION:
-        module.fail_json(msg=missing_required_lib("semantic_version"), exception=SEMANTIC_VERSION_IMP_ERR)
 
     repository_url = module.params["repository_url"]
     if not repository_url:
