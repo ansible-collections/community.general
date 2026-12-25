@@ -375,6 +375,15 @@ issue_6803_kubectl_out = (
 )
 
 
+issue_13640_status_out = """Name     Version  Rev   Tracking         Publisher  Notes
+firefox  154.0-1  8763  latest/stable/…  mozilla**  -
+"""
+
+issue_13640_info_out = """name:      firefox
+tracking:     latest/stable/ubuntu-26.04
+installed:    154.0-1  (8763) 273MB -
+"""
+
 default_env = {"environ_update": {"LANGUAGE": "C", "LC_ALL": "C"}, "check_rc": False}
 default_version_out = """\
 snap    2.66.1+24.04
@@ -678,6 +687,58 @@ TEST_SPEC = dict(
                         rc=1,
                         out="",
                         err='error: cannot install "hello-world": snap store unavailable\n',
+                    ),
+                ],
+            ),
+        ),
+        dict(
+            id="issue_13640_channel_with_branch_idempotent",
+            input={"name": ["firefox"], "channel": "latest/stable/ubuntu-26.04"},
+            output=dict(changed=False),
+            flags={},
+            mocks=dict(
+                run_command=[
+                    dict(
+                        command=["/testbin/snap", "version"],
+                        environ=default_env,
+                        rc=0,
+                        out=default_version_out,
+                        err="",
+                    ),
+                    dict(
+                        command=["/testbin/snap", "info", "firefox"],
+                        environ=default_env,
+                        rc=0,
+                        out="name: firefox\n",
+                        err="",
+                    ),
+                    dict(
+                        command=["/testbin/snap", "list"],
+                        environ=default_env,
+                        rc=0,
+                        out=issue_13640_status_out,
+                        err="",
+                    ),
+                    dict(
+                        command=["/testbin/snap", "info", "firefox"],
+                        environ=default_env,
+                        rc=0,
+                        out=issue_13640_info_out,
+                        err="",
+                    ),
+                    dict(
+                        command=["/testbin/snap", "list"],
+                        environ=default_env,
+                        rc=0,
+                        out=issue_13640_status_out,
+                        err="",
+                    ),
+                    dict(
+                        command=["/testbin/snap", "info", "firefox"],
+                        environ=default_env,
+                        rc=0,
+                        out=issue_13640_info_out,
+                        err="",
                     ),
                 ],
             ),
