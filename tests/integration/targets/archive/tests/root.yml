@@ -1,0 +1,154 @@
+---
+# Copyright (c) Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Set paths - root ({{ format }})
+  ansible.builtin.set_fact:
+    root_src: "{{ remote_tmp_dir }}/root_{{ format }}"
+    root_multi_dest: "{{ remote_tmp_dir }}/root_multi.{{ format }}"
+    root_single_dest: "{{ remote_tmp_dir }}/root_single.{{ format }}"
+    root_list_script: |
+      import sys, tarfile, zipfile
+      if zipfile.is_zipfile(sys.argv[1]):
+          names = zipfile.ZipFile(sys.argv[1]).namelist()
+      else:
+          names = tarfile.open(sys.argv[1]).getnames()
+      print("\n".join(sorted(names)))
+
+- name: Create source directories - root ({{ format }})
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+  loop:
+    - "{{ root_src }}/some/dir"
+    - "{{ root_src }}/other"
+
+- name: Copy file into source directory - root ({{ format }})
+  ansible.builtin.copy:
+    src: foo.txt
+    dest: "{{ root_src }}/some/dir/foo.txt"
+
+- name: Archive with a glob that matches nothing - root ({{ format }})
+  community.general.archive:
+    path:
+      - "{{ root_src }}/some/dir/foo.txt"
+      - "{{ root_src }}/other/*"
+    dest: "{{ root_multi_dest }}"
+    format: "{{ format }}"
+    root: "{{ root_src }}"
+  register: root_multi_first
+
+- name: Archive with a glob that matches nothing again - root ({{ format }})
+  community.general.archive:
+    path:
+      - "{{ root_src }}/some/dir/foo.txt"
+      - "{{ root_src }}/other/*"
+    dest: "{{ root_multi_dest }}"
+    format: "{{ format }}"
+    root: "{{ root_src }}"
+  register: root_multi_second
+
+- name: List archive entries - root ({{ format }})
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_facts.python.executable }}"
+      - -c
+      - "{{ root_list_script }}"
+      - "{{ root_multi_dest }}"
+  changed_when: false
+  register: root_multi_entries
+
+- name: Assert that the files are stored relative to root - root ({{ format }})
+  ansible.builtin.assert:
+    that:
+      - root_multi_first is changed
+      - root_multi_first.arcroot == root_src ~ '/'
+      - root_multi_entries.stdout_lines == ['some/dir/foo.txt']
+      - root_multi_second is not changed
+
+- name: Archive with a different root - root ({{ format }})
+  community.general.archive:
+    path:
+      - "{{ root_src }}/some/dir/foo.txt"
+      - "{{ root_src }}/other/*"
+    dest: "{{ root_multi_dest }}"
+    format: "{{ format }}"
+    root: "{{ root_src }}/some"
+  register: root_multi_changed
+
+- name: List archive entries with a different root - root ({{ format }})
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_facts.python.executable }}"
+      - -c
+      - "{{ root_list_script }}"
+      - "{{ root_multi_dest }}"
+  changed_when: false
+  register: root_multi_changed_entries
+
+- name: Assert that the files are stored relative to the new root - root ({{ format }})
+  ansible.builtin.assert:
+    that:
+      - root_multi_changed is changed
+      - root_multi_changed_entries.stdout_lines == ['dir/foo.txt']
+
+- name: Archive with a path outside of root - root ({{ format }})
+  community.general.archive:
+    path:
+      - "{{ root_src }}/some/dir/foo.txt"
+    dest: "{{ root_single_dest }}"
+    format: "{{ format }}"
+    root: "{{ root_src }}/other"
+  ignore_errors: true
+  register: root_outside
+
+- name: Assert that a path outside of root fails - root ({{ format }})
+  ansible.builtin.assert:
+    that:
+      - root_outside is failed
+      - "'is not below root' in root_outside.msg"
+
+- name: Archive a single file - root ({{ format }})
+  community.general.archive:
+    path:
+      - "{{ root_src }}/some/dir/foo.txt"
+    dest: "{{ root_single_dest }}"
+    format: "{{ format }}"
+    root: "{{ root_src }}"
+  ignore_errors: "{{ format == 'gz' }}"
+  register: root_single
+
+- name: Assert that compressing a single file fails - root ({{ format }})
+  ansible.builtin.assert:
+    that:
+      - root_single is failed
+      - "'root cannot be used when compressing a single file' in root_single.msg"
+  when: format == 'gz'
+
+- name: List archive entries of a single file - root ({{ format }})
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_facts.python.executable }}"
+      - -c
+      - "{{ root_list_script }}"
+      - "{{ root_single_dest }}"
+  changed_when: false
+  register: root_single_entries
+  when: format != 'gz'
+
+- name: Assert that the single file is stored relative to root - root ({{ format }})
+  ansible.builtin.assert:
+    that:
+      - root_single is changed
+      - root_single_entries.stdout_lines == ['some/dir/foo.txt']
+  when: format != 'gz'
+
+- name: Remove source directory and archives - root ({{ format }})
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ root_src }}"
+    - "{{ root_multi_dest }}"
+    - "{{ root_single_dest }}"

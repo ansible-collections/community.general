@@ -18,6 +18,14 @@ description:
   - Creates or extends an archive.
   - The source and archive are on the target host, and the archive I(is not) copied to the controller host.
   - Source files can be deleted after archival by specifying O(remove=True).
+  - When creating an archive, each file is stored under its path relative to the archive root, returned in RV(arcroot).
+    By default, the archive root is the longest common parent directory of the paths in O(path), determined after
+    glob expansion and after removing the paths in O(exclude_path). As a result, a glob that matches nothing, or an
+    excluded path, can change the archive root and, with it, the names of all files in the archive. Use O(root) to
+    set the archive root explicitly.
+  - A trailing slash in a path of O(path) changes the default archive root, because the directory itself then counts
+    as the parent directory. For example, with O(path=/path/to/foo) the files below it are stored as C(foo/...), and
+    with O(path=/path/to/foo/) they are stored without the C(foo/) prefix.
 attributes:
   check_mode:
     support: full
@@ -72,6 +80,15 @@ options:
       - Remove any added source files and trees after adding to archive.
     type: bool
     default: false
+  root:
+    description:
+      - Directory to use as the archive root. Each file is stored in the archive under its path relative to this directory.
+      - All paths in O(path), after glob expansion, must be this directory or below it.
+      - Use V(/) to store the files under their full paths, without the leading slash.
+      - If not set, the archive root is determined from the paths in O(path), see the module description.
+      - Cannot be used when a single file is only compressed, not archived. Use O(force_archive) in that case.
+    type: path
+    version_added: 14.2.0
 notes:
   - Can produce C(gzip), C(bzip2), C(lzma), C(zstd), and C(zip) compressed files or archives.
   - This module uses C(tarfile), C(zipfile), C(gzip), C(bz2), and C(lzma) packages on the target host to create archives. These are
@@ -112,6 +129,15 @@ EXAMPLES = r"""
       - /path/wong/foo
     dest: /path/file.tar.bz2
     format: bz2
+
+- name: Create a tar archive storing files under their paths relative to /path, even if a glob matches nothing
+  community.general.archive:
+    path:
+      - /path/to/foo/file.txt
+      - /path/wong/*
+    dest: /path/file.tar
+    format: tar
+    root: /path
 
 - name: Create a bz2 archive of a globbed path, while excluding specific dirnames
   community.general.archive:
@@ -303,10 +329,21 @@ class Archive(metaclass=abc.ABCMeta):
                 msg="Error, no source paths were found",
             )
 
-        self.root = common_path(self.paths)
+        self.explicit_root = module.params["root"] is not None
+        if self.explicit_root:
+            self.root = os.path.join(os.path.abspath(_to_bytes(module.params["root"])), b"")
+            self.check_paths_below_root()
+        else:
+            self.root = common_path(self.paths)
 
         if not self.must_archive:
             self.must_archive = any([has_globs, os.path.isdir(self.paths[0]), len(self.paths) > 1])
+
+        if self.explicit_root and not self.must_archive and self.format not in ("zip", "tar"):
+            module.fail_json(
+                path=", ".join(paths),
+                msg="Error, root cannot be used when compressing a single file without archiving it, use force_archive",
+            )
 
         if not self.destination and not self.must_archive:
             self.destination = b"%s.%s" % (self.paths[0], _to_bytes(self.format))
@@ -337,10 +374,15 @@ class Archive(metaclass=abc.ABCMeta):
         except Exception as e:
             self.errors.append(f"{_to_native_ascii(path)}: {e}")
 
+    def archive_name(self, path):
+        if self.explicit_root:
+            return os.path.relpath(path, self.root)
+        return strip_prefix(self.root, path)
+
     def add_single_target(self, path):
         if self.format in ("zip", "tar"):
             self.open()
-            self.add(path, strip_prefix(self.root, path))
+            self.add(path, self.archive_name(path))
             self.close()
             self.destination_state = STATE_ARCHIVED
         else:
@@ -369,13 +411,13 @@ class Archive(metaclass=abc.ABCMeta):
                     for directory_path, directory_names, file_names in os.walk(target, topdown=True):
                         for directory_name in directory_names:
                             full_path = os.path.join(directory_path, directory_name)
-                            self.add(full_path, strip_prefix(self.root, full_path))
+                            self.add(full_path, self.archive_name(full_path))
 
                         for file_name in file_names:
                             full_path = os.path.join(directory_path, file_name)
-                            self.add(full_path, strip_prefix(self.root, full_path))
+                            self.add(full_path, self.archive_name(full_path))
                 else:
-                    self.add(target, strip_prefix(self.root, target))
+                    self.add(target, self.archive_name(target))
         except Exception as e:
             if self.format in ("zip", "tar"):
                 archive_format = self.format
@@ -483,6 +525,18 @@ class Archive(metaclass=abc.ABCMeta):
                 self.module.fail_json(
                     path=b", ".join(self.paths),
                     msg="Error, created archive can not be contained in source paths when remove=true",
+                )
+
+    def check_paths_below_root(self):
+        for path in self.paths:
+            abs_path = os.path.abspath(path)
+            if not (
+                abs_path.startswith(self.root) or (os.path.join(abs_path, b"") == self.root and os.path.isdir(abs_path))
+            ):
+                self.module.fail_json(
+                    path=_to_native(path),
+                    root=_to_native(self.root),
+                    msg=f"Error, path {_to_native(path)} is not below root {_to_native(self.root)}",
                 )
 
     def _open_compressed_file(self, path, mode):
@@ -650,6 +704,7 @@ def create_module() -> AnsibleModule:
             exclusion_patterns=dict(type="list", elements="path"),
             force_archive=dict(type="bool", default=False),
             remove=dict(type="bool", default=False),
+            root=dict(type="path"),
         ),
         add_file_common_args=True,
         supports_check_mode=True,

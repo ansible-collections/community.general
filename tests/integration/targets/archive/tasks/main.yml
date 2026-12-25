@@ -114,3 +114,13 @@
   loop: "{{ formats }}"
   loop_control:
     loop_var: format
+
+- name: Run root tests
+  ansible.builtin.include_tasks:
+    file: ../tests/root.yml
+  loop:
+    - tar
+    - zip
+    - gz
+  loop_control:
+    loop_var: format
