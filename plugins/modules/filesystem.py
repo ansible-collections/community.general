@@ -35,12 +35,13 @@ options:
     default: present
     version_added: 1.3.0
   fstype:
-    choices: [bcachefs, btrfs, ext2, ext3, ext4, ext4dev, f2fs, lvm, ocfs2, reiserfs, xfs, vfat, swap, ufs, gfs2]
+    choices: [bcachefs, btrfs, exfat, ext2, ext3, ext4, ext4dev, f2fs, lvm, ocfs2, reiserfs, xfs, vfat, swap, ufs, gfs2]
     description:
       - Filesystem type to be created. This option is required with O(state=present) (or if O(state) is omitted).
       - V(ufs) support has been added in community.general 3.4.0.
       - V(bcachefs) support has been added in community.general 8.6.0.
       - V(gfs2) support has been added in community.general 13.1.0.
+      - V(exfat) support has been added in community.general 14.2.0.
     type: str
     aliases: [type]
   dev:
@@ -648,6 +649,20 @@ class VFAT(Filesystem):
         return fssize
 
 
+class ExFAT(Filesystem):
+    MKFS = "mkfs.exfat"
+
+    def wipefs(self, dev):
+        # Plain wipefs first: it fails on a mounted filesystem, where --force would wipe it.
+        super().wipefs(dev)
+        if self.module.check_mode:
+            return
+
+        wipefs = self.module.get_bin_path("wipefs", required=True)
+        # Plain wipefs skips the nested dos table that exFAT leaves. Remove it with --force.
+        self.module.run_command([wipefs, "--all", "--force", "--types", "dos", str(dev)], check_rc=True)
+
+
 class LVM(Filesystem):
     MKFS = "pvcreate"
     MKFS_FORCE_FLAGS = ["-f"]
@@ -718,12 +733,24 @@ FILESYSTEMS = {
     "xfs": XFS,
     "btrfs": Btrfs,
     "vfat": VFAT,
+    "exfat": ExFAT,
     "ocfs2": Ocfs2,
     "LVM2_member": LVM,
     "swap": Swap,
     "ufs": UFS,
     "gfs2": GFS2,
 }
+
+
+def get_filesystem(module, fstype, removal=False):
+    if not removal:
+        return FILESYSTEMS[fstype](module)
+    # The type on the device comes from blkid and can be one that is not in FILESYSTEMS.
+    klass = FILESYSTEMS.get(fstype)
+    if klass in (None, Btrfs, F2fs, LVM):
+        # Btrfs, F2fs and LVM look up their tools when built, which removal does not need.
+        klass = Filesystem
+    return klass(module)
 
 
 def main():
@@ -801,12 +828,7 @@ def main():
         if fstype in friendly_names:
             fstype = friendly_names[fstype]
 
-        try:
-            klass = FILESYSTEMS[fstype]
-        except KeyError:
-            module.fail_json(changed=False, msg=f"module does not support this filesystem ({fstype}) yet.")
-
-        filesystem = klass(module)
+        filesystem = get_filesystem(module, fstype)
 
         if module.params["resize_compare_disk_blocks"] and (not resizefs or not isinstance(filesystem, Ext)):
             module.fail_json(
@@ -842,8 +864,7 @@ def main():
 
     elif fs:
         # wipe fs signatures
-        filesystem = Filesystem(module)
-        filesystem.wipefs(dev)
+        get_filesystem(module, fs, removal=True).wipefs(dev)
         changed = True
 
     module.exit_json(changed=changed)
