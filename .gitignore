@@ -531,3 +531,6 @@ tests/integration/cloud-config-*.ini
 # VSCode specific extensions
 .vscode/settings.json
 .ansible
+
+# Pyenv
+.python-version
