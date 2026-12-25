@@ -20,7 +20,7 @@ import time
 
 REPORT = re.compile(rb"\x1b\]7501;([^\x1b\x07]*)\x1b\\")
 HEADER = "- name: P\n  hosts: all\n  gather_facts: false\n"
-FINISHED = ("done", None, "Finished on 1 hosts")
+FINISHED = ("done", None, "Finished on 1 host")
 
 
 def environment(**extra):
@@ -114,6 +114,9 @@ def test_failures():
         rc, reports = run(f"  tasks: {tasks}\n", hosts="abc")
         assert rc != 0, tasks
         assert reports[-1] == ("error", None, expected), reports
+    rc, reports = run("  tasks: [{name: T, ansible.builtin.fail: {}}]\n")
+    assert rc != 0, rc
+    assert reports[-1] == ("error", None, "T failed on 1 of 1 host"), reports
 
 
 def test_handled_failures_are_done():
@@ -160,17 +163,25 @@ def test_templated_pause_is_working():
     assert reports[-2:] == [("working", None, "A"), FINISHED], reports
 
 
-def test_early_exit_is_an_error():
-    stopped = ("error", None, "Stopped before finishing")
+def test_interrupt_is_idle():
+    interrupted = ("idle", None, "Interrupted")
     rc, reports = run(
         "  vars_prompt: [{name: who, prompt: Who, private: false}]\n  tasks: []\n", answers=[(b"Who", b"\x03")]
     )
     assert rc != 0, rc
-    assert reports[-2:] == [("blocked", "question", "Who"), stopped], reports
+    assert reports[-2:] == [("blocked", "question", "Who"), interrupted], reports
+    # Wait for the report of task S itself, since the terminal discards unread output on Ctrl+C.
+    report = b"msg=" + base64.b64encode(b"S")
+    rc, reports = run("  tasks: [{name: S, ansible.builtin.raw: sleep 60}]\n", answers=[(report, b"\x03")])
+    assert rc != 0, rc
+    assert reports[-2:] == [("working", None, "S"), interrupted], reports
+
+
+def test_fatal_error_is_an_error():
     # The free strategy does not support pause and aborts the run.
     rc, reports = run("  strategy: free\n  tasks: [{name: A, ansible.builtin.pause: {}}]\n")
     assert rc != 0, rc
-    assert reports[-2:] == [("working", None, "P"), stopped], reports
+    assert reports[-2:] == [("working", None, "P"), ("error", None, "Stopped before finishing")], reports
 
 
 def test_reports_stay_out_of_the_log():
