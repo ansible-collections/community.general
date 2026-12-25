@@ -92,7 +92,7 @@ options:
       - If set to V(false), the option is not passed to I(zypper) and its configured default applies (option C(solver.onlyRequires)
         in C(zypp.conf)).
       - Mutually exclusive with O(install_recommends).
-      - This option is deprecated and will be removed in community.general 16.0.0. Use O(install_recommends) instead.
+      - This option is deprecated and will be removed in community.general 17.0.0. Use O(install_recommends) instead.
     type: bool
   install_recommends:
     description:
@@ -100,7 +100,7 @@ options:
       - If set to V(true), recommended packages are installed (C(--recommends) is passed to I(zypper)).
       - If set to V(false), recommended packages are not installed (C(--no-recommends) is passed to I(zypper)).
       - If neither this option nor O(disable_recommends) is set, recommended packages are currently not installed. That default
-        is deprecated. From community.general 16.0.0 on, neither option is passed to I(zypper) and its configured default
+        is deprecated. From community.general 17.0.0 on, neither option is passed to I(zypper) and its configured default
         applies (option C(solver.onlyRequires) in C(zypp.conf)).
       - Mutually exclusive with O(disable_recommends).
       - This option is only used during installation and not for idempotency checks.
@@ -706,7 +706,7 @@ def main():
             disable_gpg_check=dict(default=False, type="bool"),
             auto_import_keys=dict(default=False, type="bool"),
             disable_recommends=dict(
-                type="bool", removed_in_version="16.0.0", removed_from_collection="community.general"
+                type="bool", removed_in_version="17.0.0", removed_from_collection="community.general"
             ),
             install_recommends=dict(type="bool"),
             force=dict(default=False, type="bool"),
@@ -751,10 +751,10 @@ def main():
         module.params["install_recommends"] = False
         if state not in ["absent", "removed"]:
             module.deprecate(
-                "Not installing recommended packages by default is deprecated. From community.general 16.0.0 on, "
+                "Not installing recommended packages by default is deprecated. From community.general 17.0.0 on, "
                 "the zypper configuration determines whether they are installed. "
                 "Set 'install_recommends' explicitly to avoid this warning.",
-                version="16.0.0",
+                version="17.0.0",
                 collection_name="community.general",
             )
 
