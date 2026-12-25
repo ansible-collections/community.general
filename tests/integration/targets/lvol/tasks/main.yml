@@ -20,6 +20,8 @@
 
     - ansible.builtin.import_tasks: test_resize.yml
 
+    - ansible.builtin.import_tasks: test_stripes.yml
+
     - ansible.builtin.import_tasks: test_thinpool.yml
 
     - ansible.builtin.import_tasks: test_pvs.yml
