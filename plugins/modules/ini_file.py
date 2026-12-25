@@ -446,13 +446,8 @@ def do_ini(
                 match = match_function(option, line)
                 if values and match.group("value") in values:
                     matched_value = match.group("value")
-                    if not matched_value and allow_no_value:
-                        # replace existing option with no value line(s)
-                        newline = f"{option}\n"
-                        option_no_value_present = True
-                    else:
-                        # replace existing option=value line(s)
-                        newline = f"{option}{sep}{matched_value}\n"
+                    # replace existing option=value line(s)
+                    newline = f"{option}{sep}{matched_value}\n"
                     (changed, msg) = update_section_line(
                         option, changed, section_lines, index, changed_lines, ignore_spaces, newline, msg
                     )
