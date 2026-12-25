@@ -1,0 +1,2 @@
+bugfixes:
+  - open_iscsi - fix login when ``target`` is omitted and the portal has a single target (https://github.com/ansible-collections/community.general/issues/10006, https://github.com/ansible-collections/community.general/pull/13659).
