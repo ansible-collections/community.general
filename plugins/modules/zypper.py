@@ -88,19 +88,20 @@ options:
     version_added: 11.3.0
   disable_recommends:
     description:
-      - Corresponds to the C(--no-recommends) option for I(zypper). Default behavior (V(true)) modifies zypper's default behavior;
-        V(false) does install recommended packages.
+      - If set to V(true), recommended packages are not installed (C(--no-recommends) is passed to I(zypper)).
+      - If set to V(false), the option is not passed to I(zypper) and its configured default applies (option C(solver.onlyRequires)
+        in C(zypp.conf)).
       - Mutually exclusive with O(install_recommends).
-      - This option will be deprecated in the future in favor of O(install_recommends).
-    default: true
+      - This option is deprecated and will be removed in community.general 17.0.0. Use O(install_recommends) instead.
     type: bool
   install_recommends:
     description:
       - Corresponds to the C(--recommends) and C(--no-recommends) options for I(zypper).
       - If set to V(true), recommended packages are installed (C(--recommends) is passed to I(zypper)).
       - If set to V(false), recommended packages are not installed (C(--no-recommends) is passed to I(zypper)).
-      - If not set, neither option is passed to I(zypper) and its configured default applies (option C(solver.onlyRequires)
-        in C(zypp.conf)).
+      - If neither this option nor O(disable_recommends) is set, recommended packages are currently not installed. That default
+        is deprecated. From community.general 17.0.0 on, neither option is passed to I(zypper) and its configured default
+        applies (option C(solver.onlyRequires) in C(zypp.conf)).
       - Mutually exclusive with O(disable_recommends).
       - This option is only used during installation and not for idempotency checks.
     type: bool
@@ -526,8 +527,6 @@ def get_cmd(m, subcommand):
         cmd.append("--auto-agree-with-licenses")
         if m.params["install_recommends"] is not None:
             cmd.append("--recommends" if m.params["install_recommends"] else "--no-recommends")
-        elif m.params["disable_recommends"]:
-            cmd.append("--no-recommends")
         if m.params["force"]:
             cmd.append("--force")
         if m.params["force_resolution"]:
@@ -706,7 +705,9 @@ def main():
             extra_args_precommand=dict(),
             disable_gpg_check=dict(default=False, type="bool"),
             auto_import_keys=dict(default=False, type="bool"),
-            disable_recommends=dict(default=True, type="bool"),
+            disable_recommends=dict(
+                type="bool", removed_in_version="17.0.0", removed_from_collection="community.general"
+            ),
             install_recommends=dict(type="bool"),
             force=dict(default=False, type="bool"),
             force_resolution=dict(default=False, type="bool"),
@@ -742,6 +743,20 @@ def main():
 
     if name is None:
         module.exit_json(changed=metadata_downloaded, update_cache=update_cache, reboot_required=False)
+
+    # translate disable_recommends, only install_recommends is used from here on
+    if module.params["disable_recommends"]:
+        module.params["install_recommends"] = False
+    elif module.params["disable_recommends"] is None and module.params["install_recommends"] is None:
+        module.params["install_recommends"] = False
+        if state not in ["absent", "removed"]:
+            module.deprecate(
+                "Not installing recommended packages by default is deprecated. From community.general 17.0.0 on, "
+                "the zypper configuration determines whether they are installed. "
+                "Set 'install_recommends' explicitly to avoid this warning.",
+                version="17.0.0",
+                collection_name="community.general",
+            )
 
     # remove empty strings from package list
     name = [_f for _f in name if _f]
