@@ -93,6 +93,16 @@ options:
       - Requires O(interval) to be provided.
       - Mutually exclusive with O(args), O(ttl) and O(tcp).
     type: str
+  headers:
+    description:
+      - HTTP headers to send with the request of an O(http) check, as a dictionary of header names and their values.
+      - A value is either a string or a list of strings, when the header has to be sent more than once.
+      - Use this instead of credentials embedded in the URL of O(http), which Consul repeats in the output of the check.
+      - Consul does not return the headers when the check is read back, but the values are part of the module arguments
+        and of the result in check mode. Set C(no_log=true) on the task when they contain secrets.
+      - Requires O(http) to be provided.
+    type: dict
+    version_added: 14.2.0
   timeout:
     description:
       - A custom HTTP check timeout. The Consul default is 10 seconds. Similar to the interval this is a number with a V(s)
@@ -121,6 +131,18 @@ EXAMPLES = r"""
     interval: 60s
     http: http://localhost:80/status
     notes: "Nginx Check"
+
+- name: Register http check that authenticates with a header
+  community.general.consul_agent_check:
+    name: nginx_auth_http_check
+    service_id: nginx
+    interval: 60s
+    http: http://localhost:80/protected/status
+    headers:
+      Authorization: "Basic {{ (status_user ~ ':' ~ status_password) | b64encode }}"
+      Accept:
+        - application/json
+  no_log: true
 
 - name: Remove check for service 'nginx'
   community.general.consul_agent_check:
@@ -167,6 +189,7 @@ _ARGUMENT_SPEC = {
     "notes": dict(type="str"),
     "args": dict(type="list", elements="str"),
     "http": dict(type="str"),
+    "headers": dict(type="dict"),
     "tcp": dict(type="str"),
     "ttl": dict(type="str"),
     "timeout": dict(type="str"),
@@ -186,9 +209,27 @@ _REQUIRED_BY = {
     "args": "interval",
     "http": "interval",
     "tcp": "interval",
+    "headers": "http",
 }
 
 _ARGUMENT_SPEC.update(AUTH_ARGUMENTS_SPEC)
+
+
+def _normalize_headers(headers):
+    normalized = {}
+    for name, value in headers.items():
+        if not isinstance(name, str):
+            raise ValueError(f"Header name must be a string, got {type(name).__name__}.")
+        if isinstance(value, str):
+            normalized[name] = [value]
+        elif isinstance(value, list):
+            for item in value:
+                if not isinstance(item, str):
+                    raise ValueError(f"Header '{name}' values must be strings, got {type(item).__name__}.")
+            normalized[name] = list(value)
+        else:
+            raise ValueError(f"Header '{name}' must be a string or a list of strings, got {type(value).__name__}.")
+    return normalized
 
 
 class ConsulAgentCheckModule(_ConsulModule):
@@ -207,6 +248,15 @@ class ConsulAgentCheckModule(_ConsulModule):
         "Definition",
     }
 
+    def __init__(self, module):
+        super().__init__(module)
+        self._headers = None
+        if self.params.get("headers") is not None:
+            try:
+                self._headers = _normalize_headers(self.params["headers"])
+            except ValueError as exc:
+                self._module.fail_json(msg=str(exc))
+
     def endpoint_url(self, operation, identifier=None):
         if operation == OPERATION_READ:
             return "agent/checks"
@@ -224,6 +274,12 @@ class ConsulAgentCheckModule(_ConsulModule):
         if identifier in checks:
             return checks[identifier]
         return None
+
+    def map_param(self, k, v, is_update):
+        if k == "headers" and v is not None:
+            # The API field is singular and holds a list of values for each header.
+            return "Header", self._headers
+        return super().map_param(k, v, is_update)
 
     def prepare_object(self, existing, obj):
         existing = super().prepare_object(existing, obj)
