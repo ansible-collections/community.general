@@ -1,0 +1,2 @@
+bugfixes:
+  - maven_artifact - ``version_by_spec`` now compares versions using Maven ordering instead of semantic versioning. This fixes selecting the wrong version, or requesting a non-existent one, for versions with four or more components (such as ``9.4.5.1``) or qualifiers (such as ``1.2.3.RELEASE``). The module no longer requires the Python library ``semantic_version`` (https://github.com/ansible-collections/community.general/issues/13530, https://github.com/ansible-collections/community.general/pull/13622).
