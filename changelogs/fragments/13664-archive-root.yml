@@ -1,0 +1,2 @@
+minor_changes:
+  - archive - add ``root`` option to set the archive root explicitly (https://github.com/ansible-collections/community.general/issues/8064, https://github.com/ansible-collections/community.general/pull/13664).
