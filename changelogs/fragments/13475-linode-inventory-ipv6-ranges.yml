@@ -1,0 +1,2 @@
+bugfixes:
+  - linode inventory plugin - fix failure with ``ip_style=api`` when using ``linode_api4`` 5.4.1 or newer (https://github.com/ansible-collections/community.general/issues/8213, https://github.com/ansible-collections/community.general/pull/13475).
