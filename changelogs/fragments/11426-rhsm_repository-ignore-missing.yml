@@ -1,0 +1,2 @@
+minor_changes:
+  - rhsm_repository - add ``ignore_missing`` option to skip repositories that do not exist on the system instead of failing (https://github.com/ansible-collections/community.general/issues/11426, https://github.com/ansible-collections/community.general/pull/13636).
