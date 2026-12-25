@@ -1110,6 +1110,8 @@ files:
     maintainers: chris93111 apecnascimento
   $modules/nosh.py:
     maintainers: tacatac
+  $modules/notifly.py:
+    maintainers: AminDhouib
   $modules/npm.py:
     ignore: chrishoffman
     labels: npm
