@@ -15,6 +15,9 @@ short_description: Adds counters to the output items (tasks and hosts/task)
 description:
   - Use this callback when you need a kind of progress bar on a large environments.
   - You can see how many tasks has the playbook to run, and which one is actually running.
+  - Tasks from M(ansible.builtin.include_tasks) are added to the total when the file is included. Tasks that cannot
+    be known in advance, such as tasks from M(ansible.builtin.include_role) or from C(rescue) sections, are added
+    to the total when they start.
   - You can see how many hosts may run a task, and which of them is actually running.
 extends_documentation_fragment:
   - ansible.builtin.default_callback
@@ -22,10 +25,20 @@ requirements:
   - set as stdout callback in C(ansible.cfg) (C(stdout_callback = counter_enabled))
 """
 
+import typing as t
+
 from ansible import constants as C
+from ansible.module_utils.parsing.convert_bool import boolean
+from ansible.playbook.block import Block
+from ansible.playbook.handler import Handler
+from ansible.playbook.helpers import load_list_of_blocks
+from ansible.playbook.task import Task
 from ansible.playbook.task_include import TaskInclude
 from ansible.plugins.callback import CallbackBase
 from ansible.utils.color import colorize, hostcolor
+
+if t.TYPE_CHECKING:  # pragma: no cover
+    from ansible.playbook.included_file import IncludedFile
 
 
 class CallbackModule(CallbackBase):
@@ -56,6 +69,54 @@ class CallbackModule(CallbackBase):
         # need to be loaded as well
         return self._play.get_variable_manager().get_vars(play=self._play, host=host, task=task)
 
+    def _count_tasks(self, tasks: list[Task | Block]) -> int:
+        count = 0
+        for task in tasks:
+            if isinstance(task, Block):
+                # rescue tasks only run when something fails, the total grows when they start
+                count += self._count_tasks(task.block) + self._count_tasks(task.always)
+            elif not task.implicit:
+                count += 1
+        return count
+
+    def _count_blocks(self, blocks: list[Block], all_vars: dict[str, t.Any]) -> int:
+        return sum(self._count_tasks([block.filter_tagged_tasks(all_vars)]) for block in blocks)
+
+    def _facts_gathered(self, host_name: str) -> bool:
+        variable_manager = self._play.get_variable_manager()
+        if hasattr(variable_manager, "_facts_gathered_for_host"):
+            return variable_manager._facts_gathered_for_host(host_name)
+        # ansible-core 2.18 and older
+        return variable_manager._fact_cache.get(host_name, {}).get("_ansible_facts_gathered", False)
+
+    def _count_setup_tasks(self, all_vars: dict[str, t.Any]) -> int:
+        play = self._play
+        gathering = C.DEFAULT_GATHERING  # type: ignore[attr-defined]
+        implied = play.gather_facts is None or boolean(play.gather_facts, strict=False)
+        if gathering == "explicit":
+            gather = boolean(play.gather_facts, strict=False)
+        elif gathering == "smart":
+            # the inventory is restricted to the current batch, ansible_play_batch is not set yet
+            hosts = play.get_variable_manager()._inventory.get_hosts(play.hosts)
+            gather = implied and not all(self._facts_gathered(host.name) for host in hosts)
+        else:
+            gather = implied
+        validate = bool(getattr(play, "validate_argspec", None))
+        if not (gather or validate):
+            return 0
+
+        # same tags as the setup tasks added by the play iterator
+        setup_block = Block(play=play)
+        setup_task = Task(block=setup_block)
+        setup_task.action = "gather_facts"
+        if not play.tags:
+            setup_task.tags = ["always"]
+        setup_task.set_loader(play._loader)
+        setup_block.block = [setup_task]
+        if not setup_block.filter_tagged_tasks(all_vars).has_tasks():
+            return 0
+        return int(gather) + int(validate)
+
     def v2_playbook_on_start(self, playbook):
         self._playbook = playbook
 
@@ -74,8 +135,32 @@ class CallbackModule(CallbackBase):
         self._previous_batch_total = self._current_batch_total
         self._current_batch_total = self._previous_batch_total + len(self._all_vars()["vars"]["ansible_play_batch"])
         self._host_total = len(self._all_vars()["vars"]["ansible_play_hosts_all"])
-        self._task_total = len(self._play.get_tasks()[0])
+        all_vars = self._all_vars()
+        self._task_total = self._count_setup_tasks(all_vars) + self._count_blocks(self._play.compile(), all_vars)
         self._task_counter = 1
+
+    def v2_playbook_on_include(self, included_file: IncludedFile) -> None:
+        # tasks from include_role and from handlers are counted when they start
+        if included_file._is_role or isinstance(included_file._task, Handler):
+            return
+
+        loader = self._play._loader
+        data = loader.load_from_file(included_file._filename)
+        if not data:
+            return
+
+        task_include = included_file._task.copy(exclude_parent=True)
+        task_include._parent = included_file._task._parent
+        task_include.vars = task_include.vars | included_file._vars
+        blocks = load_list_of_blocks(
+            data,
+            play=self._play,
+            parent_block=task_include.build_parent_block(),
+            role=included_file._task._role,
+            loader=loader,
+            variable_manager=self._play.get_variable_manager(),
+        )
+        self._task_total += self._count_blocks(blocks, self._all_vars(task=task_include))
 
     def v2_playbook_on_stats(self, stats):
         self._display.banner("PLAY RECAP")
