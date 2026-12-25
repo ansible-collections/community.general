@@ -25,7 +25,7 @@ attributes:
   check_mode:
     support: partial
     details:
-      - If O(state=latest), the module always returns RV(ignore:changed=true).
+      - If O(state=latest) or O(state=latest_all), the module always returns RV(ignore:changed=true).
   diff_mode:
     support: none
 options:
@@ -45,6 +45,7 @@ options:
   name:
     description:
       - The name of the flatpak to manage. To operate on several packages this can accept a list of packages.
+      - Required unless O(state=latest_all). It cannot be used with O(state=latest_all).
       - Should be specified as the unique reverse DNS name that identifies a flatpak (for example V(org.gnome.gedit)).
       - When supplying a reverse DNS name, you can use the O(remote) option to specify on what remote to look for the flatpak.
       - When used with O(state=present), O(name) can also be specified as a C(https://) or C(http://) URL to a C(flatpakref) file.
@@ -56,7 +57,6 @@ options:
         file and the reverse DNS name of the installed flatpak do match.
     type: list
     elements: str
-    required: true
   from_url:
     description:
       - A C(http://) or C(https://) URL pointing to a C(.flatpakref) file to install from.
@@ -98,7 +98,11 @@ options:
     description:
       - Indicates the desired package state.
       - The value V(latest) is supported since community.general 8.6.0.
-    choices: [absent, present, latest]
+      - The value V(latest_all) updates every installed flatpak of the chosen O(method).
+        It has been added in community.general 14.2.0. O(name), O(from_url) and O(from_file) cannot be used with it.
+      - Flatpaks installed from a C(.flatpakref) file or URL are updated from the remote that file defines.
+        Flatpaks installed from a C(.flatpak) bundle are only updated if the bundle references a repository.
+    choices: [absent, present, latest, latest_all]
     type: str
     default: present
 """
@@ -180,6 +184,10 @@ EXAMPLES = r"""
       - org.inkscape.Inkscape
       - org.mozilla.firefox
     state: latest
+
+- name: Update all installed flatpaks
+  community.general.flatpak:
+    state: latest_all
 
 - name: Remove the gedit flatpak
   community.general.flatpak:
@@ -392,16 +400,21 @@ def main():
     # This module supports check mode
     module = AnsibleModule(
         argument_spec=dict(
-            name=dict(type="list", elements="str", required=True),
+            name=dict(type="list", elements="str"),
             from_url=dict(type="str"),
             from_file=dict(type="path"),
             remote=dict(type="str", default="flathub"),
             method=dict(type="str", default="system", choices=["user", "system"]),
-            state=dict(type="str", default="present", choices=["absent", "present", "latest"]),
+            state=dict(type="str", default="present", choices=["absent", "present", "latest", "latest_all"]),
             no_dependencies=dict(type="bool", default=False),
             executable=dict(type="path", default="flatpak"),
         ),
         mutually_exclusive=[("from_url", "from_file")],
+        required_if=[
+            ("state", "present", ["name"]),
+            ("state", "absent", ["name"]),
+            ("state", "latest", ["name"]),
+        ],
         supports_check_mode=True,
     )
 
@@ -422,6 +435,14 @@ def main():
     if not binary:
         module.fail_json(msg=f"Executable '{executable}' was not found on the system.", **result)
 
+    module.run_command_environ_update = dict(LANGUAGE="C", LC_ALL="C")
+
+    if state == "latest_all":
+        if name or from_url is not None or from_file is not None:
+            module.fail_json(msg="With state=latest_all, 'name', 'from_url' and 'from_file' cannot be used.", **result)
+        update_flat(module, binary, [], method, no_dependencies)
+        module.exit_json(**result)
+
     url_names = [n for n in name if n.startswith("http://") or n.startswith("https://")]
     if from_url is not None:
         if not (from_url.startswith("http://") or from_url.startswith("https://")):
@@ -439,7 +460,6 @@ def main():
             module.fail_json(msg="The 'name' parameter cannot contain URLs when 'from_file' is used.", **result)
         if len(name) != 1:
             module.fail_json(msg="When 'from_file' is used, 'name' must contain exactly one entry.", **result)
-    module.run_command_environ_update = dict(LANGUAGE="C", LC_ALL="C")
 
     installed, not_installed = flatpak_exists(module, binary, name, method)
     if state == "absent" and installed:
