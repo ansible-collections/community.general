@@ -603,6 +603,8 @@ files:
     maintainers: obirvalger
   $modules/apt_rpm.py:
     maintainers: evgkrsk
+  $modules/arabybot_message.py:
+    maintainers: arabyhost
   $modules/archive.py:
     maintainers: bendoh aardbol
   $modules/awall.py:
