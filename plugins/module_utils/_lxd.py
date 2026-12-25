@@ -48,6 +48,7 @@ class LXDClient:
         debug: bool = False,
         server_cert_file: str | None = None,
         server_check_hostname: bool = True,
+        token: str | None = None,
     ) -> None:
         """LXD Client.
 
@@ -57,10 +58,14 @@ class LXDClient:
         :param debug: The debug flag. The request and response are stored in logs when debug is true.
         :param server_cert_file: The path of the server certificate file.
         :param server_check_hostname: Whether to check the server's hostname as part of TLS verification.
+        :param token: An optional OIDC bearer token. When provided, every request is sent with an
+            ``Authorization: Bearer <token>`` header. When ``None``, no Authorization header is
+            added (the existing TLS / trust_password behavior is unchanged).
         """
         self.url = url
         self.debug = debug
         self.logs: list[dict[str, t.Any]] = []
+        self.token = token
         self.connection: UnixHTTPConnection | HTTPSConnection
         if url.startswith("https:"):
             self.cert_file = cert_file
@@ -98,7 +103,10 @@ class LXDClient:
     def _send_request(self, method: str, url: str, body_json=None, ok_error_codes=None, timeout=None):
         try:
             body = json.dumps(body_json)
-            self.connection.request(method, url, body=body)
+            headers: dict[str, str] = {}
+            if self.token:
+                headers["Authorization"] = f"Bearer {self.token}"
+            self.connection.request(method, url, body=body, headers=headers)
             resp = self.connection.getresponse()
             resp_data = resp.read()
             resp_json = json.loads(resp_data)

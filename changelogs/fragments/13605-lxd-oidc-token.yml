@@ -1,0 +1,2 @@
+minor_changes:
+  - "lxd modules (``lxd_container``, ``lxd_profile``, ``lxd_project``) - add a ``token`` parameter for OIDC bearer authentication. When set, every API request is sent with an ``Authorization: Bearer`` header. When not set, the modules fall back to the ``ANSIBLE_LXD_OIDC_TOKEN`` environment variable (https://github.com/ansible-collections/community.general/issues/13605)."
