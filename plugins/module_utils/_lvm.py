@@ -393,14 +393,15 @@ def lvcreate_runner(module: AnsibleModule, **kwargs) -> CmdRunner:
     """
     Runner for C(lvcreate). Used by: community.general.lvol, community.general.lxc_container.
 
-    Suggested args order (normal LV): test yes lv size_L opts vg pvs
-    Suggested args order (snapshot):  test yes size_L is_snapshot lv opts vg
-    Suggested args order (thin pool): test yes size_L opts pool_metadata_size thin vg pvs
-    Suggested args order (thin vol):  test yes lv size_V opts thin vg
+    Suggested args order (normal LV): test yes lv size_L stripes stripe_size opts vg pvs
+    Suggested args order (snapshot):  test yes size_L is_snapshot lv stripes stripe_size opts vg
+    Suggested args order (thin pool): test yes size_L stripes stripe_size opts pool_metadata_size thin vg pvs
+    Suggested args order (thin vol):  test yes lv size_V stripes stripe_size opts thin vg
 
     Note: C(vg) must appear after all option args and before C(pvs).
     For snapshots and thin volumes, pass the origin as C(vg="{vg}/{lv}").
     C(opts) accepts a pre-split list (e.g. from C(shlex.split())).
+    C(stripes) and C(stripe_size) match the O(stripes) and O(stripe_size) module parameters in community.general.lvol.
 
     Intentional mismatches with module parameters:
     - C(lv) matches O(lv) in community.general.lvol (the LV name, passed as C(-n lv)).
@@ -432,6 +433,8 @@ def lvcreate_runner(module: AnsibleModule, **kwargs) -> CmdRunner:
             vg=cmd_runner_fmt.as_list(),
             pvs=cmd_runner_fmt.as_list(),
             pool_metadata_size=cmd_runner_fmt.as_opt_val("--poolmetadatasize"),
+            stripes=cmd_runner_fmt.as_opt_val("--stripes"),
+            stripe_size=cmd_runner_fmt.as_opt_val("--stripesize"),
         ),
         **kwargs,
     )
@@ -461,11 +464,12 @@ def lvextend_runner(module: AnsibleModule, **kwargs) -> CmdRunner:
     """
     Runner for C(lvextend). Used by: community.general.lvol.
 
-    Suggested args order: test resizefs size_L lv pvs
+    Suggested args order: test resizefs size_L stripes stripe_size lv pvs
     (use size_l instead of size_L when sizing by extents or percentage)
 
     Note: C(lv) must appear before C(pvs) in the args_order string.
     C(pvs) matches the O(pvs) module parameter in community.general.lvol.
+    C(stripes) and C(stripe_size) match the O(stripes) and O(stripe_size) module parameters in community.general.lvol.
     """
     return CmdRunner(
         module,
@@ -475,6 +479,8 @@ def lvextend_runner(module: AnsibleModule, **kwargs) -> CmdRunner:
             resizefs=cmd_runner_fmt.as_bool("--resizefs"),
             size_L=cmd_runner_fmt.as_opt_val("-L"),
             size_l=cmd_runner_fmt.as_opt_val("-l"),
+            stripes=cmd_runner_fmt.as_opt_val("--stripes"),
+            stripe_size=cmd_runner_fmt.as_opt_val("--stripesize"),
             lv=cmd_runner_fmt.as_list(),
             pvs=cmd_runner_fmt.as_list(),
         ),
