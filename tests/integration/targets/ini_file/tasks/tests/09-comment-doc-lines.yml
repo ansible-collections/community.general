@@ -99,3 +99,52 @@
     that:
       - result2 is changed
       - content2 == expected2
+
+
+## regression for https://github.com/ansible-collections/community.general/issues/13592
+
+- name: test-comment-doc-lines 3 - create a file with a comment naming the option
+  ansible.builtin.copy:
+    dest: "{{ output_file }}"
+    content: |
+      [PHP]
+      ; output_buffering
+
+- name: test-comment-doc-lines 3 - preview an empty string with allow_no_value enabled
+  community.general.ini_file:
+    path: "{{ output_file }}"
+    section: PHP
+    option: output_buffering
+    value: ""
+    allow_no_value: true
+  check_mode: true
+  diff: true
+  register: empty_value_check
+
+- name: test-comment-doc-lines 3 - set an empty string
+  community.general.ini_file: &empty_value
+    path: "{{ output_file }}"
+    section: PHP
+    option: output_buffering
+    value: ""
+  register: empty_value_first
+
+- name: test-comment-doc-lines 3 - set the empty string again
+  community.general.ini_file: *empty_value
+  register: empty_value_again
+
+- name: test-comment-doc-lines 3 - read the resulting file
+  ansible.builtin.slurp:
+    src: "{{ output_file }}"
+  register: empty_value_file
+
+- name: test-comment-doc-lines 3 - verify the empty assignment and comment are both present
+  vars:
+    expected: "[PHP]\noutput_buffering = \n; output_buffering\n"
+  ansible.builtin.assert:
+    that:
+      - empty_value_check is changed
+      - empty_value_check.diff.after == expected
+      - empty_value_first is changed
+      - empty_value_again is not changed
+      - (empty_value_file.content | ansible.builtin.b64decode) == expected
