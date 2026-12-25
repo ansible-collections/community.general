@@ -13,6 +13,7 @@ description:
   - Management of LXD projects.
 author: "Raymond Chang (@we10710aa)"
 extends_documentation_fragment:
+  - community.general._lxd
   - community.general._attributes
 attributes:
   check_mode:
@@ -83,6 +84,10 @@ options:
       - If not specified, it defaults to C($HOME/.config/lxc/client.crt).
     aliases: [cert_file]
     type: path
+  ca_path:
+    version_added: 14.2.0
+  server_check_hostname:
+    version_added: 14.2.0
   trust_password:
     description:
       - The client trusted password.
@@ -225,7 +230,14 @@ class LXDProjectManagement:
             self.module.fail_json(msg=e.msg)
 
         try:
-            self.client = LXDClient(self.url, key_file=self.key_file, cert_file=self.cert_file, debug=self.debug)
+            self.client = LXDClient(
+                self.url,
+                key_file=self.key_file,
+                cert_file=self.cert_file,
+                debug=self.debug,
+                server_cert_file=self.module.params["ca_path"],
+                server_check_hostname=self.module.params["server_check_hostname"],
+            )
         except LXDClientException as e:
             self.module.fail_json(msg=e.msg)
         self.trust_password = self.module.params["trust_password"]
@@ -400,6 +412,8 @@ def main():
             client_key=dict(type="path", aliases=["key_file"]),
             client_cert=dict(type="path", aliases=["cert_file"]),
             trust_password=dict(type="str", no_log=True),
+            ca_path=dict(type="path"),
+            server_check_hostname=dict(type="bool", default=True),
         ),
         supports_check_mode=False,
     )
