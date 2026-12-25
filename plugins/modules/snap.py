@@ -235,6 +235,7 @@ class Snap(StateModuleHelper):
     __set_param_re = re.compile(r"(?P<snap_prefix>\S+:)?(?P<key>\S+)\s*=\s*(?P<value>.+)")
     __list_re = re.compile(r"^(?P<name>\S+)\s+\S+\s+(?P<rev>\S+)\s+(?P<channel>\S+)\s+\S+\s+(?P<notes>\S+)")
     __no_snap_re = re.compile(r'''^(?:warning|error): no snap found for "(?P<name>[^"]+)"''')
+    __tracking_re = re.compile(r"^tracking:\s+(?P<channel>\S+)", re.MULTILINE)
     module = dict(
         argument_spec={
             "name": dict(type="list", elements="str", required=True),
@@ -412,6 +413,12 @@ class Snap(StateModuleHelper):
         real_name_iter = iter(real_names)
         return [s if s in _VIRTUAL_SNAPS else next(real_name_iter) for s in snaps]
 
+    def tracking_channel(self, snap_name):
+        with self.runner("info name") as ctx:
+            rc, out, err = ctx.run(name=snap_name)
+        match = self.__tracking_re.search(out)
+        return match.group("channel") if match else None
+
     def snap_status(self, snap_name, channel, revision=None):
         should_be_held = revision is not None
 
@@ -424,6 +431,9 @@ class Snap(StateModuleHelper):
             installed_rev, installed_channel, installed_notes = match[0]
             if revision is not None and str(revision) != installed_rev:
                 return Snap.REVISION_MISMATCH
+            if channel and installed_channel.endswith("…"):
+                # 'snap list' shortens channels with a branch to 'track/risk/…'
+                installed_channel = self.tracking_channel(name) or installed_channel
             if channel and installed_channel not in (channel, f"latest/{channel}"):
                 return Snap.CHANNEL_MISMATCH
             if should_be_held:
