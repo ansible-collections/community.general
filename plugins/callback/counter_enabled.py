@@ -91,7 +91,7 @@ class CallbackModule(CallbackBase):
 
     def _count_setup_tasks(self, all_vars: dict[str, t.Any]) -> int:
         play = self._play
-        gathering = C.DEFAULT_GATHERING
+        gathering = C.DEFAULT_GATHERING  # type: ignore[attr-defined]
         implied = play.gather_facts is None or boolean(play.gather_facts, strict=False)
         if gathering == "explicit":
             gather = boolean(play.gather_facts, strict=False)
