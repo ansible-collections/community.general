@@ -1,0 +1,2 @@
+bugfixes:
+  - ilo_redfish_config - fail with the error message when a command fails, instead of crashing or reporting success (https://github.com/ansible-collections/community.general/issues/7753, https://github.com/ansible-collections/community.general/pull/13639).
