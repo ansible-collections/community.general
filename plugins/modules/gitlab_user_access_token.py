@@ -79,6 +79,7 @@ options:
     description:
       - Whether the access token is recreated if it already exists.
     type: str
+    default: never
     choices:
       never: the token is never recreated.
       always: the token is always recreated.
@@ -145,7 +146,7 @@ access_token:
   type: dict
 """
 
-from datetime import datetime, date
+from datetime import date, datetime
 
 from ansible.module_utils.api import basic_auth_argument_spec
 from ansible.module_utils.basic import AnsibleModule
@@ -155,7 +156,7 @@ from ansible_collections.community.general.plugins.module_utils._gitlab import (
     gitlab,
     gitlab_authentication,
 )
-from ansible_collections.community.general.plugins.module_utils._secrets import register_secret
+from ansible_collections.community.general.plugins.module_utils._secrets import mark_as_secret
 
 
 class GitLabUserAccessToken:
@@ -263,7 +264,9 @@ def main():
     try:
         d = datetime.strptime(expires_at, "%Y-%m-%d")
         if date.today() > d.date():
-            module.fail_json(msg="Argument expires_at must be today or a future date")
+            module.warn(
+                "Argument expires_at should be today or a future date. Gitlab will revoke token immediately."
+            )
     except ValueError:
         module.fail_json(msg="Argument expires_at is not in required format YYYY-MM-DD")
 
@@ -295,7 +298,7 @@ def main():
                     access_token=gitlab_access_token.access_token_object._attrs,
                 )
         gitlab_access_token.create_access_token(user, {"name": name, "scopes": scopes, "expires_at": expires_at})
-        register_secret(gitlab_access_token.access_token_object.token)
+        mark_as_secret(gitlab_access_token.access_token_object.token)
         module.exit_json(
             changed=True,
             msg="Successfully created access token",
