@@ -1,0 +1,443 @@
+# Copyright (c) 2026, Alexei Znamensky <russoz@gmail.com>
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+---
+anchors:
+  environ: &env-def {environ_update: {LANGUAGE: C.UTF-8, LC_ALL: C.UTF-8}, check_rc: false}
+  get_updates: &get-updates
+    command: [/testbin/fwupdmgr, get-updates, --json]
+    environ: *env-def
+    rc: 0
+    out: '{"Devices": [{"DeviceId": "aaa", "Name": "Webcam", "Version": "1.2.2", "Releases": [{"Version": "1.2.4"}]}]}'
+    err: ""
+  get_devices_idle: &get-devices-idle
+    command: [/testbin/fwupdmgr, get-devices, --json]
+    environ: *env-def
+    rc: 0
+    out: '{"Devices": [{"DeviceId": "aaa", "Flags": ["updatable", "needs-reboot"], "UpdateState": 2}, {"DeviceId": "bbb"}]}'
+    err: ""
+  get_devices_reboot: &get-devices-reboot
+    command: [/testbin/fwupdmgr, get-devices, --json]
+    environ: *env-def
+    rc: 0
+    out: '{"Devices": [{"DeviceId": "aaa", "Flags": ["updatable", "needs-reboot"], "UpdateState": 4}, {"DeviceId": "bbb"}]}'
+    err: ""
+test_cases:
+  - id: upgrade_all
+    input:
+      state: latest
+    output:
+      changed: true
+      reboot_required: true
+      updates:
+        - {DeviceId: aaa, Name: Webcam, Version: 1.2.2, Releases: [{Version: 1.2.4}]}
+    mocks:
+      run_command:
+        - *get-updates
+        - command: [/testbin/fwupdmgr, update, --json]
+          environ: *env-def
+          rc: 0
+          out: ""
+          err: ""
+        - *get-devices-reboot
+  - id: upgrade_one_device
+    input:
+      state: latest
+      devices: [g1]
+    output:
+      changed: true
+      reboot_required: false
+    mocks:
+      run_command:
+        - &get-devices-two
+          command: [/testbin/fwupdmgr, get-devices, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": [{"DeviceId": "aaa", "Name": "Webcam", "Guid": ["g1", "g2"]}, {"DeviceId": "bbb", "Name": "Dock", "Guid": ["g3"]}]}'
+          err: ""
+        - command: [/testbin/fwupdmgr, get-updates, --json, aaa]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": [{"DeviceId": "aaa", "Name": "Webcam", "Releases": [{"Version": "1.2.4"}]}]}'
+          err: ""
+        - command: [/testbin/fwupdmgr, update, --json, aaa]
+          environ: *env-def
+          rc: 0
+          out: ""
+          err: ""
+        - *get-devices-idle
+  - id: upgrade_check_mode
+    flags:
+      check: true
+    input:
+      state: latest
+    output:
+      changed: true
+      reboot_required: false
+    mocks:
+      run_command:
+        - *get-updates
+        - *get-devices-idle
+  - id: already_latest
+    input:
+      state: latest
+    output:
+      changed: false
+      updates: []
+      reboot_required: false
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, get-updates, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": []}'
+          err: ""
+        - *get-devices-idle
+  - id: device_with_problems_is_skipped
+    input:
+      state: latest
+    output:
+      changed: false
+      updates: []
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, get-updates, --json]
+          environ: *env-def
+          rc: 0
+          out: >-
+            {"Devices": [{"DeviceId": "aaa", "Name": "Webcam", "Problems": ["require-ac-power"],
+            "Releases": [{"Version": "1.2.4"}]}]}
+          err: ""
+        - *get-devices-idle
+  - id: upgrade_fails
+    input:
+      state: latest
+    output:
+      failed: true
+      msg: "fwupdmgr update failed (rc=1): failed to write"
+    mocks:
+      run_command:
+        - *get-updates
+        - command: [/testbin/fwupdmgr, update, --json]
+          environ: *env-def
+          rc: 1
+          out: '{"Error": {"Domain": "FwupdError", "Code": 1, "Message": "failed to write"}}'
+          err: ""
+  - id: refresh
+    input:
+      state: latest
+      refresh: true
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, refresh, --json]
+          environ: *env-def
+          rc: 0
+          out: ''
+          err: ""
+        - command: [/testbin/fwupdmgr, get-updates, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": []}'
+          err: ""
+        - *get-devices-idle
+  - id: refresh_metadata_is_recent
+    input:
+      state: latest
+      refresh: true
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, refresh, --json]
+          environ: *env-def
+          rc: 2
+          out: '{"Error": {"Domain": "FwupdError", "Code": 9, "Message": "Metadata is up to date"}}'
+          err: ""
+        - command: [/testbin/fwupdmgr, get-updates, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": []}'
+          err: ""
+        - *get-devices-idle
+  - id: refresh_check_mode
+    flags:
+      check: true
+    input:
+      state: latest
+      refresh: true
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, get-updates, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": []}'
+          err: ""
+        - *get-devices-idle
+  - id: refresh_fails
+    input:
+      state: latest
+      refresh: true
+    output:
+      failed: true
+      msg: "fwupdmgr refresh failed (rc=1): failed to download"
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, refresh, --json]
+          environ: *env-def
+          rc: 1
+          out: '{"Error": {"Domain": "FwupdError", "Code": 9, "Message": "failed to download"}}'
+          err: ""
+  - id: latest_empty_device_list
+    input:
+      state: latest
+      devices: []
+    output:
+      changed: false
+      updates: []
+    mocks:
+      run_command:
+        - *get-devices-idle
+        - *get-devices-idle
+  - id: reinstall_id_and_guid
+    input:
+      state: reinstalled
+      devices: [aaa, g3, g1]
+    output:
+      changed: true
+      updates:
+        - {DeviceId: aaa, Name: Webcam, Guid: [g1, g2]}
+        - {DeviceId: bbb, Name: Dock, Guid: [g3]}
+      reboot_required: true
+    mocks:
+      run_command:
+        - *get-devices-two
+        - command: [/testbin/fwupdmgr, reinstall, --json, aaa]
+          environ: *env-def
+          rc: 0
+          out: ''
+          err: ""
+        - command: [/testbin/fwupdmgr, reinstall, --json, bbb]
+          environ: *env-def
+          rc: 0
+          out: ''
+          err: ""
+        - *get-devices-reboot
+  - id: reinstall_check_mode
+    flags:
+      check: true
+    input:
+      state: reinstalled
+      devices: [aaa, bbb]
+    output:
+      changed: true
+      updates:
+        - {DeviceId: aaa, Name: Webcam, Guid: [g1, g2]}
+        - {DeviceId: bbb, Name: Dock, Guid: [g3]}
+      reboot_required: false
+    mocks:
+      run_command:
+        - *get-devices-two
+        - *get-devices-two
+  - id: reinstall_unknown_device
+    input:
+      state: reinstalled
+      devices: [aaa, nope]
+    output:
+      failed: true
+      msg: "Device not found: nope"
+    mocks:
+      run_command:
+        - *get-devices-two
+  - id: reinstall_second_device_fails
+    input:
+      state: reinstalled
+      devices: [aaa, bbb]
+    output:
+      failed: true
+      msg: "fwupdmgr installation failed for Dock (rc=1): Unable to locate release 1.0 for Dock"
+      updates:
+        - {DeviceId: aaa, Name: Webcam, Guid: [g1, g2]}
+    mocks:
+      run_command:
+        - *get-devices-two
+        - command: [/testbin/fwupdmgr, reinstall, --json, aaa]
+          environ: *env-def
+          rc: 0
+          out: ''
+          err: ""
+        - command: [/testbin/fwupdmgr, reinstall, --json, bbb]
+          environ: *env-def
+          rc: 1
+          out: '{"Error": {"Domain": "FwupdError", "Code": 10, "Message": "Unable to locate release 1.0 for Dock"}}'
+          err: ""
+  - id: version_higher
+    input:
+      state: present
+      devices: [aaa]
+      version: "1.3"
+    output:
+      changed: true
+      updates:
+        - {DeviceId: aaa, Name: Webcam, Version: "1.2", Releases: [{Version: "1.3", Flags: [is-upgrade]}]}
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, get-devices, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": [{"DeviceId": "aaa", "Name": "Webcam", "Version": "1.2"}]}'
+          err: ""
+        - command: [/testbin/fwupdmgr, get-releases, --json, aaa]
+          environ: *env-def
+          rc: 0
+          out: '{"Releases": [{"Version": "1.4", "Flags": ["is-upgrade"]}, {"Version": "1.3", "Flags": ["is-upgrade"]}, {"Version": "1.2"}, {"Version": "1.1", "Flags": ["is-downgrade"]}]}'
+          err: ""
+        - command: [/testbin/fwupdmgr, install, --json, aaa, "1.3"]
+          environ: *env-def
+          rc: 0
+          out: ''
+          err: ""
+        - *get-devices-idle
+  - id: version_same
+    input:
+      state: present
+      devices: [aaa]
+      version: "1.2"
+    output:
+      changed: false
+      updates: []
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, get-devices, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": [{"DeviceId": "aaa", "Name": "Webcam", "Version": "1.2"}]}'
+          err: ""
+        - *get-devices-idle
+  - id: version_lower
+    input:
+      state: present
+      devices: [aaa]
+      version: "1.1"
+    output:
+      changed: true
+      updates:
+        - {DeviceId: aaa, Name: Webcam, Version: "1.2", Releases: [{Version: "1.1", Flags: [is-downgrade]}]}
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, get-devices, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": [{"DeviceId": "aaa", "Name": "Webcam", "Version": "1.2"}]}'
+          err: ""
+        - command: [/testbin/fwupdmgr, get-releases, --json, aaa]
+          environ: *env-def
+          rc: 0
+          out: '{"Releases": [{"Version": "1.4", "Flags": ["is-upgrade"]}, {"Version": "1.3", "Flags": ["is-upgrade"]}, {"Version": "1.2"}, {"Version": "1.1", "Flags": ["is-downgrade"]}]}'
+          err: ""
+        - command: [/testbin/fwupdmgr, install, --json, --allow-older, aaa, "1.1"]
+          environ: *env-def
+          rc: 0
+          out: ''
+          err: ""
+        - *get-devices-idle
+  - id: version_lower_check_mode
+    flags:
+      check: true
+    input:
+      state: present
+      devices: [aaa]
+      version: "1.1"
+    output:
+      changed: true
+      updates:
+        - {DeviceId: aaa, Name: Webcam, Version: "1.2", Releases: [{Version: "1.1", Flags: [is-downgrade]}]}
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, get-devices, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": [{"DeviceId": "aaa", "Name": "Webcam", "Version": "1.2"}]}'
+          err: ""
+        - command: [/testbin/fwupdmgr, get-releases, --json, aaa]
+          environ: *env-def
+          rc: 0
+          out: '{"Releases": [{"Version": "1.4", "Flags": ["is-upgrade"]}, {"Version": "1.3", "Flags": ["is-upgrade"]}, {"Version": "1.2"}, {"Version": "1.1", "Flags": ["is-downgrade"]}]}'
+          err: ""
+        - *get-devices-idle
+  - id: version_not_available
+    input:
+      state: present
+      devices: [aaa]
+      version: "9.9"
+    output:
+      failed: true
+      msg: "Version 9.9 is not available for Webcam"
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, get-devices, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": [{"DeviceId": "aaa", "Name": "Webcam", "Version": "1.2"}]}'
+          err: ""
+        - command: [/testbin/fwupdmgr, get-releases, --json, aaa]
+          environ: *env-def
+          rc: 0
+          out: '{"Releases": [{"Version": "1.4", "Flags": ["is-upgrade"]}, {"Version": "1.3", "Flags": ["is-upgrade"]}, {"Version": "1.2"}, {"Version": "1.1", "Flags": ["is-downgrade"]}]}'
+          err: ""
+  - id: version_already_pending_reboot
+    input:
+      state: present
+      devices: [aaa]
+      version: "1.3"
+    output:
+      changed: false
+      updates: []
+      reboot_required: true
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, get-devices, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": [{"DeviceId": "aaa", "Name": "Webcam", "Version": "1.2", "UpdateState": 4}]}'
+          err: ""
+        - command: [/testbin/fwupdmgr, get-history, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": [{"DeviceId": "aaa", "Version": "1.2", "UpdateState": 4, "Releases": [{"Version": "1.3"}]}]}'
+          err: ""
+        - *get-devices-reboot
+  - id: other_version_pending_reboot
+    input:
+      state: present
+      devices: [aaa]
+      version: "1.1"
+    output:
+      failed: true
+      msg: "Webcam must be rebooted first, to complete the installation of version 1.3"
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, get-devices, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": [{"DeviceId": "aaa", "Name": "Webcam", "Version": "1.2", "UpdateState": 4}]}'
+          err: ""
+        - command: [/testbin/fwupdmgr, get-history, --json]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": [{"DeviceId": "aaa", "Version": "1.2", "UpdateState": 4, "Releases": [{"Version": "1.3"}]}]}'
+          err: ""
+  - id: version_with_other_state
+    input:
+      state: latest
+      devices: [aaa]
+      version: "1.3"
+    output:
+      failed: true
+      msg: "version can only be used when state=present"
+    mocks:
+      run_command: []
