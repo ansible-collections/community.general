@@ -150,7 +150,9 @@ class BtrfsInfoProvider:
     def __filter_mountpoints_for_devices(
         self, mountpoints: list[dict[str, t.Any]], devices: list[str]
     ) -> list[dict[str, t.Any]]:
-        return [m for m in mountpoints if (m["device"] in devices)]
+        # btrfs and findmnt may report different names (symlinks) for the same device
+        real_devices = {os.path.realpath(d) for d in devices}
+        return [m for m in mountpoints if os.path.realpath(m["device"]) in real_devices]
 
     def __find_mountpoints(self) -> list[dict[str, t.Any]]:
         command = [self.__findmnt_path, "-t", "btrfs", "-nvP"]
@@ -334,7 +336,7 @@ class BtrfsFilesystem:
             self.__default_subvolid = self.__provider.get_default_subvolume_id(filesystem_path)
 
     def contains_device(self, device: str) -> bool:
-        return device in self.__devices
+        return os.path.realpath(device) in {os.path.realpath(d) for d in self.__devices}
 
     def contains_subvolume(self, subvolume: str) -> bool:
         return self.get_subvolume_by_name(subvolume) is not None
