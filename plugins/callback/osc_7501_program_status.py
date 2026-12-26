@@ -6,7 +6,7 @@ from __future__ import annotations
 
 DOCUMENTATION = r"""
 author: "tadsache (@tadsache)"
-name: program_status
+name: osc_7501_program_status
 type: notification
 version_added: 14.2.0
 short_description: Report playbook status to the terminal
@@ -40,12 +40,12 @@ EXAMPLES = r"""
 # Enable callback in ansible.cfg:
 ansible_config: |-
   [defaults]
-  callbacks_enabled = community.general.program_status
+  callbacks_enabled = community.general.osc_7501_program_status
 
 ---
 # Enable callback with environment variables:
 environment_variable: |-
-  ANSIBLE_CALLBACKS_ENABLED=community.general.program_status
+  ANSIBLE_CALLBACKS_ENABLED=community.general.osc_7501_program_status
 """
 
 import atexit
@@ -70,20 +70,28 @@ if t.TYPE_CHECKING:  # pragma: no cover
     from ansible.playbook.task import Task
 
 APP = "ansible-playbook"
-# The protocol allows 2048 bytes; this is at most 800 bytes of UTF-8.
-MAX_MESSAGE_CHARS = 200
+# Limit of the protocol for the UTF-8 encoded message, before base64.
+MAX_MESSAGE_BYTES = 2048
 PAUSE_ACTIONS = frozenset(("pause", "ansible.builtin.pause", "ansible.legacy.pause"))
+
+OSC = "\033]"  # Operating System Command, starts the sequence
+ST = "\033\\"  # String Terminator, ends the sequence
+ELLIPSIS = "\u2026"
+CONTROL_CHARACTER = "Cc"  # Unicode category
 
 
 def encode_message(message: str) -> str:
     # Mask before encoding: Display cannot recognize secrets in base64.
     message = mask_secrets(str(message))
     # Terminals must discard a report whose message contains control characters.
-    message = "".join(" " if unicodedata.category(c) == "Cc" else c for c in message)
-    message = " ".join(message.split())
-    if len(message) > MAX_MESSAGE_CHARS:
-        message = message[: MAX_MESSAGE_CHARS - 1] + "\u2026"
-    return base64.b64encode(message.encode("utf-8", "replace")).decode("ascii")
+    message = "".join(" " if unicodedata.category(c) == CONTROL_CHARACTER else c for c in message)
+    encoded = " ".join(message.split()).encode("utf-8", "replace")
+    if len(encoded) > MAX_MESSAGE_BYTES:
+        ellipsis = ELLIPSIS.encode("utf-8")
+        # Decoding with "ignore" drops a character that was cut in the middle.
+        shortened = encoded[: MAX_MESSAGE_BYTES - len(ellipsis)].decode("utf-8", "ignore")
+        encoded = shortened.encode("utf-8") + ellipsis
+    return base64.b64encode(encoded).decode("ascii")
 
 
 def format_report(state: str, message: str, kind: str | None = None) -> str:
@@ -92,7 +100,7 @@ def format_report(state: str, message: str, kind: str | None = None) -> str:
         pairs.append(f"kind={kind}")
     pairs.append(f"app={APP}")
     pairs.append(f"msg={encode_message(message)}")
-    return f"\033]7501;{':'.join(pairs)}\033\\"
+    return f"{OSC}7501;{':'.join(pairs)}{ST}"
 
 
 def waits_for_user(task: Task) -> bool:
@@ -103,7 +111,7 @@ def waits_for_user(task: Task) -> bool:
 class CallbackModule(CallbackBase):
     CALLBACK_VERSION = 2.0
     CALLBACK_TYPE = "notification"
-    CALLBACK_NAME = "community.general.program_status"
+    CALLBACK_NAME = "community.general.osc_7501_program_status"
     CALLBACK_NEEDS_ENABLED = True
 
     def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:

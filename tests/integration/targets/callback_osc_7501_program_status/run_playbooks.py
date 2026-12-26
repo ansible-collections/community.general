@@ -26,7 +26,7 @@ FINISHED = ("done", None, "Finished on 1 host")
 def environment(**extra):
     return {
         **os.environ,
-        "ANSIBLE_CALLBACKS_ENABLED": "community.general.program_status",
+        "ANSIBLE_CALLBACKS_ENABLED": "community.general.osc_7501_program_status",
         "TERM": "xterm-256color",
         **extra,
     }
