@@ -145,7 +145,7 @@ access_token:
   type: dict
 """
 
-from datetime import datetime
+from datetime import datetime, date
 
 from ansible.module_utils.api import basic_auth_argument_spec
 from ansible.module_utils.basic import AnsibleModule
@@ -261,7 +261,9 @@ def main():
     recreate = module.params["recreate"]
 
     try:
-        datetime.strptime(expires_at, "%Y-%m-%d")
+        d = datetime.strptime(expires_at, "%Y-%m-%d")
+        if date.today() > d.date():
+            module.fail_json(msg="Argument expires_at must be today or a future date")
     except ValueError:
         module.fail_json(msg="Argument expires_at is not in required format YYYY-MM-DD")
 
