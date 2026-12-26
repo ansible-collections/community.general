@@ -264,9 +264,7 @@ def main():
     try:
         d = datetime.strptime(expires_at, "%Y-%m-%d")
         if date.today() > d.date():
-            module.warn(
-                "Argument expires_at should be today or a future date. Gitlab will revoke token immediately."
-            )
+            module.warn("Argument expires_at should be today or a future date. Gitlab will revoke token immediately.")
     except ValueError:
         module.fail_json(msg="Argument expires_at is not in required format YYYY-MM-DD")
 
