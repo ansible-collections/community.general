@@ -369,12 +369,21 @@ def test_merge_lookup_failure_does_not_update(mocker, run_module):
     assert "REFUSED" in result["msg"]
 
 
+@pytest.mark.parametrize("params", [{}, {"value": []}], ids=["omitted", "empty"])
+@pytest.mark.parametrize("check_mode", [False, True])
+def test_merge_without_values_leaves_records_unchanged(mocker, run_module, params, check_mode):
+    tcp = mocker.patch("dns.query.tcp")
+    args = {k: v for k, v in BASE_PARAMS.items() if k != "value"}
+    result = run_module({**args, **params, "merge": True, "_ansible_check_mode": check_mode})
+    assert not result.get("failed"), result
+    assert result["changed"] is False
+    tcp.assert_not_called()
+
+
 @pytest.mark.parametrize(
     ("params", "message"),
     [
-        ({"state": "absent"}, "state=present"),
         ({"type": "CNAME", "value": ["one.example.org."]}, "CNAME"),
-        ({"value": []}, "at least one value"),
         ({"value": ["invalid"]}, "Invalid/malformed value"),
     ],
 )
@@ -421,12 +430,17 @@ def test_modifies_ns_record_with_relative_record(mocker, run_module):
 # ---------------------------------------------------------------------------
 
 
-def test_deletes_record_when_present(mocker, run_module):
-    """Record is deleted and changed=True when it exists."""
+@pytest.mark.parametrize("params", [{}, {"merge": True}, {"merge": True, "value": []}])
+def test_deletes_record_when_present(mocker, run_module, params):
+    """State absent removes the entire record set even when merge is enabled."""
     rcodes = [dns.rcode.NOERROR, dns.rcode.NOERROR]
-    mocker.patch("dns.query.tcp", side_effect=lambda q, *a, **kw: route_query(q, rcodes))
-    result = run_module({**BASE_PARAMS, "state": "absent"})
+    tcp = mocker.patch("dns.query.tcp", side_effect=lambda q, *a, **kw: route_query(q, rcodes))
+    result = run_module({**BASE_PARAMS, "state": "absent", **params})
+    assert not result.get("failed"), result
     assert result["changed"] is True
+    (delete,) = tcp.call_args.args[0].update
+    assert delete.rdtype == dns.rdatatype.A
+    assert delete.deleting == dns.rdataclass.ANY
 
 
 def test_no_change_when_record_already_absent(mocker, run_module):

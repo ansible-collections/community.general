@@ -93,8 +93,11 @@ options:
     description:
       - If V(true), add missing values and keep other values with the same record name and type.
         By default, O(value) replaces the complete record set.
-      - Requires O(state=present) and a record type that allows multiple values, such as V(A) or V(SRV).
-      - O(ttl) applies to the entire record set, including existing values.
+      - Merging requires a record type that allows multiple values, such as V(A) or V(SRV).
+        O(ttl) applies to the entire record set, including existing values.
+      - With O(state=present) and O(merge=true), omitting O(value) or passing an empty list
+        leaves the record set and its TTL unchanged.
+      - With O(state=absent), the module ignores O(merge) and removes the entire record set.
     type: bool
     default: false
     version_added: 14.2.0
@@ -498,6 +501,9 @@ class RecordManager:
         return result
 
     def merge_record(self):
+        if not self.value:
+            return {"changed": False, "failed": False}
+
         params = self.module.params
         origin = dns.name.from_text(self.zone)
         name = dns.name.from_text(params["record"], origin)
@@ -709,12 +715,6 @@ def main():
 
     if len(module.params["record"]) == 0:
         module.fail_json(msg="record cannot be empty.")
-
-    if module.params["merge"]:
-        if module.params["state"] != "present":
-            module.fail_json(msg="merge=true requires state=present")
-        if not module.params["value"]:
-            module.fail_json(msg="merge=true requires at least one value")
 
     record = RecordManager(module)
     result = {}
