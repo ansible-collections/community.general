@@ -427,6 +427,8 @@ files:
     maintainers: russoz
   $module_utils/_filelock.py:
     maintainers: felixfontein russoz
+  $module_utils/_fwupd.py:
+    maintainers: russoz
   $module_utils/_gandi_livedns_api.py:
     maintainers: gthiemonge
   $module_utils/_gconftool2.py:
@@ -737,6 +739,10 @@ files:
     maintainers: zeerayne
   $modules/flatpak_remote.py:
     maintainers: $team_flatpak
+  $modules/fwupd.py:
+    maintainers: russoz
+  $modules/fwupd_info.py:
+    maintainers: russoz
   $modules/gandi_livedns.py:
     maintainers: gthiemonge
   $modules/gconftool2.py:
