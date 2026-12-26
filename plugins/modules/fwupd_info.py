@@ -126,7 +126,7 @@ class FwupdInfo(ModuleHelper):
     )
 
     def __run__(self) -> None:
-        runner = fwupd_runner(self.module)
+        runner = fwupd_runner(self.module)  # type: ignore[arg-type]
         devices = query_devices(runner, self.do_raise)
         device_ids = None
         if self.vars.devices is not None:

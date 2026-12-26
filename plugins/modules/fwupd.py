@@ -187,7 +187,7 @@ class Fwupd(StateModuleHelper):
     def __init_module__(self) -> None:
         if self.vars.version is not None and self.vars.state != "present":
             self.do_raise("version can only be used when state=present")
-        self.runner = fwupd_runner(self.module)
+        self.runner = fwupd_runner(self.module)  # type: ignore[arg-type]
         if self.vars.refresh:
             self.refresh_metadata()
 
@@ -216,7 +216,7 @@ class Fwupd(StateModuleHelper):
             problems = device.get("Problems")
             if problems:
                 name = device.get("Name", device["DeviceId"])
-                self.module.warn(f"Firmware of {name} cannot be upgraded at the moment: {', '.join(problems)}")
+                self.warn(f"Firmware of {name} cannot be upgraded at the moment: {', '.join(problems)}")
             else:
                 updates.append(device)
 

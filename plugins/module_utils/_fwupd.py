@@ -88,7 +88,7 @@ def select_devices(
     all_devices: list[dict[str, t.Any]], wanted: list[str], fail: t.Callable[[str], t.NoReturn]
 ) -> list[dict[str, t.Any]]:
     """Select devices by device ID or GUID. The same GUID can be shared by multiple devices."""
-    selected = {}
+    selected: dict[str, dict[str, t.Any]] = {}
     for item in wanted:
         matches = [d for d in all_devices if item == d["DeviceId"] or item in d.get("Guid", [])]
         if not matches:
