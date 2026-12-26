@@ -100,6 +100,8 @@ options:
       - The value V(latest) is supported since community.general 8.6.0.
       - The value V(latest_all) updates every installed flatpak of the chosen O(method).
         It has been added in community.general 14.2.0. O(name), O(from_url) and O(from_file) cannot be used with it.
+      - With V(latest_all), flatpak 1.9.1 and later also uninstalls runtimes that are unused and end-of-life,
+        unless O(no_dependencies=true).
       - Flatpaks installed from a C(.flatpakref) file or URL are updated from the remote that file defines.
         Flatpaks installed from a C(.flatpak) bundle are only updated if the bundle references a repository.
     choices: [absent, present, latest, latest_all]
