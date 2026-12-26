@@ -438,7 +438,7 @@ def main():
     module.run_command_environ_update = dict(LANGUAGE="C", LC_ALL="C")
 
     if state == "latest_all":
-        if name or from_url is not None or from_file is not None:
+        if name is not None or from_url is not None or from_file is not None:
             module.fail_json(msg="With state=latest_all, 'name', 'from_url' and 'from_file' cannot be used.", **result)
         update_flat(module, binary, [], method, no_dependencies)
         module.exit_json(**result)

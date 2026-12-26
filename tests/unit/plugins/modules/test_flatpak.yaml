@@ -86,6 +86,13 @@ test_cases:
     output: *invalid-options
     mocks:
       run_command: []
+  - id: latest_all_with_empty_name
+    input:
+      state: latest_all
+      name: []
+    output: *invalid-options
+    mocks:
+      run_command: []
   - id: latest_all_with_from_url
     input:
       state: latest_all
