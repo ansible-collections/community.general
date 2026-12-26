@@ -47,7 +47,7 @@ options:
   scopes:
     description:
       - Scope of the access token.
-    required: true
+      - Required when O(state=present).
     type: list
     elements: str
     aliases: ["scope"]
@@ -73,8 +73,8 @@ options:
     description:
       - Expiration date of the access token in C(YYYY-MM-DD) format.
       - Make sure to quote this value in YAML to ensure it is kept as a string and not interpreted as a YAML date.
+      - Required when O(state=present). Tokens expire at midnight UTC on the specified date.
     type: str
-    required: true
   recreate:
     description:
       - Whether the access token is recreated if it already exists.
@@ -114,12 +114,6 @@ EXAMPLES = r"""
     api_token: "somegitlabapitoken"
     name: "user_token"
     user: "testuser"
-    expires_at: "2026-12-31"
-    scopes:
-      - api
-      - read_api
-      - read_repository
-      - write_repository
     state: absent
 
 - name: "Change (recreate) existing token if its actual state is different than desired state"
@@ -146,7 +140,7 @@ access_token:
   type: dict
 """
 
-from datetime import date, datetime
+from datetime import datetime, timezone
 
 from ansible.module_utils.api import basic_auth_argument_spec
 from ansible.module_utils.basic import AnsibleModule
@@ -212,7 +206,6 @@ def main():
             user=dict(type="str", required=True),
             scopes=dict(
                 type="list",
-                required=True,
                 aliases=["scope"],
                 elements="str",
                 choices=[
@@ -235,7 +228,7 @@ def main():
                     "sudo",
                 ],
             ),
-            expires_at=dict(type="str", required=True),
+            expires_at=dict(type="str"),
             recreate=dict(type="str", default="never", choices=["never", "always", "state_change"]),
         )
     )
@@ -249,6 +242,7 @@ def main():
             ["api_token", "api_oauth_token"],
             ["api_token", "api_job_token"],
         ],
+        required_if=[("state", "present", ["scopes", "expires_at"])],
         required_together=[["api_username", "api_password"]],
         required_one_of=[["api_username", "api_token", "api_oauth_token", "api_job_token"]],
         supports_check_mode=True,
@@ -261,12 +255,15 @@ def main():
     expires_at = module.params["expires_at"]
     recreate = module.params["recreate"]
 
-    try:
-        d = datetime.strptime(expires_at, "%Y-%m-%d")
-        if date.today() > d.date():
-            module.warn("Argument expires_at should be today or a future date. Gitlab will revoke token immediately.")
-    except ValueError:
-        module.fail_json(msg="Argument expires_at is not in required format YYYY-MM-DD")
+    if state == "present":
+        try:
+            expiration_date = datetime.strptime(expires_at, "%Y-%m-%d").date()
+        except ValueError:
+            module.fail_json(msg="Argument expires_at must be a date in YYYY-MM-DD format.")
+        if expiration_date <= datetime.now(timezone.utc).date():
+            module.warn(
+                "Choose tomorrow (UTC) or later for expires_at. GitLab tokens expire at midnight UTC on the specified date."
+            )
 
     gitlab_instance = gitlab_authentication(module)
 

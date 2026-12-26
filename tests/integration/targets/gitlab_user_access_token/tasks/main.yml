@@ -30,6 +30,11 @@
   ansible.builtin.set_fact:
     gitlab_user_name: "{{ register_user_name.result | from_yaml | json_query('username') }}"
 
+- name: Set future expiration dates for token creation and recreation
+  ansible.builtin.set_fact:
+    gitlab_initial_expiration: "{{ '%Y-%m-%d' | ansible.builtin.strftime((now().timestamp() | int) + 604800, utc=true) }}"
+    gitlab_updated_expiration: "{{ '%Y-%m-%d' | ansible.builtin.strftime((now().timestamp() | int) + 1209600, utc=true) }}"
+
 - block:
     - name: Try to create access token with nonvalid expires_at
       community.general.gitlab_user_access_token:
@@ -59,7 +64,7 @@
     name: "{{ gitlab_token_name }}"
     user: "{{ gitlab_user_name }}"
     state: present
-    expires_at: '2026-12-31'
+    expires_at: "{{ gitlab_initial_expiration }}"
     scopes:
       - api
       - read_api
@@ -78,7 +83,7 @@
     name: "{{ gitlab_token_name }}"
     user: "{{ gitlab_user_name }}"
     state: present
-    expires_at: '2026-12-31'
+    expires_at: "{{ gitlab_initial_expiration }}"
     scopes:
       - api
       - read_api
@@ -97,7 +102,7 @@
     name: "{{ gitlab_token_name }}"
     user: "{{ gitlab_user_name }}"
     state: present
-    expires_at: '2026-12-31'
+    expires_at: "{{ gitlab_initial_expiration }}"
     scopes:
       - api
       - read_api
@@ -118,7 +123,7 @@
         name: "{{ gitlab_token_name }}"
         user: "{{ gitlab_user_name }}"
         state: present
-        expires_at: '2026-01-01'
+        expires_at: "{{ gitlab_updated_expiration }}"
         scopes:
           - api
           - read_api
@@ -138,7 +143,7 @@
     name: "{{ gitlab_token_name }}"
     user: "{{ gitlab_user_name }}"
     state: present
-    expires_at: '2026-01-01'
+    expires_at: "{{ gitlab_updated_expiration }}"
     scopes:
       - api
       - read_api
@@ -158,7 +163,7 @@
     name: "{{ gitlab_token_name }}"
     user: "{{ gitlab_user_name }}"
     state: present
-    expires_at: '2026-01-01'
+    expires_at: "{{ gitlab_updated_expiration }}"
     scopes:
       - api
       - read_api
@@ -178,10 +183,6 @@
     name: "{{ gitlab_token_name }}"
     user: "{{ gitlab_user_name }}"
     state: absent
-    expires_at: '2026-12-31'
-    scopes:
-      - api
-      - read_api
   register: revoke_token_status
 - name: Assert that token revocation succeeds
   ansible.builtin.assert:
@@ -196,10 +197,6 @@
     name: "{{ gitlab_token_name }}"
     user: "{{ gitlab_user_name }}"
     state: absent
-    expires_at: '2026-12-31'
-    scopes:
-      - api
-      - read_api
   register: revoke_token_status
 - name: Assert that token revocation succeeds with status not changed
   ansible.builtin.assert:
