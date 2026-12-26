@@ -1,0 +1,2 @@
+bugfixes:
+  - jenkins_job - fix ``validate_certs=false`` being ignored (https://github.com/ansible-collections/community.general/issues/7691, https://github.com/ansible-collections/community.general/pull/13473).
