@@ -42,3 +42,24 @@ def test_gvariant_equality(mocker, v1, v2, expected, fallback_expected):
     mocker.patch.object(dconf, "Variant", None)
     mocker.patch.object(dconf, "GError", AttributeError)
     assert DconfPreference.variants_are_equal(v1, v2) is fallback_expected
+
+
+@pytest.mark.parametrize(
+    "available,expected",
+    (
+        ({"/usr/bin/python3": {"gi.repository.GLib", "psutil"}}, "/usr/bin/python3"),
+        (
+            {"/usr/bin/python3": {"gi.repository.GLib"}, "/usr/bin/python": {"gi.repository.GLib", "psutil"}},
+            "/usr/bin/python",
+        ),
+        ({"/usr/bin/python3": {"gi.repository.GLib"}, "/usr/bin/python": {"psutil"}}, None),
+        ({}, None),
+    ),
+)
+def test_find_interpreter(mocker, available, expected):
+    def probe(interpreters, module_name):
+        return next((i for i in interpreters if module_name in available.get(i, set())), None)
+
+    mocker.patch.object(dconf, "probe_interpreters_for_module", side_effect=probe)
+    result = dconf.find_interpreter(["/usr/bin/python3", "/usr/bin/python"], ["gi.repository.GLib", "psutil"])
+    assert result == expected

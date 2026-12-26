@@ -415,6 +415,13 @@ class DconfPreference:
         return True
 
 
+def find_interpreter(interpreters: list[str], module_names: list[str]) -> str | None:
+    for interpreter in interpreters:
+        if all(probe_interpreters_for_module([interpreter], name) for name in module_names):
+            return interpreter
+    return None
+
+
 def main():
     # Setup the Ansible module
     module = AnsibleModule(
@@ -445,7 +452,7 @@ def main():
 
         interpreters = ["/usr/bin/python3", "/usr/bin/python"]
 
-        interpreter = probe_interpreters_for_module(interpreters, glib_module_name)
+        interpreter = find_interpreter(interpreters, [glib_module_name, "psutil"])
 
         if interpreter:
             # Found the Python bindings; respawn this module under the
