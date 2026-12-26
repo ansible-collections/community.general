@@ -78,12 +78,11 @@ options:
   recreate:
     description:
       - Whether the access token is recreated if it already exists.
-      - When V(never) the token is never recreated.
-      - When V(always) the token is always recreated.
-      - When V(state_change) the token is recreated if there is a difference between desired state and actual state.
     type: str
-    choices: ["never", "always", "state_change"]
-    default: never
+    choices:
+      never: the token is never recreated.
+      always: the token is always recreated.
+      state_change: the token is recreated if there is a difference between desired state and actual state.
   state:
     description:
       - When V(present) the access token is created if it does not exist.
@@ -150,34 +149,34 @@ from datetime import datetime
 
 from ansible.module_utils.api import basic_auth_argument_spec
 from ansible.module_utils.basic import AnsibleModule
-from ansible.module_utils.common.parameters import remove_values
 
 from ansible_collections.community.general.plugins.module_utils._gitlab import (
     auth_argument_spec,
     gitlab,
     gitlab_authentication,
 )
+from ansible_collections.community.general.plugins.module_utils._secrets import register_secret
 
 
 class GitLabUserAccessToken:
     def __init__(self, module, gitlab_instance):
-        self._module = module
-        self._gitlab = gitlab_instance
+        self.module = module
+        self.gitlab = gitlab_instance
         self.access_token_object = None
 
     def create_access_token(self, user, arguments):
-        if self._module.check_mode:
+        if self.module.check_mode:
             return True
         try:
             u = self._get_user_by_name(user)
             self.access_token_object = u.personal_access_tokens.create(arguments)
         except gitlab.exceptions.GitlabCreateError as e:
-            self._module.fail_json(msg=f"Failed to create access token: {e}")
+            self.module.fail_json(msg=f"Failed to create access token: {e}")
 
     def _get_user_by_name(self, user):
-        result = self._gitlab.users.list(username=user)
+        result = self.gitlab.users.list(username=user)
         if not result:
-            self._module.fail_json(msg=f"User [{user}] does not exist")
+            self.module.fail_json(msg=f"User [{user}] does not exist")
         return result[0]
 
     def find_access_token(self, user, name):
@@ -186,20 +185,20 @@ class GitLabUserAccessToken:
             self.access_token_object = next(
                 (
                     token
-                    for token in self._gitlab.personal_access_tokens.list(user_id=u.id, get_all=True)
+                    for token in self.gitlab.personal_access_tokens.list(user_id=u.id, get_all=True)
                     if not getattr(token, "revoked", False) and token.name == name
                 ),
                 None,
             )
         except gitlab.exceptions.GitlabListError as e:
-            self._module.fail_json(msg=f"Failed to find token for user {u.name}: {e}")
+            self.module.fail_json(msg=f"Failed to find token for user {u.name}: {e}")
 
     def access_tokens_equal(self):
-        if self.access_token_object.name != self._module.params["name"]:
+        if self.access_token_object.name != self.module.params["name"]:
             return False
-        if self.access_token_object.scopes != self._module.params["scopes"]:
+        if self.access_token_object.scopes != self.module.params["scopes"]:
             return False
-        return self.access_token_object.expires_at == self._module.params["expires_at"]
+        return self.access_token_object.expires_at == self.module.params["expires_at"]
 
 
 def main():
@@ -285,7 +284,7 @@ def main():
             module.exit_json(changed=False, msg="Access token does not exists")
     if state == "present":
         if gitlab_access_token_exists:
-            if (recreate == "always") or (not gitlab_access_token.access_tokens_equal() and recreate == "state_change"):
+            if recreate == "always" or (not gitlab_access_token.access_tokens_equal() and recreate == "state_change"):
                 gitlab_access_token.access_token_object.delete()
             else:
                 module.exit_json(
@@ -294,12 +293,12 @@ def main():
                     access_token=gitlab_access_token.access_token_object._attrs,
                 )
         gitlab_access_token.create_access_token(user, {"name": name, "scopes": scopes, "expires_at": expires_at})
-        result = gitlab_access_token.access_token_object._attrs
-        if module.no_log:
-            result = remove_values(
-                gitlab_access_token.access_token_object._attrs, {gitlab_access_token.access_token_object.token}
-            )
-        module.exit_json(changed=True, msg="Successfully created access token", access_token=result)
+        register_secret(gitlab_access_token.access_token_object.token)
+        module.exit_json(
+            changed=True,
+            msg="Successfully created access token",
+            access_token=gitlab_access_token.access_token_object._attrs,
+        )
 
 
 if __name__ == "__main__":
