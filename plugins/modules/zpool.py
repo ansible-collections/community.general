@@ -84,8 +84,14 @@ options:
       type:
         description:
           - Vdev topology (for example V(stripe), V(mirror), V(raidz)).
+          - The values V(draid), V(draid1), V(draid2), and V(draid3) were added in community.general 14.2.0.
+          - V(draid) is equivalent to V(draid1). New dRAID groups use the default geometry chosen by C(zpool).
+            Existing groups are matched by parity, role, and disks. Custom geometry and removal of dRAID groups are unsupported.
+          - In layouts with dRAID, list data stripes before any groups when creating or adding vdevs together.
+          - Adding vdevs that share existing pool disks with dRAID through separate partitions is unsupported
+            because C(zpool status) can show a partition for a whole disk.
         type: str
-        choices: [stripe, mirror, raidz, raidz1, raidz2, raidz3]
+        choices: [stripe, mirror, raidz, raidz1, raidz2, raidz3, draid, draid1, draid2, draid3]
         default: stripe
       disks:
         description:
@@ -152,6 +158,10 @@ from ansible.module_utils.basic import AnsibleModule
 
 from ansible_collections.community.general.plugins.module_utils._cmd_runner import CmdRunner, cmd_runner_fmt
 
+# dRAID status names include geometry before the vdev index, for example draid1:2d:4c:1s-0.
+VDEV_GROUP_RE = re.compile(r"(mirror|raidz\d?|draid[123]?(?::[1-9]\d*d:[1-9]\d*c:\d+s)?)-\d+")
+DRAID_SPARE_RE = re.compile(r"draid[123]-\d+-\d+")
+
 # Directories searched by zpool for short device names, in the same order
 DEVICE_SEARCH_PATHS = (
     "/dev/disk/by-vdev",
@@ -175,6 +185,15 @@ PARTITION_PATTERNS = tuple(
         r"^(xvd[a-zA-Z]+)\d+$",
     )
 )
+
+
+def vdev_group_type(device: str) -> str | None:
+    match = VDEV_GROUP_RE.fullmatch(device)
+    return match.group(1).partition(":")[0] if match else None
+
+
+def group_key(vdev):
+    return vdev["type"], vdev.get("role"), tuple(vdev["disks"])
 
 
 class Zpool:
@@ -264,7 +283,26 @@ class Zpool:
             rc, stdout, stderr = ctx.run(subcommand="list", name=self.name)
         return rc == 0
 
+    def validate_vdev_order(self, vdevs):
+        if not any(vdev["type"].startswith("draid") for vdev in self.vdevs):
+            return
+        # A data stripe has no keyword to terminate a preceding group or role.
+        saw_keyword = False
+        saw_role = False
+        for vdev in vdevs:
+            if vdev["role"]:
+                saw_role = True
+            elif saw_role:
+                self.module.fail_json(msg="List data vdevs before role vdevs when creating or adding dRAID groups")
+            if vdev["type"] != "stripe" or vdev["role"]:
+                saw_keyword = True
+            elif saw_keyword:
+                self.module.fail_json(msg="List data stripes before groups and roles when creating or adding vdevs")
+
     def create(self):
+        self.validate_vdev_order(self.vdevs)
+        if any(vdev["type"].startswith("draid") for vdev in self.vdevs):
+            self.validate_draid([], self.normalize_vdevs(self.vdevs, resolve=True))
         with self.zpool_runner(
             "subcommand disable_new_features force dry_run pool_properties filesystem_properties mountpoint altroot temp_name name vdevs",
             check_rc=True,
@@ -363,51 +401,63 @@ class Zpool:
             return device
         return self.strip_partition(device)
 
-    def get_current_layout(self):
+    def status_devices(self):
         with self.zpool_runner("subcommand full_paths real_paths name", check_rc=True) as ctx:
             rc, stdout, stderr = ctx.run(subcommand="status", full_paths=True, real_paths=True)
 
+        in_config = False
+        saw_pool = False
+        group_indent = None
+        for line in stdout.splitlines():
+            if not in_config:
+                in_config = line.strip().startswith("config:")
+                continue
+            fields = line.split()
+            if not fields:
+                continue
+            device = fields[0]
+            if device == "errors:":
+                break
+            if not saw_pool:
+                saw_pool = device == self.name
+                continue
+            indent = len(line) - len(line.lstrip())
+            if group_indent is not None and indent <= group_indent:
+                group_indent = None
+            group_type = vdev_group_type(device)
+            if group_type:
+                group_indent = indent
+            elif device.startswith("draid") and not DRAID_SPARE_RE.fullmatch(device):
+                self.module.fail_json(msg=f"Unrecognized dRAID vdev in zpool status: {device}")
+            yield device, group_type, group_indent is not None
+
+    def get_current_layout(self):
         vdevs = []
         current = None
         role = None
-        in_config = False
 
         def flush_current(current):
             if current:
                 vdevs.append(current)
             return None
 
-        vdev_group_re = re.compile(r"^(mirror|raidz\d?)-\d+$")
-        for line in stdout.splitlines():
-            if not in_config:
-                if line.strip().startswith("config:"):
-                    in_config = True
-                continue
-
-            if not line.strip() or line.strip().startswith("NAME"):
-                continue
-
-            partitions = line.split()
-            device = partitions[0]
-
-            if device == self.name:
-                continue
-
+        for device, group_type, grouped in self.status_devices():
             if device in ("logs", "cache", "spares", "special", "dedup"):
                 current = flush_current(current)
                 role = "spare" if device == "spares" else device.rstrip("s")
                 continue
 
-            match_group = vdev_group_re.match(device)
-            if match_group:
+            if group_type:
                 current = flush_current(current)
-                current = {"type": match_group.group(1), "disks": []}
+                current = {"type": group_type, "disks": []}
                 if role:
                     current["role"] = role
                 continue
 
             if device.startswith("/"):
                 base_device = self.base_device(device)
+                if current and not grouped:
+                    current = flush_current(current)
                 if current:
                     current["disks"].append(base_device)
                 else:
@@ -431,7 +481,7 @@ class Zpool:
         return split
 
     def normalize_vdev(self, vdev, resolve=False):
-        alias = {"raidz": "raidz1"}
+        alias = {"raidz": "raidz1", "draid": "draid1"}
         vdev_type = vdev.get("type", "stripe")
         disks = [self.resolve_device(disk) for disk in vdev["disks"]] if resolve else vdev["disks"]
         entry = {
@@ -447,9 +497,49 @@ class Zpool:
         normalized = [self.normalize_vdev(vdev, resolve) for vdev in self.split_stripes(vdevs)]
         return sorted(normalized, key=lambda x: (x.get("role", ""), x["type"], x["disks"]))
 
+    def validate_draid(self, current, desired):
+        existing = {group_key(v) for v in current if v["type"].startswith("draid")}
+        requested = {group_key(v) for v in desired if v["type"].startswith("draid")}
+        if not existing and not requested:
+            return
+        if not existing <= requested:
+            self.module.fail_json(msg="Changing or removing an existing dRAID group is unsupported")
+
+        # A whole disk and its partitions cannot safely belong to separate groups.
+        def disk_key(disk):
+            return self.strip_partition(disk) if disk.startswith("/dev/") else disk
+
+        current_groups = {group_key(v) for v in current}
+        current_disks = {disk_key(disk) for vdev in current for disk in vdev["disks"]}
+        existing_draid_disks = {
+            disk_key(disk) for vdev in current if vdev["type"].startswith("draid") for disk in vdev["disks"]
+        }
+        seen = set()
+        for vdev in desired:
+            if vdev["type"].startswith("draid"):
+                continue
+            if group_key(vdev) not in current_groups and any(
+                disk_key(disk) in existing_draid_disks for disk in vdev["disks"]
+            ):
+                self.module.fail_json(msg="Cannot reuse disks from an existing dRAID group")
+            seen.update(vdev["disks"])
+        seen_devices = {disk_key(disk) for disk in seen}
+        for vdev in desired:
+            if not vdev["type"].startswith("draid"):
+                continue
+            if group_key(vdev) not in existing and any(disk_key(disk) in current_disks for disk in vdev["disks"]):
+                self.module.fail_json(msg="Cannot reuse existing pool disks for a new dRAID group")
+            for disk in vdev["disks"]:
+                if disk in seen or disk_key(disk) in seen or disk in seen_devices:
+                    self.module.fail_json(msg="Cannot use a dRAID disk more than once")
+                seen.add(disk)
+                seen_devices.add(disk_key(disk))
+
     def diff_layout(self):
         current = self.normalize_vdevs(self.get_current_layout())
         desired = self.normalize_vdevs(self.vdevs, resolve=True)
+
+        self.validate_draid(current, desired)
 
         before = {"vdevs": current}
         after = {"vdevs": desired}
@@ -459,22 +549,27 @@ class Zpool:
 
         return {"before": before, "after": after}
 
-    def add_vdevs(self):
+    def add_vdevs(self, diff):
         invalid_properties = [k for k in self.pool_properties if k != "ashift"]
         if invalid_properties:
             self.module.warn(f"zpool add only supports 'ashift', ignoring: {invalid_properties}")
 
-        diff = self.diff_layout()
-        before_vdevs = diff["before"]["vdevs"]
+        current = self.normalize_vdevs(self.get_current_layout())
+        if current != diff["before"]["vdevs"]:
+            self.validate_draid(current, diff["after"]["vdevs"])
+            if any(v["type"].startswith("draid") for v in diff["after"]["vdevs"]):
+                self.module.fail_json(msg="Pool layout changed during dRAID reconciliation")
+        current_groups = {group_key(v) for v in current}
 
         to_add = [
             vdev
             for vdev in self.split_stripes(self.vdevs)
-            if self.normalize_vdev(vdev, resolve=True) not in before_vdevs
+            if group_key(self.normalize_vdev(vdev, resolve=True)) not in current_groups
         ]
         if not to_add:
             return {}
 
+        self.validate_vdev_order(to_add)
         with self.zpool_runner("subcommand force dry_run pool_properties name vdevs", check_rc=True) as ctx:
             rc, stdout, stderr = ctx.run(
                 subcommand="add",
@@ -488,34 +583,18 @@ class Zpool:
             return {"prepared": stdout}
 
     def list_vdevs_with_names(self):
-        with self.zpool_runner("subcommand full_paths real_paths name", check_rc=True) as ctx:
-            rc, stdout, stderr = ctx.run(subcommand="status", full_paths=True, real_paths=True)
-        in_cfg = False
-        saw_pool = False
         vdevs = []
         current = None
-        vdev_group_re = re.compile(r"^(mirror|raidz\d?)\-\d+$")
-        for line in stdout.splitlines():
-            if not in_cfg:
-                if line.strip().startswith("config:"):
-                    in_cfg = True
-                continue
-            if not line.strip() or line.strip().startswith("NAME"):
-                continue
-            partitions = line.strip().split()
-            device = partitions[0]
-            if not saw_pool:
-                if device == self.name:
-                    saw_pool = True
-                continue
-            if vdev_group_re.match(device) or device in ("cache", "logs", "spares"):
+        for device, group_type, grouped in self.status_devices():
+            if current and current["type"] != "stripe" and not grouped:
+                vdevs.append(current)
+                current = None
+            if group_type or device in ("cache", "logs", "spares"):
                 if current:
                     vdevs.append(current)
-                vdev_type = (
-                    "stripe"
-                    if device in ("cache", "logs", "spares")
-                    else ("mirror" if device.startswith("mirror") else "raidz")
-                )
+                vdev_type = group_type or "stripe"
+                if vdev_type.startswith("raidz"):
+                    vdev_type = "raidz"
                 current = {"name": device, "type": vdev_type, "disks": []}
                 continue
             if device.startswith("/") and current:
@@ -528,12 +607,18 @@ class Zpool:
             vdevs.append(current)
         return vdevs
 
-    def remove_vdevs(self):
+    def remove_vdevs(self, diff):
         current = self.list_vdevs_with_names()
         current_disks = {disk for vdev in current for disk in vdev["disks"]}
         desired_disks = self.desired_devices
         gone = current_disks - desired_disks
+        if gone and any(v["type"].startswith("draid") for v in diff["after"]["vdevs"]):
+            original_disks = {disk for v in diff["before"]["vdevs"] for disk in v["disks"]}
+            if not gone <= original_disks:
+                self.module.fail_json(msg="Pool layout changed during dRAID reconciliation")
         to_remove = [vdev["name"] for vdev in current if any(disk in gone for disk in vdev["disks"])]
+        if any(vdev["type"].startswith("draid") and gone.intersection(vdev["disks"]) for vdev in current):
+            self.module.fail_json(msg="Removing an existing dRAID group is unsupported")
         if not to_remove:
             return {}
         with self.zpool_runner("subcommand dry_run name vdev_name", check_rc=True) as ctx:
@@ -568,7 +653,18 @@ def main():
                     ),
                     type=dict(
                         type="str",
-                        choices=["stripe", "mirror", "raidz", "raidz1", "raidz2", "raidz3"],
+                        choices=[
+                            "stripe",
+                            "mirror",
+                            "raidz",
+                            "raidz1",
+                            "raidz2",
+                            "raidz3",
+                            "draid",
+                            "draid1",
+                            "draid2",
+                            "draid3",
+                        ],
                         default="stripe",
                     ),
                     disks=dict(
@@ -628,8 +724,8 @@ def main():
                 vdev_layout_diff = add_vdev_diff = remove_vdev_diff = {}
             else:
                 vdev_layout_diff = zpool.diff_layout()
-                add_vdev_diff = zpool.add_vdevs() or {}
-                remove_vdev_diff = zpool.remove_vdevs() or {}
+                add_vdev_diff = zpool.add_vdevs(vdev_layout_diff) or {}
+                remove_vdev_diff = zpool.remove_vdevs(vdev_layout_diff) or {}
             pool_properties_diff = zpool.set_pool_properties_if_changed()
             filesystem_properties_diff = zpool.set_filesystem_properties_if_changed()
 
