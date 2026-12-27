@@ -478,6 +478,5 @@ def test_should_keep_version_in_filename(
     )
 
 
-@pytest.mark.xfail(reason="Simplified Maven comparison: 1.0.0-beta is not normalized to 1-beta")
 def test_compare_maven_versions_trailing_zeros_before_qualifier():
     assert maven_artifact.compare_maven_versions("1.0.0-beta", "1-beta") == 0
