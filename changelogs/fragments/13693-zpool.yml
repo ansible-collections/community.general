@@ -1,0 +1,2 @@
+minor_changes:
+  - zpool - add support for dRAID vdevs and recognize existing dRAID layouts (https://github.com/ansible-collections/community.general/issues/13653, https://github.com/ansible-collections/community.general/pull/13693).
