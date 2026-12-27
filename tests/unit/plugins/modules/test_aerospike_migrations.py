@@ -35,7 +35,7 @@ class AerospikeMock(BaseMock):
 
         def info_node(command, node):
             if command.startswith("cluster-stable:"):
-                _, value = next(replies)
+                _response_node, value = next(replies)
                 if value in ("unstable-cluster", "command failed"):
                     raise ServerError(value)
                 return value
