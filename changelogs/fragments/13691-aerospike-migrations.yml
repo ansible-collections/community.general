@@ -1,0 +1,2 @@
+bugfixes:
+  - aerospike_migrations - check migration state once in check mode and report pending migrations without waiting (https://github.com/ansible-collections/community.general/issues/9448, https://github.com/ansible-collections/community.general/pull/13691).
