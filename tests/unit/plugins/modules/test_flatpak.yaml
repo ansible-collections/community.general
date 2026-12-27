@@ -14,6 +14,28 @@ anchors:
   invalid_options: &invalid-options
     failed: true
     msg: With state=latest_all, 'name', 'from_url' and 'from_file' cannot be used.
+  list: &list
+    command: [/testbin/flatpak, list, --system, --columns=ref]
+    environ: {check_rc: false}
+    rc: 0
+    out: "org.freedesktop.Platform/x86_64/24.08\n"
+    err: ''
+  both: &both
+    <<: *list
+    out: |
+      org.freedesktop.Platform/x86_64/24.08
+      org.freedesktop.Platform/x86_64/23.08
+  branch_version: &branch-version
+    command: [/testbin/flatpak, --version]
+    environ: {check_rc: true}
+    rc: 0
+    out: "Flatpak 1.16.0\n"
+    err: ''
+  install: &install
+    <<: *branch-version
+    command: [/testbin/flatpak, install, --system, --noninteractive, flathub, org.freedesktop.Platform//23.08]
+    out: ''
+
 test_cases:
   - id: latest_all_updated
     input:
@@ -107,3 +129,330 @@ test_cases:
     output: *invalid-options
     mocks:
       run_command: []
+  - id: install_only_missing_branch
+    input: &branches
+      name: [org.freedesktop.Platform//23.08, org.freedesktop.Platform//24.08]
+    output:
+      changed: true
+    mocks:
+      run_command: [*list, *branch-version, *install]
+
+  - id: both_branches_installed
+    input: *branches
+    output:
+      changed: false
+    mocks:
+      run_command: [*both]
+
+  - id: bare_id_matches_any_branch
+    input:
+      name: org.freedesktop.Platform
+    output:
+      changed: false
+    mocks:
+      run_command: [*list]
+
+  - id: absent_other_branch
+    input:
+      name: org.freedesktop.Platform//23.08
+      state: absent
+    output:
+      changed: false
+    mocks:
+      run_command: [*list]
+
+  - id: uninstall_only_requested_runtime
+    input:
+      name: runtime/org.freedesktop.platform/x86_64/23.08
+      state: absent
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - <<: *both
+          command: [/testbin/flatpak, list, --system, --runtime, --columns=ref]
+        - *branch-version
+        - <<: *install
+          command: [/testbin/flatpak, uninstall, --noninteractive, --system, runtime/org.freedesktop.Platform/x86_64/23.08]
+
+  - id: update_only_requested_app
+    input:
+      name: app/org.example.aPP/x86_64/beta
+      method: user
+      state: latest
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - <<: *list
+          command: [/testbin/flatpak, list, --user, --app, --columns=ref]
+          out: |
+            app/org.example.App/x86_64/stable
+            app/org.example.App/x86_64/beta
+        - *branch-version
+        - <<: *install
+          command: [/testbin/flatpak, update, --user, --noninteractive, app/org.example.App/x86_64/beta]
+          out: "Nothing to do.\n"
+
+  - id: check_missing_full_ref
+    flags:
+      check: true
+    input:
+      name: org.example.App/x86_64/beta
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - <<: *list
+          out: |
+            org.example.App/x86_64/stable
+            org.example.App/aarch64/beta
+            org.example.App.Locale/x86_64/beta
+        - *branch-version
+
+  - id: legacy_list_branch
+    input:
+      name: org.freedesktop.Platform//23.08
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - &legacy_error
+          <<: *list
+          rc: 1
+          out: ''
+          err: 'Unknown option --columns=ref'
+        - <<: *branch-version
+          command: [/testbin/flatpak, list, --system]
+          out: "org.freedesktop.Platform/x86_64/23.08 system,runtime\n"
+
+  - id: legacy_install_missing_branch
+    input:
+      name: org.freedesktop.Platform//23.08
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - *legacy_error
+        - <<: *branch-version
+          command: [/testbin/flatpak, list, --system]
+          out: "org.freedesktop.Platform/x86_64/24.08 system,runtime\n"
+        - <<: *branch-version
+          out: "Flatpak 1.0.9\n"
+        - <<: *install
+          command: [/testbin/flatpak, install, --system, -y, flathub, org.freedesktop.Platform//23.08]
+
+  - id: remove_branch_with_installed_id_casing
+    input:
+      name: org.freedesktop.platform//23.08
+      state: absent
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - *both
+        - *branch-version
+        - <<: *install
+          command: [/testbin/flatpak, uninstall, --noninteractive, --system, org.freedesktop.Platform//23.08]
+
+  - id: app_does_not_satisfy_runtime
+    input:
+      name: [app/org.example.Shared//stable, runtime/org.example.Shared//stable]
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - <<: *list
+          command: [/testbin/flatpak, list, --system, --app, --columns=ref]
+          out: "org.example.Shared/x86_64/stable\n"
+        - <<: *list
+          command: [/testbin/flatpak, list, --system, --runtime, --columns=ref]
+          out: "org.example.Shared/x86_64/beta\n"
+        - *branch-version
+        - <<: *install
+          command: [/testbin/flatpak, install, --system, --noninteractive, flathub, runtime/org.example.Shared//stable]
+
+  - id: remove_url_by_installed_id
+    input:
+      name: https://example.org/org.example.app.flatpakref?download=true
+      state: absent
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - <<: *list
+          out: "org.example.App/x86_64/stable\n"
+        - *branch-version
+        - <<: *install
+          command: [/testbin/flatpak, uninstall, --noninteractive, --system, org.example.App]
+
+  - id: installed_branch_with_single_letter_first_component
+    input:
+      name: x.example.App//stable
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - <<: *list
+          out: "x.example.App/x86_64/stable\n"
+
+  - id: legacy_remove_installed_ref
+    input:
+      name: org.freedesktop.Platform
+      state: absent
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - *legacy_error
+        - <<: *branch-version
+          command: [/testbin/flatpak, list, --system]
+          out: "org.freedesktop.Platform/x86_64/24.08 system,runtime\n"
+        - <<: *branch-version
+          out: "Flatpak 1.0.9\n"
+        - <<: *install
+          command: [/testbin/flatpak, uninstall, -y, --system, org.freedesktop.Platform/x86_64/24.08]
+
+  - id: legacy_bare_id_with_multiple_branches
+    input:
+      name: org.freedesktop.Platform
+      state: absent
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - *legacy_error
+        - <<: *branch-version
+          command: [/testbin/flatpak, list, --system]
+          out: "org.freedesktop.Platform/x86_64/24.08 system,runtime\norg.freedesktop.Platform/x86_64/23.08 system,runtime\n"
+        - <<: *branch-version
+          out: "Flatpak 1.0.9\n"
+        - <<: *install
+          command: [/testbin/flatpak, uninstall, -y, --system, org.freedesktop.Platform]
+
+  - id: legacy_preserves_requested_kind
+    input:
+      name: runtime/org.freedesktop.Platform//24.08
+      state: absent
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - <<: *legacy_error
+          command: [/testbin/flatpak, list, --system, --runtime, --columns=ref]
+        - <<: *branch-version
+          command: [/testbin/flatpak, list, --system, --runtime]
+          out: "org.freedesktop.Platform/x86_64/24.08 system,runtime\n"
+        - <<: *branch-version
+          out: "Flatpak 1.0.9\n"
+        - <<: *install
+          command: [/testbin/flatpak, uninstall, -y, --system, runtime/org.freedesktop.Platform/x86_64/24.08]
+
+  - id: from_url_installs_requested_branch
+    input:
+      name: org.freedesktop.Platform//23.08
+      from_url: https://example.org/platform.flatpakref
+    output:
+      changed: true
+      stdout: Installed
+    mocks:
+      run_command:
+        - *list
+        - *branch-version
+        - <<: *install
+          out: Installed
+          command: [/testbin/flatpak, install, --system, --noninteractive, --from, https://example.org/platform.flatpakref]
+        - *both
+
+  - id: from_file_does_not_supply_requested_branch
+    input: &bundle
+      name: org.freedesktop.Platform//23.08
+      from_file: /tmp/platform.flatpak
+    output:
+      failed: true
+      changed: false
+      msg: 'The source did not install the requested ref org.freedesktop.Platform//23.08.'
+    mocks:
+      run_command:
+        - *list
+        - *branch-version
+        - <<: *install
+          command: [/testbin/flatpak, install, --system, --noninteractive, --bundle, /tmp/platform.flatpak]
+        - *list
+
+  - id: from_file_installs_different_branch
+    input:
+      name: org.freedesktop.Platform//23.08
+      from_file: /tmp/platform.flatpak
+    output:
+      failed: true
+      changed: true
+      msg: 'The source did not install the requested ref org.freedesktop.Platform//23.08.'
+    mocks:
+      run_command:
+        - <<: *list
+          out: ""
+        - *branch-version
+        - <<: *install
+          command: [/testbin/flatpak, install, --system, --noninteractive, --bundle, /tmp/platform.flatpak]
+        - *list
+
+  - id: from_file_check_mode_does_not_install
+    flags:
+      check: true
+    input: *bundle
+    output:
+      changed: true
+    mocks:
+      run_command: [*list, *branch-version]
+
+  - id: install_from_url_by_id
+    input:
+      name: org.example.App
+      from_url: https://example.org/app.flatpakref
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - *list
+        - *branch-version
+        - <<: *install
+          command: [/testbin/flatpak, install, --system, --noninteractive, --from, https://example.org/app.flatpakref]
+
+  - id: from_url_does_not_remove_another_branch
+    input:
+      name: org.freedesktop.Platform//23.08
+      from_url: https://example.org/platform.flatpakref
+      state: absent
+    output:
+      changed: false
+    mocks:
+      run_command: [*list]
+
+  - id: from_file_updates_only_requested_branch
+    input:
+      name: org.freedesktop.Platform//23.08
+      from_file: /tmp/platform.flatpak
+      state: latest
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - *both
+        - *branch-version
+        - <<: *install
+          command: [/testbin/flatpak, update, --system, --noninteractive, org.freedesktop.Platform//23.08]
+          out: "Nothing to do.\n"
+
+  - id: list_failure
+    input:
+      name: org.freedesktop.Platform//23.08
+    output:
+      failed: true
+      msg: 'Cannot list installed refs'
+    mocks:
+      run_command:
+        - <<: *list
+          rc: 1
+          out: ''
+          err: 'Cannot list installed refs'

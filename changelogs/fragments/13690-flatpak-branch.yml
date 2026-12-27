@@ -1,0 +1,2 @@
+bugfixes:
+  - flatpak - respect explicitly requested branches when checking installed Flatpak refs (https://github.com/ansible-collections/community.general/issues/10163, https://github.com/ansible-collections/community.general/pull/13690).

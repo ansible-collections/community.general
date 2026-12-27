@@ -47,6 +47,10 @@ options:
       - The name of the flatpak to manage. To operate on several packages this can accept a list of packages.
       - Required unless O(state=latest_all). It cannot be used with O(state=latest_all).
       - Should be specified as the unique reverse DNS name that identifies a flatpak (for example V(org.gnome.gedit)).
+      - A bare ID matches any installed branch. Use V(org.freedesktop.Platform//23.08) to select a branch or
+        V(runtime/org.freedesktop.Platform/x86_64/23.08) to also specify the kind and architecture.
+      - With O(from_url) or O(from_file), the source determines what gets installed. If O(name) specifies a ref,
+        the module verifies it after installation. Check mode cannot verify the source contents.
       - When supplying a reverse DNS name, you can use the O(remote) option to specify on what remote to look for the flatpak.
       - When used with O(state=present), O(name) can also be specified as a C(https://) or C(http://) URL to a C(flatpakref) file.
         However, it is recommended you use O(from_url) instead to get reliable idempotency.
@@ -214,14 +218,13 @@ command:
 """
 
 from pathlib import PurePath
-from re import match
 from urllib.parse import urlparse
 
 from ansible.module_utils.basic import AnsibleModule
 
 from ansible_collections.community.general.plugins.module_utils._version import LooseVersion
 
-OUTDATED_FLATPAK_VERSION_ERROR_MESSAGE = "Unknown option --columns=application"
+OUTDATED_FLATPAK_VERSION_ERROR_MESSAGE = "Unknown option --columns=ref"
 FROM_FILE_INSTALL_OPTIONS = {".flatpakref": "--from", ".flatpak": "--bundle"}
 
 
@@ -263,7 +266,6 @@ def install_flat(module, binary, remote, names, method, no_dependencies, from_ur
 def update_flat(module, binary, names, method, no_dependencies):
     """Update existing flatpaks."""
     global result  # pylint: disable=global-variable-not-assigned
-    installed_flat_names = [_match_installed_flat_name(module, binary, name, method) for name in names]
     command = [binary, "update", f"--{method}"]
     flatpak_version = _flatpak_version(module, binary)
     if LooseVersion(flatpak_version) < LooseVersion("1.1.3"):
@@ -272,7 +274,7 @@ def update_flat(module, binary, names, method, no_dependencies):
         command += ["--noninteractive"]
     if no_dependencies:
         command += ["--no-deps"]
-    command += installed_flat_names
+    command += names
     stdout = _flatpak_command(module, module.check_mode, command)
     result["changed"] = (
         True if module.check_mode else (stdout.find("Nothing to do.") == -1 and stdout.find("Nothing to update.") == -1)
@@ -282,101 +284,86 @@ def update_flat(module, binary, names, method, no_dependencies):
 def uninstall_flat(module, binary, names, method):
     """Remove existing flatpaks."""
     global result  # pylint: disable=global-variable-not-assigned
-    installed_flat_names = [_match_installed_flat_name(module, binary, name, method) for name in names]
     command = [binary, "uninstall"]
     flatpak_version = _flatpak_version(module, binary)
     if LooseVersion(flatpak_version) < LooseVersion("1.1.3"):
         command += ["-y"]
     else:
         command += ["--noninteractive"]
-    command += [f"--{method}"] + installed_flat_names
+    command += [f"--{method}"] + names
     _flatpak_command(module, module.check_mode, command)
     result["changed"] = True
 
 
-def flatpak_exists(module, binary, names, method):
-    """Check if the flatpaks are installed."""
+def parse_flatpak_ref(name: str) -> tuple[str, str, str, str]:
+    """Split [kind/]ID[/arch[/branch]], leaving unspecified fields empty."""
+    kind, separator, rest = name.partition("/")
+    if separator and kind in ("app", "runtime"):
+        name = rest
+    else:
+        kind = ""
+    app_id, _separator, suffix = name.partition("/")
+    arch, _separator, branch = suffix.partition("/")
+    return kind, app_id, arch, branch
+
+
+def parse_flatpak_name(name: str) -> tuple[str, str, str, str]:
+    if name.startswith(("http://", "https://")):
+        filename = urlparse(name).path.split("/")[-1]
+        return "", filename.rpartition(".")[0], "", ""
+    return parse_flatpak_ref(name)
+
+
+def list_flatpak_refs(module, binary, method, kind):
     command = [binary, "list", f"--{method}"]
-    output = _flatpak_command(module, False, command)
+    if kind:
+        command.append(f"--{kind}")
+    output = _flatpak_command(module, False, command + ["--columns=ref"], ignore_failure=True)
+    legacy = result["rc"] != 0
+    if legacy:
+        if OUTDATED_FLATPAK_VERSION_ERROR_MESSAGE not in result["stderr"]:
+            module.fail_json(msg=result["stderr"], **result)
+        # Before Flatpak 1.2 the first column contains the ref.
+        output = _flatpak_command(module, False, command)
+    refs = {}
+    for row in output.splitlines():
+        if not row.strip():
+            continue
+        ref = row.split()[0]
+        ref_kind, ref_id, arch, branch = parse_flatpak_ref(ref)
+        if kind and ref_kind and kind != ref_kind:
+            continue
+        if legacy and kind and not ref_kind:
+            ref = f"{kind}/{ref}"
+        refs.setdefault(ref_id.lower(), []).append((ref_id, arch, branch, ref if legacy else None))
+    return refs
+
+
+def flatpak_exists(module, binary, names, method):
+    """Resolve installed IDs while preserving explicit ref constraints."""
+    refs = {}
     installed = []
     not_installed = []
     for name in names:
-        parsed_name = _parse_flatpak_name(name).lower()
-        if parsed_name in output.lower():
-            installed.append(name)
+        kind, app_id, arch, branch = parse_flatpak_name(name)
+        # The ref column can omit the kind, so filter by it in Flatpak.
+        if kind not in refs:
+            refs[kind] = list_flatpak_refs(module, binary, method, kind)
+        candidates = refs[kind].get(app_id.lower(), [])
+        for ref_id, ref_arch, ref_branch, legacy_ref in candidates:
+            if (arch and arch != ref_arch) or (branch and branch != ref_branch):
+                continue
+            target = f"{kind}/{ref_id}" if kind else ref_id
+            if arch or branch:
+                target += f"/{arch}"
+            if branch:
+                target += f"/{branch}"
+            # Leave ambiguous branch selection to Flatpak rather than choosing the first listed ref.
+            installed.append(legacy_ref if legacy_ref and len(candidates) == 1 else target)
+            break
         else:
             not_installed.append(name)
-    return installed, not_installed
-
-
-def _match_installed_flat_name(module, binary, name, method):
-    # This is a difficult function, since if the user supplies a flatpakref url,
-    # we have to rely on a naming convention:
-    # The flatpakref file name needs to match the flatpak name
-    global result  # pylint: disable=global-variable-not-assigned
-    parsed_name = _parse_flatpak_name(name)
-    # Try running flatpak list with columns feature
-    command = [binary, "list", f"--{method}", "--columns=application"]
-    _flatpak_command(module, False, command, ignore_failure=True)
-    if result["rc"] != 0 and OUTDATED_FLATPAK_VERSION_ERROR_MESSAGE in result["stderr"]:
-        # Probably flatpak before 1.2
-        matched_flatpak_name = _match_flat_using_flatpak_column_feature(module, binary, parsed_name, method)
-    else:
-        # Probably flatpak >= 1.2
-        matched_flatpak_name = _match_flat_using_outdated_flatpak_format(module, binary, parsed_name, method)
-
-    if matched_flatpak_name:
-        return matched_flatpak_name
-    else:
-        result["msg"] = (
-            "Flatpak removal failed: Could not match any installed flatpaks to "
-            f"the name `{_parse_flatpak_name(name)}`. "
-            "If you used a URL, try using the reverse DNS name of the flatpak"
-        )
-        module.fail_json(**result)
-
-
-def _match_flat_using_outdated_flatpak_format(module, binary, parsed_name, method):
-    global result  # pylint: disable=global-variable-not-assigned
-    command = [binary, "list", f"--{method}", "--columns=application"]
-    output = _flatpak_command(module, False, command)
-    for row in output.split("\n"):
-        if parsed_name.lower() == row.lower():
-            return row
-
-
-def _match_flat_using_flatpak_column_feature(module, binary, parsed_name, method):
-    global result  # pylint: disable=global-variable-not-assigned
-    command = [binary, "list", f"--{method}"]
-    output = _flatpak_command(module, False, command)
-    for row in output.split("\n"):
-        if parsed_name.lower() in row.lower():
-            return row.split()[0]
-
-
-def _is_flatpak_id(part):
-    # For guidelines on application IDs, refer to the following resources:
-    # Flatpak:
-    # https://docs.flatpak.org/en/latest/conventions.html#application-ids
-    # Flathub:
-    # https://docs.flathub.org/docs/for-app-authors/requirements#application-id
-    return match(r"^[a-z]{2,}(\.\w+)+\.[\w-]+$", part)
-
-
-def _parse_flatpak_name(name):
-    if name.startswith("http://") or name.startswith("https://"):
-        file_name = urlparse(name).path.split("/")[-1]
-        file_name_without_extension = file_name.split(".")[0:-1]
-        common_name = ".".join(file_name_without_extension)
-    else:
-        parts = name.split("/")
-        for part in parts:
-            if _is_flatpak_id(part):
-                common_name = part
-                break
-        else:
-            common_name = name
-    return common_name
+    return installed, not_installed, refs
 
 
 def _flatpak_version(module, binary):
@@ -463,7 +450,7 @@ def main():
         if len(name) != 1:
             module.fail_json(msg="When 'from_file' is used, 'name' must contain exactly one entry.", **result)
 
-    installed, not_installed = flatpak_exists(module, binary, name, method)
+    installed, not_installed, before = flatpak_exists(module, binary, name, method)
     if state == "absent" and installed:
         uninstall_flat(module, binary, installed, method)
     else:
@@ -471,6 +458,13 @@ def main():
             update_flat(module, binary, installed, method, no_dependencies)
         if state in ("present", "latest") and not_installed:
             install_flat(module, binary, remote, not_installed, method, no_dependencies, from_url, from_file)
+            if (from_url or from_file) and not module.check_mode and "/" in name[0]:
+                install_result = result.copy()
+                _installed, missing, after = flatpak_exists(module, binary, name, method)
+                result = install_result
+                if missing:
+                    result["changed"] = before != after
+                    module.fail_json(msg=f"The source did not install the requested ref {name[0]}.", **result)
 
     module.exit_json(**result)
 
