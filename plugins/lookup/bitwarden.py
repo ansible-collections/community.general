@@ -128,6 +128,7 @@ _raw:
   elements: list
 """
 
+import os
 from subprocess import PIPE, Popen
 
 from ansible.errors import AnsibleError, AnsibleOptionsError
@@ -170,10 +171,13 @@ class Bitwarden:
         return out
 
     def _run(self, args, stdin=None, expected_rc=0):
+        env = None
         if self.session:
             args += ["--session", self.session]
+            # Some bw commands, such as "status", ignore --session and only read BW_SESSION
+            env = dict(os.environ, BW_SESSION=self.session)
 
-        p = Popen([self.cli_path] + args, stdout=PIPE, stderr=PIPE, stdin=PIPE)
+        p = Popen([self.cli_path] + args, stdout=PIPE, stderr=PIPE, stdin=PIPE, env=env)
         out, err = p.communicate(to_bytes(stdin))
         rc = p.wait()
         if rc != expected_rc:
