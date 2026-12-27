@@ -1,0 +1,2 @@
+minor_changes:
+  - flatpak - add the ``latest_all`` state that updates all installed flatpaks (https://github.com/ansible-collections/community.general/issues/11180, https://github.com/ansible-collections/community.general/pull/13515).
