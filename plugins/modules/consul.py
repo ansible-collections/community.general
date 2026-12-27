@@ -225,15 +225,6 @@ try:
     import consul
     from requests.exceptions import ConnectionError
 
-    class PatchedConsulAgentService(consul.Consul.Agent.Service):
-        def deregister(self, service_id, token=None):
-            params = {}
-            if token:
-                params["token"] = token
-            return self.agent.http.put(
-                consul.base.CB.bool(), f"/v1/agent/service/deregister/{service_id}", params=params
-            )
-
     python_consul_installed = True
 except ImportError:
     python_consul_installed = False
@@ -347,22 +338,29 @@ def remove_service(module, service_id):
     consul_api = get_consul_api(module)
     service = get_service_by_id_or_name(consul_api, service_id)
     if service:
-        consul_api.agent.service.deregister(service_id, token=module.params["token"])
+        token = module.params["token"]
+        if hasattr(consul.Consul, "Agent"):
+            # Older py-consul clients need the ACL token in the deregistration query.
+            consul_api.http.put(
+                consul.base.CB.bool(),
+                f"/v1/agent/service/deregister/{service_id}",
+                params={"token": token} if token else {},
+            )
+        else:
+            consul_api.agent.service.deregister(service_id, token=token)
         module.exit_json(changed=True, id=service_id)
 
     module.exit_json(changed=False, id=service_id)
 
 
 def get_consul_api(module):
-    consulClient = consul.Consul(
+    return consul.Consul(
         host=module.params["host"],
         port=module.params["port"],
         scheme=module.params["scheme"],
         verify=module.params["validate_certs"],
         token=module.params["token"],
     )
-    consulClient.agent.service = PatchedConsulAgentService(consulClient)
-    return consulClient
 
 
 def get_service_by_id_or_name(consul_api, service_id_or_name):
