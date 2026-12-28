@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - supervisorctl - do not run ``supervisorctl update`` in check mode with ``state=restarted`` (https://github.com/ansible-collections/community.general/pull/13665).
