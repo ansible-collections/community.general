@@ -155,3 +155,76 @@
       - invalid_directory_cronvar_result is failed
       - >-
        "Parent directory '/nonexistent' does not exist for cron_file: '/nonexistent/foo'" == invalid_directory_cronvar_result.msg
+
+- name: Create custom file for insertafter and insertbefore tests
+  ansible.builtin.copy:
+    content: |
+      FIRST=1
+      LAST=2
+    dest: "{{ cron_config_path }}/cronvar_anchor_test"
+    mode: "0644"
+
+- name: Attempt to add cron variable after a missing variable
+  community.general.cronvar:
+    name: NEWVAR
+    value: newvalue
+    insertafter: MISSING
+    cron_file: cronvar_anchor_test
+  register: insertafter_missing_result
+  ignore_errors: true
+
+- name: Attempt to add cron variable before a missing variable
+  community.general.cronvar:
+    name: NEWVAR
+    value: newvalue
+    insertbefore: MISSING
+    cron_file: cronvar_anchor_test
+  register: insertbefore_missing_result
+  ignore_errors: true
+
+- name: Add cron variable after an existing variable
+  community.general.cronvar:
+    name: AFTERVAR
+    value: aftervalue
+    insertafter: FIRST
+    cron_file: cronvar_anchor_test
+  register: insertafter_existing_result
+
+- name: Add cron variable before an existing variable
+  community.general.cronvar:
+    name: BEFOREVAR
+    value: beforevalue
+    insertbefore: LAST
+    cron_file: cronvar_anchor_test
+  register: insertbefore_existing_result
+
+- name: Set already present cron variable with a missing insertafter variable
+  community.general.cronvar:
+    name: AFTERVAR
+    value: aftervalue
+    insertafter: MISSING
+    cron_file: cronvar_anchor_test
+  register: insertafter_present_result
+
+- name: Read custom file for insertafter and insertbefore tests
+  ansible.builtin.slurp:
+    src: "{{ cron_config_path }}/cronvar_anchor_test"
+  register: anchor_file
+
+- name: Assert that insertafter and insertbefore are handled correctly
+  ansible.builtin.assert:
+    that:
+      - insertafter_missing_result is failed
+      - insertafter_missing_result.msg == "Variable named 'MISSING' not found."
+      - insertbefore_missing_result is failed
+      - insertbefore_missing_result.msg == "Variable named 'MISSING' not found."
+      - insertafter_existing_result is changed
+      - insertbefore_existing_result is changed
+      - insertafter_present_result is not changed
+      - (anchor_file.content | ansible.builtin.b64decode).splitlines() == expected_lines
+  vars:
+    expected_lines:
+      - FIRST=1
+      - AFTERVAR=aftervalue
+      - BEFOREVAR=beforevalue
+      - LAST=2
