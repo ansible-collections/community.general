@@ -1,0 +1,66 @@
+# Copyright (c) 2026, Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+---
+anchors:
+  status: &status
+    command: [/testbin/supervisorctl, status]
+    rc: 0
+    out: "app                              RUNNING   pid 34, uptime 0:00:05\n"
+    err: ''
+  update: &update
+    command: [/testbin/supervisorctl, update]
+    environ: {check_rc: true}
+    rc: 0
+    out: ''
+    err: ''
+test_cases:
+  - id: restarted
+    input:
+      name: app
+      state: restarted
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - *update
+        - *status
+        - command: [/testbin/supervisorctl, restart, app]
+          environ: {check_rc: true}
+          rc: 0
+          out: "app: stopped\napp: started\n"
+          err: ''
+  - id: restarted_check_mode
+    input:
+      name: app
+      state: restarted
+    output:
+      changed: true
+    flags:
+      check: true
+    mocks:
+      run_command:
+        - *status
+  - id: restarted_all_check_mode
+    input:
+      name: all
+      state: restarted
+    output:
+      changed: true
+    flags:
+      check: true
+    mocks:
+      run_command:
+        - *status
+  - id: restarted_not_loaded_check_mode
+    input:
+      name: newjob
+      state: restarted
+    output:
+      changed: true
+    flags:
+      check: true
+    mocks:
+      run_command:
+        - *status

@@ -79,6 +79,8 @@ notes:
   - When O(state=present), the module calls C(supervisorctl reread) then C(supervisorctl add) if the program/group does not
     exist.
   - When O(state=restarted), the module calls C(supervisorctl update) then calls C(supervisorctl restart).
+    In check mode neither is run, so the result only reflects the programs that C(supervisord) has already loaded. A
+    program or group that is not loaded yet is reported as changed.
   - When O(state=absent), the module calls C(supervisorctl reread) then C(supervisorctl remove) to remove the target program/group.
     If the program/group is still running, the action fails. If you want to stop the program/group before removing, use O(stop_before_removing=true).
 requirements: ["supervisorctl"]
@@ -293,7 +295,7 @@ def main():
             module.exit_json(changed=True, name=name, state=state, affected=to_take_action_on)
 
     if name == "all" and state in ("started", "stopped", "restarted"):
-        if state == "restarted":
+        if state == "restarted" and not module.check_mode:
             run_supervisorctl("update", check_rc=True)
         processes = get_matched_processes()
         status_filters = {
@@ -315,9 +317,13 @@ def main():
         module.exit_json(changed=True, name=name, state=state, affected=to_act_on)
 
     if state == "restarted":
-        rc, out, err = run_supervisorctl("update", check_rc=True)
+        if not module.check_mode:
+            run_supervisorctl("update", check_rc=True)
         processes = get_matched_processes()
         if len(processes) == 0:
+            # check mode skips the update that could still add it
+            if module.check_mode:
+                module.exit_json(changed=True)
             module.fail_json(name=name, msg="ERROR (no such process)")
 
         take_action_on_processes(processes, _always, "restart", "started")
