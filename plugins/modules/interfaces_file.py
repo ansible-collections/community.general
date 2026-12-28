@@ -358,6 +358,10 @@ def addOptionAfterLine(option, value, iface, lines, last_line_dict, iface_option
                 ln["params"]["method"] = value
         return changed, lines
 
+    if not last_line_dict["line"].endswith("\n"):
+        # the last line of the file may not be terminated
+        last_line_dict["line"] += "\n"
+
     last_line = last_line_dict["line"]
     prefix_start = last_line.find(last_line.split()[0])
     suffix_start = last_line.rfind(last_line.split()[-1]) + len(last_line.split()[-1])
