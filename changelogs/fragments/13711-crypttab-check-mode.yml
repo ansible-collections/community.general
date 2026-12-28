@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - crypttab - do not create the file and its parent directory in check mode (https://github.com/ansible-collections/community.general/pull/13711).
