@@ -1,0 +1,2 @@
+bugfixes:
+  - kernel_blacklist - do not report a change or create an empty blacklist file when ``state=absent`` and the file does not exist (https://github.com/ansible-collections/community.general/pull/13705).
