@@ -140,6 +140,41 @@
     that: >-
       'EMPTY_VAR=""' in result.stdout
 
+- name: Add variable with unquoted spaces and a hash sign
+  community.general.cronvar:
+    name: SPACES_VAR
+    value: "one two  three #four"
+    cron_file: cronvar_test
+  register: spaces_cronvar1
+
+- name: Add variable with unquoted spaces and a hash sign again
+  community.general.cronvar:
+    name: SPACES_VAR
+    value: "one two  three #four"
+    cron_file: cronvar_test
+  register: spaces_cronvar2
+
+- name: Remove spaces from the variable
+  community.general.cronvar:
+    name: SPACES_VAR
+    value: "onetwothree"
+    cron_file: cronvar_test
+  register: spaces_cronvar3
+
+- name: Check value without spaces in custom file
+  ansible.builtin.command: grep -c '^SPACES_VAR=onetwothree$' {{ cron_config_path }}/cronvar_test
+  register: spaces_varcheck
+  changed_when: false
+  failed_when: false
+
+- name: Assert that spaces in values are taken into account
+  ansible.builtin.assert:
+    that:
+      - spaces_cronvar1 is changed
+      - spaces_cronvar2 is not changed
+      - spaces_cronvar3 is changed
+      - spaces_varcheck.stdout == '1'
+
 - name: Attempt to add cron variable to non-existent parent directory
   community.general.cronvar:
     name: NOPARENT_VAR

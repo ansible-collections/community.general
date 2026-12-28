@@ -226,9 +226,9 @@ class CronVar:
         lexer.wordchars = self.wordchars
         varname = lexer.get_token()
         is_env_var = lexer.get_token() == "="
-        value = "".join(lexer)
         if is_env_var:
-            return (varname, value)
+            # cron uses the rest of the line as the value, so it must not be tokenized
+            return (varname, lexer.instream.read().strip())
         raise CronVarError("Not a variable.")
 
     def find_variable(self, name):
