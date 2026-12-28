@@ -120,7 +120,7 @@ def main():
             module.fail_json(msg=f"invalid '{arg_name}': contains white space or is empty", **module.params)
 
     try:
-        crypttab = Crypttab(path)
+        crypttab = Crypttab(path, module.check_mode)
         existing_line = crypttab.match(name)
     except Exception as e:
         module.fail_json(
@@ -162,10 +162,12 @@ def main():
 class Crypttab:
     _lines: list[str]
 
-    def __init__(self, path):
+    def __init__(self, path, check_mode):
         self.path = path
         self._lines = []
         if not os.path.exists(path):
+            if check_mode:
+                return
             if not os.path.exists(os.path.dirname(path)):
                 os.makedirs(os.path.dirname(path))
             open(path, "a").close()
