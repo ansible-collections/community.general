@@ -1,0 +1,98 @@
+# Copyright (c) 2026, Alexei Znamensky <russoz@gmail.com>
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+---
+anchors:
+  environ: &env-def {environ_update: {LANGUAGE: C.UTF-8, LC_ALL: C.UTF-8}, check_rc: false}
+  get_devices: &get-devices
+    command: [/testbin/fwupdmgr, get-devices, --json]
+    environ: *env-def
+    rc: 0
+    out: >-
+      {"Devices": [
+      {"DeviceId": "aaa", "Name": "Webcam", "Guid": ["g1", "shared"]},
+      {"DeviceId": "bbb", "Name": "Dock", "Guid": ["shared"]},
+      {"DeviceId": "ccc", "Name": "CPU"}]}
+    err: ""
+test_cases:
+  - id: all_devices
+    input: {}
+    output:
+      changed: false
+      devices:
+        - {DeviceId: aaa, Name: Webcam, Guid: [g1, shared]}
+        - {DeviceId: bbb, Name: Dock, Guid: [shared]}
+        - {DeviceId: ccc, Name: CPU}
+      updates:
+        - {DeviceId: aaa, Name: Webcam, Version: 1.2.2, Releases: [{Version: 1.2.4}]}
+    mocks:
+      run_command:
+        - *get-devices
+        - command: [/testbin/fwupdmgr, get-updates, --json]
+          environ: *env-def
+          rc: 0
+          out: >-
+            {"Devices": [
+            {"DeviceId": "aaa", "Name": "Webcam", "Version": "1.2.2", "Releases": [{"Version": "1.2.4"}]},
+            {"DeviceId": "bbb", "Name": "Dock", "Version": "1.0"}]}
+          err: ""
+  - id: devices_with_shared_guid
+    input:
+      devices: [shared]
+    output:
+      changed: false
+      devices:
+        - {DeviceId: aaa, Name: Webcam, Guid: [g1, shared]}
+        - {DeviceId: bbb, Name: Dock, Guid: [shared]}
+      updates: []
+    mocks:
+      run_command:
+        - *get-devices
+        - command: [/testbin/fwupdmgr, get-updates, --json, aaa, bbb]
+          environ: *env-def
+          rc: 0
+          out: '{"Devices": []}'
+          err: ""
+  - id: empty_device_list
+    input:
+      devices: []
+    output:
+      changed: false
+      devices: []
+      updates: []
+    mocks:
+      run_command:
+        - *get-devices
+  - id: unknown_device
+    input:
+      devices: [nope]
+    output:
+      failed: true
+      msg: "Device not found: nope"
+    mocks:
+      run_command:
+        - *get-devices
+  - id: command_fails
+    input: {}
+    output:
+      failed: true
+      msg: "fwupdmgr get-devices failed (rc=1): Failed to connect to daemon"
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, get-devices, --json]
+          environ: *env-def
+          rc: 1
+          out: '{"Error": {"Domain": "FwupdError", "Code": 1, "Message": "Failed to connect to daemon"}}'
+          err: ""
+  - id: invalid_output
+    input: {}
+    output:
+      failed: true
+    mocks:
+      run_command:
+        - command: [/testbin/fwupdmgr, get-devices, --json]
+          environ: *env-def
+          rc: 0
+          out: garbage
+          err: ""
