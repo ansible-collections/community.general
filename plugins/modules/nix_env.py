@@ -32,8 +32,12 @@ options:
     description:
       - Desired package state in the current user's profile.
     choices:
-      present: Install the selected package if its base name is missing.
-      latest: Install the build currently selected by the attribute, including when the channel rolls back.
+      present:
+        - Install the selected package if its base name is missing.
+        - If C(tool-1.0) is installed, an attribute selecting C(tool-2.0) keeps the installed version.
+      latest:
+        - Replace an installed package with the same base name when the attribute selects a different build.
+        - This also applies when the channel rolls back to an older build.
       absent: Remove installed builds with the given base name.
     type: str
     default: present
@@ -53,6 +57,7 @@ EXAMPLES = r"""
 RETURN = r"""
 """
 
+import re
 import typing as t
 import xml.etree.ElementTree as ET
 
@@ -84,11 +89,10 @@ def main() -> None:
         module.fail_json(msg="Expected a nonempty package name or attribute path that does not start with a dash.")
     installed = query(["--installed"])
     if state == "absent":
-        paths = [
-            output.attrib["path"] for pkg in installed if pkg.get("pname") == name for output in pkg.findall("output")
-        ]
-        changed = bool(paths)
-        action = ["--uninstall"] + paths
+        changed = any(pkg.get("pname") == name for pkg in installed)
+        # nix-env interprets name selectors as POSIX extended regular expressions.
+        selector = re.sub(r"([.\\^$*+?()\[\]{}|])", r"\\\1", name)
+        action = ["--uninstall", selector]
     else:
         candidates = query(["--available", "--attr", name])
         if len(candidates) != 1 or candidates[0].get("attrPath") != name:

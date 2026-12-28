@@ -1,0 +1,67 @@
+# Copyright (c) 2026, Travis Beale (@travisbeale)
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+---
+anchors:
+  - &empty
+    command: [/testbin/nix-env, --query, --xml, --out-path, --installed]
+    environ: &options {check_rc: true, expand_user_and_vars: false}
+    rc: 0
+    out: '<items/>'
+    err: ''
+  - &installed
+    <<: *empty
+    out: '<items><item pname="gtk+"><output path="/nix/store/old-bin"/></item></items>'
+  - &candidate
+    <<: *empty
+    command: [/testbin/nix-env, --query, --xml, --out-path, --available, --attr, fixture.tool]
+    out: '<items><item pname="gtk+" attrPath="fixture.tool"><output path="/nix/store/new-bin"/></item></items>'
+  - &current
+    <<: *empty
+    out: '<items><item pname="gtk+"><output path="/nix/store/new-bin"/></item></items>'
+  - &install
+    <<: *empty
+    command: [/testbin/nix-env, --install, --attr, fixture.tool]
+    out: ''
+  - &remove
+    <<: *empty
+    command: [/testbin/nix-env, --uninstall, 'gtk\+']
+    out: ''
+
+test_cases:
+  - id: install
+    input: {name: fixture.tool, state: present}
+    output: {changed: true}
+    mocks:
+      run_command: [*empty, *candidate, *install]
+  - id: keep_installed_version
+    input: {name: fixture.tool, state: present}
+    output: {changed: false}
+    mocks:
+      run_command: [*installed, *candidate]
+  - id: upgrade
+    input: {name: fixture.tool, state: latest}
+    output: {changed: true}
+    mocks:
+      run_command: [*installed, *candidate, *install]
+  - id: keep_current_build
+    input: {name: fixture.tool, state: latest}
+    output: {changed: false}
+    mocks:
+      run_command: [*current, *candidate]
+  - id: remove
+    input: {name: gtk+, state: absent}
+    output: {changed: true}
+    mocks:
+      run_command: [*installed, *remove]
+  - id: already_absent
+    input: {name: gtk+, state: absent}
+    output: {changed: false}
+    mocks:
+      run_command: [*empty]
+  - id: preview_removal
+    input: {name: gtk+, state: absent}
+    flags: {check: true}
+    output: {changed: true}
+    mocks:
+      run_command: [*installed]

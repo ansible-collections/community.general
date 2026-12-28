@@ -62,7 +62,15 @@
               system = builtins.currentSystem;
               builder = "/bin/sh";
               args = [ "-c" "/bin/mkdir -p $out/bin $doc/share/doc && echo 1 > $out/bin/sample" ];
-          }; }
+            };
+            sampleBin = derivation {
+              name = "cg-nix-package+-1.0";
+              outputs = [ "out" "bin" ];
+              system = builtins.currentSystem;
+              builder = "/bin/sh";
+              args = [ "-c" "/bin/mkdir -p $out $bin/bin && echo bin > $bin/bin/sample-bin" ];
+            } // { meta.outputsToInstall = [ "bin" ]; };
+          }
 
     - name: Preview channel subscription
       community.general.nix_channel:
@@ -177,6 +185,42 @@
         state: latest
       register: repeat_upgrade
 
+    - name: Install the package that selects only its secondary output
+      community.general.nix_env:
+        name: fixture.sampleBin
+
+    - name: Read the profile before removal
+      ansible.builtin.command: nix-env --query --installed
+      changed_when: false
+      register: profile_before
+
+    - name: Remove the package with a literal plus in its name
+      community.general.nix_env:
+        name: cg-nix-package+
+        state: absent
+      register: remove_bin
+
+    - name: Read the profile after removal
+      ansible.builtin.command: nix-env --query --installed
+      changed_when: false
+      register: profile_after
+
+    - name: Repeat removal of the secondary output
+      community.general.nix_env:
+        name: cg-nix-package+
+        state: absent
+      register: repeat_remove_bin
+
+    - name: Verify exact removal from the profile
+      ansible.builtin.assert:
+        that:
+          - "'cg-nix-package+-1.0' in profile_before.stdout_lines"
+          - "'cg-nix-package+-1.0' not in profile_after.stdout_lines"
+          - "'cg-nix-package-2.0' in profile_after.stdout_lines"
+          - remove_bin is changed
+          - not (remove_bin.warnings | default([]))
+          - repeat_remove_bin is not changed
+
     - name: Remove package
       community.general.nix_env:
         name: cg-nix-package
@@ -239,6 +283,7 @@
           - preview_upgrade is changed
           - upgrade_package is changed
           - repeat_upgrade is not changed
+          - not (remove_package.warnings | default([]))
           - remove_package is changed
           - repeat_remove is not changed
           - remove_channel is changed

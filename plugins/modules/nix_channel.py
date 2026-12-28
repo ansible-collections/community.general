@@ -47,6 +47,7 @@ options:
   update:
     description:
       - Set to V(true) to refresh the selected channels after managing subscriptions. By default no refresh is performed.
+      - Before refreshing by name, fetch all subscribed channels once with O(update=true) and omit O(name) and O(url).
     type: bool
 """
 
@@ -57,7 +58,7 @@ EXAMPLES = r"""
     url: https://nixos.org/channels/nixpkgs-unstable
     update: true
 
-- name: Refresh all subscribed channels
+- name: Fetch all subscribed channels before refreshing individual channels by name
   community.general.nix_channel:
     update: true
 """
