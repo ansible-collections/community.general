@@ -106,8 +106,10 @@ class Modprobe:
         self.changed = False
 
         self.re_find_module = re.compile(rf"^ *{self.name} *(?:[#;].*)?\n?\Z")
-        self.re_find_params = re.compile(rf"^options {self.name} \w+=\S+ *(?:[#;].*)?\n?\Z")
-        self.re_get_params_and_values = re.compile(rf"^options {self.name} (\w+=\S+) *(?:[#;].*)?\n?\Z")
+        param = r"\w+(?:=\S+)?"
+        params = rf"{param}(?: +{param})*"
+        self.re_find_params = re.compile(rf"^options {self.name} {params} *(?:[#;].*)?\n?\Z")
+        self.re_get_params_and_values = re.compile(rf"^options {self.name} ({params}) *(?:[#;].*)?\n?\Z")
 
     def load_module(self):
         command = [self.modprobe_bin]
@@ -154,7 +156,7 @@ class Modprobe:
                 for line in file:
                     match = self.re_get_params_and_values.match(line)
                     if match:
-                        params.add(match.group(1))
+                        params.update(match.group(1).split())
 
         return params
 
