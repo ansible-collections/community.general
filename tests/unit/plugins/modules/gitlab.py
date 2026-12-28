@@ -54,6 +54,18 @@ USER API
 """
 
 
+@urlmatch(scheme="http", netloc="localhost", path="/api/v4/users", method="get", query="username=[A-Za-z0-9_]+")
+def resp_search_user(url, request):
+    headers = {"content-type": "application/json"}
+    content = (
+        '[{"id": 1, "username": "john_smith", "name": "John Smith", "state": "active",'
+        '"avatar_url": "http://localhost:3000/uploads/user/avatar/1/cd8.jpeg",'
+        '"web_url": "http://localhost:3000/john_smith"}]'
+    )
+    content = content.encode("utf-8")
+    return response(200, content, headers, None, 5, request)
+
+
 @urlmatch(scheme="http", netloc="localhost", path="/api/v4/users", method="get")
 def resp_find_user(url, request):
     headers = {"content-type": "application/json"}
@@ -833,6 +845,47 @@ def resp_revoke_project_access_tokens(url, request):
     headers = {"content-type": "application/json"}
     content = ""
     content = content.encode("utf-8")
+    return response(204, content, headers, None, 5, request)
+
+
+"""
+PERSONAL ACCESS TOKEN API
+"""
+
+
+@urlmatch(
+    scheme="http", netloc="localhost", path=r"/api/v4/personal_access_tokens", method="get", query="user_id=[0-9]+"
+)
+def resp_list_user_access_tokens(url, request):
+    headers = {"content-type": "application/json"}
+    content = (
+        '[{"id":4354,"name":"token-1","revoked":false,"created_at":"2026-12-21T05:35:19.383Z","description":"","scopes":["api"],'
+        '"user_id":1,"last_used_at":"2026-12-21T06:02:10.384Z","last_used_ips":[],"active":true,"granular":false,"expires_at":"2027-01-31"},'
+        '{"id":4104,"name":"token-2","revoked":false,"created_at":"2026-12-02T11:10:50.019Z","description":"","scopes":["api"],'
+        '"user_id":1,"last_used_at":"2026-12-08T05:56:28.372Z","last_used_ips":[],"active":true,"granular":false,"expires_at":"2027-01-31"},'
+        '{"id": 4231,"name": "token-3","revoked": true,"created_at": "2026-12-15T06:23:25.378Z","description": null,"scopes": ["api"],'
+        '"user_id": 1,"last_used_at": null,"last_used_ips": [],"active": false,"granular": false,"expires_at": "2027-01-31"}]'
+    )
+    content = content.encode("utf-8")
+    return response(200, content, headers, None, 5, request)
+
+
+@urlmatch(scheme="http", netloc="localhost", path="/api/v4/users/1/personal_access_tokens", method="post")
+def resp_create_user_access_tokens(url, request):
+    headers = {"content-type": "application/json"}
+    content = (
+        '{"id":4365,"name":"token-4","revoked":false,"created_at":"2026-12-21T07:59:32.392Z","description":"",'
+        '"scopes":["api"],"user_id":1,"last_used_at":null,"last_used_ips":[],"active":true,"granular":false,'
+        '"expires_at":"2027-01-20","token":"glpat-myrandomtoken.00.randomtoken"}'
+    )
+    content = content.encode("utf-8")
+    return response(201, content, headers, None, 5, request)
+
+
+@urlmatch(scheme="http", netloc="localhost", path="/api/v4/personal_access_tokens/[0-9]+", method="delete")
+def resp_revoke_user_access_tokens(url, request):
+    headers = {"content-type": "application/json"}
+    content = ""
     return response(204, content, headers, None, 5, request)
 
 
