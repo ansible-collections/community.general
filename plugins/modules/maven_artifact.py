@@ -301,6 +301,8 @@ def _parse_maven_version(version):
         if token.end() < len(version) and version[token.end()].isdigit():
             text = {"a": "alpha", "b": "beta", "m": "milestone"}.get(text, text)
         text = _MAVEN_QUALIFIER_ALIASES.get(text, text)
+        while items and items[-1] == ("n", 0):
+            items.pop()
         if text in _MAVEN_QUALIFIERS:
             items.append(("q", _MAVEN_QUALIFIERS.index(text), ""))
         else:
