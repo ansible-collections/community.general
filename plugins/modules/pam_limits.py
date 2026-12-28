@@ -297,7 +297,7 @@ def main():
                 nf.write(line)
                 continue
 
-            if line_type not in ["nice", "priority"]:
+            if line_item not in ["nice", "priority"]:
                 actual_value_unlimited = actual_value in ["unlimited", "infinity", "-1"]
                 value_unlimited = value in ["unlimited", "infinity", "-1"]
             else:
