@@ -41,7 +41,7 @@ options:
     type: str
   user:
     description:
-      - Token owner's Username.
+      - Token owner's username.
     required: true
     type: str
   scopes:
@@ -50,7 +50,6 @@ options:
       - Required when O(state=present).
     type: list
     elements: str
-    aliases: ["scope"]
     choices:
       - read_service_ping
       - read_user
@@ -206,7 +205,6 @@ def main():
             user=dict(type="str", required=True),
             scopes=dict(
                 type="list",
-                aliases=["scope"],
                 elements="str",
                 choices=[
                     "read_service_ping",
