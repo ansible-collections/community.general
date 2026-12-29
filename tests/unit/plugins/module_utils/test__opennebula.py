@@ -8,7 +8,8 @@ import textwrap
 
 import pytest
 
-from ansible_collections.community.general.plugins.module_utils._opennebula import flatten, render
+from ansible_collections.community.general.plugins.module_utils import _opennebula
+from ansible_collections.community.general.plugins.module_utils._opennebula import OpenNebulaModule, flatten, render
 
 FLATTEN_VALID = [
     ([[[1]], [2], 3], False, [1, 2, 3]),
@@ -73,3 +74,44 @@ def test_flatten(to_flatten, extract, expected_result):
 def test_render(to_render, expected_result):
     result = render(to_render)
     assert result == expected_result, repr(result)
+
+
+class NewOneServer:
+    def __init__(self, uri, session, timeout=None, https_verify=True, **options):
+        self.https_verify = https_verify
+        self.options = options
+
+
+class OldOneServer:
+    def __init__(self, uri, session, timeout=None, **options):
+        self.options = options
+
+
+def create_one_client(mocker, monkeypatch, server_class, validate_certs):
+    monkeypatch.delenv("PYTHONHTTPSVERIFY", raising=False)
+    monkeypatch.setattr(_opennebula, "HAS_PYONE", True)
+    monkeypatch.setattr(_opennebula, "OneServer", server_class, raising=False)
+    module = OpenNebulaModule.__new__(OpenNebulaModule)
+    module.module = mocker.Mock(
+        params=dict(
+            api_url="https://localhost/RPC2",
+            api_username="user",
+            api_password="password",
+            validate_certs=validate_certs,
+            wait_timeout=300,
+        )
+    )
+    return module.create_one_client()
+
+
+@pytest.mark.parametrize("validate_certs", [True, False])
+def test_validate_certs(mocker, monkeypatch, validate_certs):
+    client = create_one_client(mocker, monkeypatch, NewOneServer, validate_certs)
+    assert client.https_verify is validate_certs
+    assert client.options == {}
+
+
+@pytest.mark.parametrize("validate_certs", [True, False])
+def test_validate_certs_old_pyone(mocker, monkeypatch, validate_certs):
+    client = create_one_client(mocker, monkeypatch, OldOneServer, validate_certs)
+    assert ("context" in client.options) is not validate_certs
