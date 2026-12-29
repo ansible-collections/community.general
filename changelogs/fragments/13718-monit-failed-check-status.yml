@@ -1,0 +1,2 @@
+bugfixes:
+  - monit - no longer treat a service with a failed check as stopped or unmonitored (https://github.com/ansible-collections/community.general/pull/13718).
