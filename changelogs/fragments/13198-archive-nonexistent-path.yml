@@ -1,2 +1,2 @@
-bugfixes:
-  - archive - fail when an explicit source path does not exist (https://github.com/ansible-collections/community.general/issues/9018, https://github.com/ansible-collections/community.general/pull/13198).
+minor_changes:
+  - archive - add the ``fail_on_missing`` option to fail when no source paths exist and the destination is absent (https://github.com/ansible-collections/community.general/pull/13198).

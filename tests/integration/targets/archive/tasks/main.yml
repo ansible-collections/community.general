@@ -49,6 +49,7 @@
     path: "{{ remote_tmp_dir }}/dne.txt"
     dest: "{{ remote_tmp_dir }}/archive_dne.tar"
     format: tar
+    fail_on_missing: true
   register: archive_dne
   ignore_errors: true
 
