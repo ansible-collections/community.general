@@ -11,7 +11,10 @@ module: netcup_dns
 notes: []
 short_description: Manage Netcup DNS records
 description:
-  - Manages DNS records using the Netcup API, see the docs U(https://ccp.netcup.net/run/webservice/servers/endpoint.php).
+  - Manages DNS records using the Netcup API, see the docs U(https://www.netcup.com/en/helpcenter/documentation/domain/netcup-api).
+  - The API only manages CloudDNS domains. For all others, specify O(customer_id) and O(api_password) to use the deprecated
+    legacy API, see the docs U(https://ccp.netcup.net/run/webservice/servers/endpoint.php).
+  - Do not use the legacy API for CloudDNS domains. It may report success without changing the zone.
 extends_documentation_fragment:
   - community.general._attributes
 attributes:
@@ -24,17 +27,18 @@ options:
   api_key:
     description:
       - API key for authentication, must be obtained using the netcup CCP (U(https://ccp.netcup.net)).
+      - The legacy API needs its own key.
     required: true
     type: str
   api_password:
     description:
-      - API password for authentication, must be obtained using the netcup CCP (U(https://ccp.netcup.net)).
-    required: true
+      - API password for the legacy API, must be obtained using the netcup CCP (U(https://ccp.netcup.net)).
+      - Required together with O(customer_id). Always required before community.general 14.2.0.
     type: str
   customer_id:
     description:
-      - Netcup customer ID.
-    required: true
+      - Netcup customer ID for the legacy API.
+      - Required together with O(api_password). Always required before community.general 14.2.0.
     type: int
   domain:
     description:
@@ -85,11 +89,20 @@ options:
     version_added: 5.7.0
 requirements:
   - "nc-dnsapi >= 0.1.3"
+  - "nc-dnsapi >= 1.0.0 for CloudDNS domains"
 author: "Nicolai Buchwitz (@nbuchwitz)"
 """
 
 EXAMPLES = r"""
-- name: Create a record of type A
+- name: Create a record of type A for a CloudDNS domain
+  community.general.netcup_dns:
+    api_key: "..."
+    domain: "example.com"
+    name: "mail"
+    type: "A"
+    value: "127.0.0.1"
+
+- name: Create a record of type A with the legacy API
   community.general.netcup_dns:
     api_key: "..."
     api_password: "..."
@@ -180,10 +193,10 @@ records:
       type: int
       sample: 0
     id:
-      description: Internal ID of the record.
+      description: Internal ID of the record, a UUID for CloudDNS domains.
       returned: success
-      type: int
-      sample: 12345
+      type: str
+      sample: "12345"
 """
 
 import traceback
@@ -205,8 +218,8 @@ def main():
     module = AnsibleModule(
         argument_spec=dict(
             api_key=dict(required=True, no_log=True),
-            api_password=dict(required=True, no_log=True),
-            customer_id=dict(required=True, type="int"),
+            api_password=dict(no_log=True),
+            customer_id=dict(type="int"),
             domain=dict(required=True),
             record=dict(default="@", aliases=["name"]),
             type=dict(
@@ -233,11 +246,16 @@ def main():
             state=dict(choices=["present", "absent"], default="present"),
             timeout=dict(type="int", default=5),
         ),
+        required_together=[("customer_id", "api_password")],
         supports_check_mode=True,
     )
 
     if not HAS_NCDNSAPI:
         module.fail_json(msg=missing_required_lib("nc-dnsapi"), exception=NCDNSAPI_IMP_ERR)
+
+    use_legacy_api = module.params["customer_id"] is not None
+    if not use_legacy_api and not hasattr(nc_dnsapi, "CloudDNSClient"):
+        module.fail_json(msg=missing_required_lib("nc-dnsapi >= 1.0.0", reason="for CloudDNS domains"))
 
     api_key = module.params["api_key"]
     api_password = module.params["api_password"]
@@ -261,9 +279,18 @@ def main():
 
     all_records = []
     try:
-        with nc_dnsapi.Client(customer_id, api_key, api_password, timeout) as api:
+        if use_legacy_api:
+            client = nc_dnsapi.Client(customer_id, api_key, api_password, timeout)
+        else:
+            client = nc_dnsapi.CloudDNSClient(api_key, timeout)
+
+        with client as api:
             all_records = api.dns_records(domain)
             record = DNSRecord(record, record_type, value, priority=priority)
+            if not use_legacy_api:
+                # Ignore a trailing dot in the value. IDs may differ between requests.
+                record = api.dns_record(domain, record) or record
+                record.id = None
 
             if diff_mode:
                 diff_after = all_records.copy()
