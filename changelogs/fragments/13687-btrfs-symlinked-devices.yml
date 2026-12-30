@@ -1,0 +1,3 @@
+bugfixes:
+  - btrfs_info - fix missing mountpoints and subvolumes for filesystems on symlinked devices (https://github.com/ansible-collections/community.general/issues/10161, https://github.com/ansible-collections/community.general/pull/13687).
+  - btrfs_subvolume - fix failure to find or use filesystems on symlinked devices (https://github.com/ansible-collections/community.general/issues/10161, https://github.com/ansible-collections/community.general/pull/13687).
