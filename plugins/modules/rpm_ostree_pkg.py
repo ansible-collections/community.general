@@ -95,7 +95,10 @@ cmd:
   type: str
   sample: 'rpm-ostree uninstall --allow-inactive --idempotent --unchanged-exit-77 nfs-utils'
 needs_reboot:
-  description: Determine if machine needs a reboot to apply current changes.
+  description:
+    - Whether a reboot is needed to apply the changes made by this task.
+    - This is V(false) when the task makes no changes, even if changes made earlier are still waiting for a reboot.
+      Use M(community.general.rpm_ostree_info) to determine whether the system has a pending deployment.
   returned: success
   type: bool
   sample: true
