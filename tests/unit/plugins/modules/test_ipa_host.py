@@ -115,6 +115,29 @@ def test_present_check_mode_changes_nothing(capfd, post_json):
     assert called_methods(post_json) == ["host_find", "host_show"]
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param({"ns_host_location": ""}, id="empty-string-absent-attribute"),
+        pytest.param({"mac_address": ["08:00:27:e3:b1:2d"]}, id="lower-case-mac-address"),
+    ],
+)
+def test_present_equivalent_values_unchanged(capfd, post_json, args):
+    existing_host = ipa_host_entry(macaddress=["08:00:27:E3:B1:2D"])
+    result = run_module(capfd, post_json, args, existing_host)
+
+    assert result["changed"] is False
+    assert called_methods(post_json) == ["host_find", "host_show"]
+
+
+def test_present_empty_string_clears_attribute(capfd, post_json):
+    result = run_module(capfd, post_json, {"ns_host_location": ""}, ipa_host_entry(nshostlocation=["Lab"]))
+
+    assert result["changed"] is True
+    mod_calls = [c.kwargs["item"] for c in post_json.call_args_list if c.kwargs["method"] == "host_mod"]
+    assert mod_calls == [{"nshostlocation": "", "usercertificate": []}]
+
+
 def test_host_show_requests_all_attributes(capfd, post_json):
     run_module(capfd, post_json, {}, ipa_host_entry())
 

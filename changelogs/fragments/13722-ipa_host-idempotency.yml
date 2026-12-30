@@ -1,0 +1,2 @@
+bugfixes:
+  - ipa_host - fix failure on unchanged hosts when an option is an empty string or a MAC address is in lower case (https://github.com/ansible-collections/community.general/issues/5891, https://github.com/ansible-collections/community.general/pull/13722).
