@@ -84,6 +84,9 @@ class NewOneServer:
 
 class OldOneServer:
     def __init__(self, uri, session, timeout=None, **options):
+        if "https_verify" in options:
+            # xmlrpc.client.ServerProxy rejects options it does not know
+            raise TypeError("got an unexpected keyword argument 'https_verify'")
         self.options = options
 
 

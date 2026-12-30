@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import inspect
 import ssl
 import time
 from os import environ
@@ -148,10 +147,11 @@ class OpenNebulaModule:
         session = f"{username}:{password}"
 
         if not self.module.params["validate_certs"] and "PYTHONHTTPSVERIFY" not in environ:
-            # pyone 6.4.2 and later use https_verify instead of the context
-            if "https_verify" in inspect.signature(OneServer).parameters:
+            try:
                 return OneServer(url, session=session, https_verify=False)
-            return OneServer(url, session=session, context=no_ssl_validation_context)
+            except TypeError:
+                # pyone before 6.4.2 does not know https_verify
+                return OneServer(url, session=session, context=no_ssl_validation_context)
         else:
             return OneServer(url, session)
 
