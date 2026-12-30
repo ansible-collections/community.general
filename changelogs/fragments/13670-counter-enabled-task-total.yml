@@ -1,0 +1,2 @@
+bugfixes:
+  - counter_enabled callback plugin - count all tasks of the play in the task total, including tasks from imported and included files (https://github.com/ansible-collections/community.general/issues/4053, https://github.com/ansible-collections/community.general/pull/13670).
