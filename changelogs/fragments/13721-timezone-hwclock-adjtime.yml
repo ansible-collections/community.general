@@ -1,0 +1,4 @@
+bugfixes:
+  - timezone - fix setting ``hwclock`` to ``local`` when ``/etc/adjtime`` does not specify the clock mode
+    (https://github.com/ansible-collections/community.general/issues/10135,
+    https://github.com/ansible-collections/community.general/pull/13721).
