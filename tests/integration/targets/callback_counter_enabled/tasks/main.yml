@@ -132,30 +132,54 @@
           - "PLAY RECAP *********************************************************************"
           - "testhost                   : ok=2    changed=0    unreachable=0    failed=0    rescued=0    ignored=0   "
 
-- name: Test the task total with included tasks
+- name: Test the task total with included, imported, and role tasks
   block:
-    - name: Create temporary tasks file
+    - name: Create temporary directory
       ansible.builtin.tempfile:
-        suffix: .yml
-      register: included_tasks_file
+        state: directory
+      register: counter_tmp_dir
 
-    - name: Set temporary tasks file content
+    - name: Create role tasks directory
+      ansible.builtin.file:
+        path: "{{ counter_tmp_dir.path }}/roles/counter_role/tasks"
+        state: directory
+
+    - name: Create tasks files
       ansible.builtin.copy:
-        dest: "{{ included_tasks_file.path }}"
-        content: |
-          - name: First included task
-            ansible.builtin.set_fact:
-              counter_test: first
-          - name: Second included task
-            ansible.builtin.set_fact:
-              counter_test: second
+        dest: "{{ counter_tmp_dir.path }}/{{ item.path }}"
+        content: "{{ item.content }}"
+      loop:
+        - path: two_tasks.yml
+          content: |
+            - name: First included task
+              ansible.builtin.set_fact:
+                counter_test: first
+            - name: Second included task
+              ansible.builtin.set_fact:
+                counter_test: second
+        - path: tagged_tasks.yml
+          content: |
+            - name: Tagged included task
+              ansible.builtin.set_fact:
+                counter_test: tagged
+              tags: counted
+            - name: Untagged included task
+              ansible.builtin.set_fact:
+                counter_test: untagged
+        - path: roles/counter_role/tasks/main.yml
+          content: |
+            - name: Role task
+              ansible.builtin.set_fact:
+                counter_test: role
+      loop_control:
+        label: "{{ item.path }}"
 
-    - name: Run tests with included tasks
+    - name: Run tests with included, imported, and role tasks
       ansible.builtin.include_role:
         name: callback
       vars:
         tests:
-          - name: Task total grows with the task counter for included tasks (regression for issue 4053)
+          - name: Task total grows by the number of included tasks (regression for issue 4053)
             environment:
               ANSIBLE_NOCOLOR: 'true'
               ANSIBLE_FORCE_COLOR: 'false'
@@ -164,25 +188,159 @@
               - hosts: testhost
                 gather_facts: false
                 tasks:
+                  - name: Task one
+                    ansible.builtin.set_fact:
+                      counter_test: one
                   - name: Include tasks
-                    ansible.builtin.include_tasks: "{{ included_tasks_file.path }}"
+                    ansible.builtin.include_tasks: "{{ counter_tmp_dir.path }}/two_tasks.yml"
+                  - name: Task two
+                    ansible.builtin.set_fact:
+                      counter_test: two
+                  - name: Include tasks again
+                    ansible.builtin.include_tasks: "{{ counter_tmp_dir.path }}/two_tasks.yml"
+                  - name: Task three
+                    ansible.builtin.set_fact:
+                      counter_test: three
             expected_output:
               - ""
               - "PLAY [testhost] ****************************************************************"
               - ""
-              - "TASK 1/1 [Include tasks] *******************************************************"
-              - ""
-              - "TASK 2/2 [First included task] *************************************************"
+              - "TASK 1/5 [Task one] ************************************************************"
               - "ok: 1/1 [testhost]"
               - ""
-              - "TASK 3/3 [Second included task] ************************************************"
+              - "TASK 2/5 [Include tasks] *******************************************************"
+              - ""
+              - "TASK 3/7 [First included task] *************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 4/7 [Second included task] ************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 5/7 [Task two] ************************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 6/7 [Include tasks again] *************************************************"
+              - ""
+              - "TASK 7/9 [First included task] *************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 8/9 [Second included task] ************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 9/9 [Task three] **********************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "PLAY RECAP *********************************************************************"
+              - "testhost                   : ok=9    changed=0    unreachable=0    failed=0    rescued=0    ignored=0   "
+
+          - name: Task total counts facts gathering, all play sections, roles, and imported tasks (regression for issue 4053)
+            environment:
+              ANSIBLE_NOCOLOR: 'true'
+              ANSIBLE_FORCE_COLOR: 'false'
+              ANSIBLE_STDOUT_CALLBACK: community.general.counter_enabled
+              ANSIBLE_PYTHON_INTERPRETER: "{{ ansible_python_interpreter }}"
+              ANSIBLE_ROLES_PATH: "{{ counter_tmp_dir.path }}/roles"
+            playbook: |
+              - hosts: testhost
+                gather_facts: true
+                pre_tasks:
+                  - name: Pre task
+                    ansible.builtin.set_fact:
+                      counter_test: pre
+                roles:
+                  - counter_role
+                tasks:
+                  - name: Import tasks
+                    ansible.builtin.import_tasks: "{{ counter_tmp_dir.path }}/two_tasks.yml"
+                  - name: Block
+                    block:
+                      - name: Block task
+                        ansible.builtin.set_fact:
+                          counter_test: block
+                    rescue:
+                      - name: Rescue task
+                        ansible.builtin.set_fact:
+                          counter_test: rescue
+                    always:
+                      - name: Always task
+                        ansible.builtin.set_fact:
+                          counter_test: always
+                  - name: Flush handlers
+                    ansible.builtin.meta: flush_handlers
+                post_tasks:
+                  - name: Post task
+                    ansible.builtin.set_fact:
+                      counter_test: post
+            expected_output:
+              - ""
+              - "PLAY [testhost] ****************************************************************"
+              - ""
+              - "TASK 1/9 [Gathering Facts] *****************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 2/9 [Pre task] ************************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 3/9 [counter_role : Role task] ********************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 4/9 [First included task] *************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 5/9 [Second included task] ************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 6/9 [Block task] **********************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 7/9 [Always task] *********************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 8/9 [Flush handlers] ******************************************************"
+              - ""
+              - "TASK 9/9 [Post task] ***********************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "PLAY RECAP *********************************************************************"
+              - "testhost                   : ok=8    changed=0    unreachable=0    failed=0    rescued=0    ignored=0   "
+
+          - name: Task total only counts the tasks selected by tags (regression for issue 4053)
+            environment:
+              ANSIBLE_NOCOLOR: 'true'
+              ANSIBLE_FORCE_COLOR: 'false'
+              ANSIBLE_STDOUT_CALLBACK: community.general.counter_enabled
+            extra_cli_arguments: --tags counted
+            playbook: |
+              - hosts: testhost
+                gather_facts: false
+                tasks:
+                  - name: Tagged task
+                    ansible.builtin.set_fact:
+                      counter_test: tagged
+                    tags: counted
+                  - name: Untagged task
+                    ansible.builtin.set_fact:
+                      counter_test: untagged
+                  - name: Include tagged tasks
+                    ansible.builtin.include_tasks: "{{ counter_tmp_dir.path }}/tagged_tasks.yml"
+                    tags: counted
+            expected_output:
+              - ""
+              - "PLAY [testhost] ****************************************************************"
+              - ""
+              - "TASK 1/2 [Tagged task] *********************************************************"
+              - "ok: 1/1 [testhost]"
+              - ""
+              - "TASK 2/2 [Include tagged tasks] ************************************************"
+              - ""
+              - "TASK 3/3 [Tagged included task] ************************************************"
               - "ok: 1/1 [testhost]"
               - ""
               - "PLAY RECAP *********************************************************************"
               - "testhost                   : ok=3    changed=0    unreachable=0    failed=0    rescued=0    ignored=0   "
 
   always:
-    - name: Remove temporary tasks file
+    - name: Remove temporary directory
       ansible.builtin.file:
-        path: "{{ included_tasks_file.path }}"
+        path: "{{ counter_tmp_dir.path }}"
         state: absent
