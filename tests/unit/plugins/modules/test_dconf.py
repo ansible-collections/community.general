@@ -44,7 +44,7 @@ def test_gvariant_equality(mocker, v1, v2, expected, fallback_expected):
     assert DconfPreference.variants_are_equal(v1, v2) is fallback_expected
 
 
-FIND_INTERPRETER_CASES = (
+FIND_INTERPRETER_CASES: tuple[tuple[dict[str, set[str]], str | None], ...] = (
     ({"/usr/bin/python3": {"gi.repository.GLib", "psutil"}}, "/usr/bin/python3"),
     (
         {"/usr/bin/python3": {"gi.repository.GLib"}, "/usr/bin/python": {"gi.repository.GLib", "psutil"}},
