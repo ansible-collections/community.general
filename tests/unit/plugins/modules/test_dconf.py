@@ -42,3 +42,45 @@ def test_gvariant_equality(mocker, v1, v2, expected, fallback_expected):
     mocker.patch.object(dconf, "Variant", None)
     mocker.patch.object(dconf, "GError", AttributeError)
     assert DconfPreference.variants_are_equal(v1, v2) is fallback_expected
+
+
+FIND_INTERPRETER_CASES: tuple[tuple[dict[str, set[str]], str | None], ...] = (
+    ({"/usr/bin/python3": {"gi.repository.GLib", "psutil"}}, "/usr/bin/python3"),
+    (
+        {"/usr/bin/python3": {"gi.repository.GLib"}, "/usr/bin/python": {"gi.repository.GLib", "psutil"}},
+        "/usr/bin/python",
+    ),
+    ({"/usr/bin/python3": {"gi.repository.GLib"}, "/usr/bin/python": {"psutil"}}, None),
+    ({}, None),
+)
+
+
+def find_first(available, interpreters, names):
+    return next((i for i in interpreters if set(names) <= available.get(i, set())), None)
+
+
+@pytest.mark.parametrize("available,expected", FIND_INTERPRETER_CASES)
+def test_find_interpreter_module_names(mocker, available, expected):
+    # ansible-core 2.21+
+    def probe(interpreters, module_name=None, *, module_names=None):
+        return find_first(available, interpreters, module_names)
+
+    mock_probe = mocker.patch.object(dconf, "probe_interpreters_for_module", side_effect=probe)
+    result = dconf.find_interpreter(
+        ["/usr/bin/python3", "/usr/bin/python"], module_names=["gi.repository.GLib", "psutil"]
+    )
+    assert result == expected
+    assert mock_probe.call_count == 1
+
+
+@pytest.mark.parametrize("available,expected", FIND_INTERPRETER_CASES)
+def test_find_interpreter_single_module_name(mocker, available, expected):
+    # ansible-core before 2.21
+    def probe(interpreters, module_name):
+        return find_first(available, interpreters, [module_name])
+
+    mocker.patch.object(dconf, "probe_interpreters_for_module", side_effect=probe)
+    result = dconf.find_interpreter(
+        ["/usr/bin/python3", "/usr/bin/python"], module_names=["gi.repository.GLib", "psutil"]
+    )
+    assert result == expected

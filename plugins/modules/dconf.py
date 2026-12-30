@@ -415,6 +415,17 @@ class DconfPreference:
         return True
 
 
+def find_interpreter(interpreters: list[str], *, module_names: list[str]) -> str | None:
+    try:
+        return probe_interpreters_for_module(interpreters, module_names=module_names)
+    except TypeError:
+        pass  # The module_names parameter is only available for ansible-core 2.21+.
+    for interpreter in interpreters:
+        if all(probe_interpreters_for_module([interpreter], name) for name in module_names):
+            return interpreter
+    return None
+
+
 def main():
     # Setup the Ansible module
     module = AnsibleModule(
@@ -445,7 +456,9 @@ def main():
 
         interpreters = ["/usr/bin/python3", "/usr/bin/python"]
 
-        interpreter = probe_interpreters_for_module(interpreters, glib_module_name)
+        interpreter = find_interpreter(
+            interpreters, module_names=[glib_module_name, "psutil", "ansible.module_utils.basic"]
+        )
 
         if interpreter:
             # Found the Python bindings; respawn this module under the
