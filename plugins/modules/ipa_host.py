@@ -261,6 +261,14 @@ def get_host_diff(client, ipa_host, module_host):
         if key in module_host:
             del module_host[key]
 
+    # IPA does not store empty attributes, so an empty string matches an absent attribute
+    for key in [key for key, value in module_host.items() if value == "" and key not in ipa_host]:
+        del module_host[key]
+
+    # IPA stores MAC addresses in upper case
+    if "macaddress" in module_host:
+        module_host["macaddress"] = [mac.upper() for mac in module_host["macaddress"]]
+
     return client.get_diff(ipa_data=ipa_host, module_data=module_host)
 
 
