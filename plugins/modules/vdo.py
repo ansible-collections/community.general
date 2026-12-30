@@ -14,6 +14,14 @@ module: vdo
 
 short_description: Module to control VDO
 
+deprecated:
+  removed_in: 16.0.0
+  why: >-
+    The module relies on the standalone C(vdo) manager command, which has been removed from VDO and is no longer available
+    in current distributions such as RHEL 9 and later, where VDO is managed through LVM.
+  alternative: >-
+    Manage VDO volumes through LVM, for example with C(lvcreate --type vdo).
+
 
 description:
   - This module controls the VDO dedupe and compression device.
