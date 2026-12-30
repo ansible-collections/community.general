@@ -1,0 +1,2 @@
+bugfixes:
+  - lvol - fix repeated sizing of two-image RAID1 volumes that fill the volume group and preserve activation state in check mode (https://github.com/ansible-collections/community.general/issues/8352, https://github.com/ansible-collections/community.general/pull/13723).
