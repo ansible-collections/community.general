@@ -1,0 +1,2 @@
+bugfixes:
+  - dconf - do not switch to a system Python interpreter that cannot import ``psutil`` (https://github.com/ansible-collections/community.general/issues/9974, https://github.com/ansible-collections/community.general/pull/13596).
