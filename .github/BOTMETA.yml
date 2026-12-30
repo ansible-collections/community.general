@@ -1313,6 +1313,8 @@ files:
     maintainers: Deepakkothandan
   $modules/rollbar_deployment.py:
     maintainers: kavu
+  $modules/rpm_ostree_info.py:
+    maintainers: russoz
   $modules/rpm_ostree_pkg.py:
     maintainers: dustymabe Akasurde
   $modules/rundeck_acl_policy.py:
