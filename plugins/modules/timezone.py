@@ -624,6 +624,10 @@ class NosystemdTimezone(Timezone):
                 filename=self.conf_files["hwclock"], regexp=self.regexps["hwclock"], value=f"UTC={utc}\n", key="hwclock"
             )
         self.execute(self.update_hwclock, "--systohc", option, log=True)
+        if self._get_value_from_config("adjtime", "after") != value:
+            # If /etc/adjtime has no UTC/LOCAL line (e.g. the one shipped by Fedora), `hwclock --localtime`
+            # writes UTC to it. That line makes the second execution write the correct value.
+            self.execute(self.update_hwclock, "--systohc", option, log=True)
 
     def set(self, key, value):
         if key == "name":

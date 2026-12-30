@@ -170,3 +170,39 @@ def test_nosystemd_debian_equivalent_zones(mocker, actual, same_file, expected):
 
     assert tz.get("name", "after") == expected
     cmp_mock.assert_called_with(f"/usr/share/zoneinfo/{actual}", "/usr/share/zoneinfo/UTC", shallow=False)
+
+
+@pytest.mark.parametrize(
+    "adjtime_content, planned, expected_runs",
+    [
+        pytest.param("0.0 0 0.0\n0\n", "local", 2, id="no_mode_line_to_local"),
+        pytest.param("0.0 0 0.0\n0\nUTC\n", "local", 1, id="utc_to_local"),
+        pytest.param("0.0 0 0.0\n0\n", "UTC", 1, id="no_mode_line_to_utc"),
+        pytest.param("0.0 0 0.0\n0\nLOCAL\n", "UTC", 1, id="local_to_utc"),
+    ],
+)
+def test_nosystemd_hwclock_adjtime(mocker, tmp_path, adjtime_content, planned, expected_runs):
+    adjtime = tmp_path / "adjtime"
+    adjtime.write_text(adjtime_content)
+
+    def run_command(args, **kwargs):
+        # Same as util-linux: --localtime is only recorded if the file already has a UTC/LOCAL line
+        has_mode = len(adjtime.read_text().splitlines()) == 3
+        mode = "LOCAL" if "--localtime" in args and has_mode else "UTC"
+        adjtime.write_text(f"0.0 0 0.0\n0\n{mode}\n")
+        return 0, "", ""
+
+    mocker.patch.object(timezone.platform, "system", return_value="Linux")
+    module = create_module(hwclock=planned)
+    module.get_bin_path.side_effect = lambda name, required=False: "/usr/sbin/hwclock" if name == "hwclock" else None
+    module.run_command.side_effect = run_command
+    module.boolean.side_effect = lambda value: value == "yes"
+    tz = timezone.Timezone(module)
+    tz.conf_files = {"hwclock": str(tmp_path / "clock"), "adjtime": str(adjtime)}
+
+    tz.check("before")
+    tz.change()
+    tz.check("after")
+
+    assert tz.value["hwclock"]["after"] == planned
+    assert module.run_command.call_count == expected_runs
