@@ -6,7 +6,10 @@
 
 from __future__ import annotations
 
+import socket
+
 import pytest
+from ansible.errors import AnsibleError
 from ansible.inventory.data import InventoryData
 
 from ansible_collections.community.general.plugins.inventory.xen_orchestra import InventoryModule
@@ -205,3 +208,23 @@ def test_populate(inventory, mocker):
     # Check that hosts are in their corresponding pool
     assert host_without_ip in storage_lab.hosts
     assert host_with_ip in storage_lab.hosts
+
+
+def test_call_times_out_if_server_does_not_answer(inventory):
+    websocket = pytest.importorskip("websocket")
+    client, server = socket.socketpair()
+    with client, server:
+        client.settimeout(0.1)
+        inventory.conn = websocket.WebSocket()
+        inventory.conn.sock = client
+        with pytest.raises(AnsibleError, match="Method call session.signIn timed out"):
+            inventory.login("user", "password")
+
+
+def test_connection_has_timeout(inventory, mocker):
+    inventory.get_option = mocker.MagicMock(return_value=True)
+    create_connection = mocker.patch(
+        "ansible_collections.community.general.plugins.inventory.xen_orchestra.create_connection", create=True
+    )
+    inventory.create_connection("xo.example.com")
+    assert create_connection.call_args.kwargs["timeout"] == 10
