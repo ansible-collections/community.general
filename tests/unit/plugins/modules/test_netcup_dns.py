@@ -13,12 +13,13 @@ from ansible_collections.community.general.plugins.modules import netcup_dns
 
 
 class FakeDNSRecord:
-    def __init__(self, hostname, type, destination, priority=None, id=None):
+    def __init__(self, hostname, type, destination, priority=None, id=None, ttl=None):
         self.hostname = hostname
         self.type = type
         self.destination = destination
         self.priority = priority
         self.id = id
+        self.ttl = ttl
 
     def __eq__(self, other):
         same_id = not self.id or not other.id or self.id == other.id
@@ -40,14 +41,15 @@ def lib(mocker):
 def api(lib):
     """API with one record whose ID differs between requests."""
     api = lib.CloudDNSClient.return_value.__enter__.return_value
-    api.dns_records.return_value = [FakeDNSRecord("www", "CNAME", "example.com", id="a")]
+    api.dns_records.return_value = [FakeDNSRecord("www", "CNAME", "example.com", id="a", ttl=3600)]
     api.dns_record.side_effect = lambda domain, record: (
-        FakeDNSRecord("www", "CNAME", "example.com", id="b")
+        FakeDNSRecord("www", "CNAME", "example.com", id="b", ttl=3600)
         if record.destination.rstrip(".") == "example.com"
         else None
     )
     api.add_dns_record.return_value = []
     api.delete_dns_record.return_value = []
+    api.update_dns_record.return_value = []
     return api
 
 
@@ -68,11 +70,22 @@ def test_existing_record_with_trailing_dot(capfd, api):
 
 
 def test_add_record(capfd, lib, api):
-    result = run_module(capfd, value="example.org")
+    result = run_module(capfd, value="example.org", ttl=300)
 
     assert result["changed"] is True
     lib.CloudDNSClient.assert_called_once_with("key", 5)
     api.add_dns_record.assert_called_once()
+    assert api.add_dns_record.call_args.args[1].ttl == 300
+
+
+@pytest.mark.parametrize("ttl,changed", [(300, True), (3600, False)])
+def test_ttl_of_existing_record(capfd, api, ttl, changed):
+    result = run_module(capfd, value="example.com", ttl=ttl)
+
+    assert result["changed"] is changed
+    assert [r["ttl"] for r in result["diff"]["after"]["example.com"]] == [ttl]
+    assert [c.args[1].ttl for c in api.update_dns_record.call_args_list] == ([ttl] if changed else [])
+    api.add_dns_record.assert_not_called()
 
 
 def test_delete_record_with_trailing_dot(capfd, api):

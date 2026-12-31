@@ -75,6 +75,12 @@ options:
     description:
       - Record priority. Required for O(type=MX).
     type: int
+  ttl:
+    description:
+      - TTL of the record in seconds. Only supported for CloudDNS domains, and ignored for O(state=absent).
+      - If not specified, new records get a TTL of 3600 and existing records keep theirs.
+    type: int
+    version_added: 14.2.0
   state:
     description:
       - Whether the record should exist or not.
@@ -101,6 +107,7 @@ EXAMPLES = r"""
     name: "mail"
     type: "A"
     value: "127.0.0.1"
+    ttl: 300
 
 - name: Create a record of type A with the legacy API
   community.general.netcup_dns:
@@ -197,6 +204,12 @@ records:
       returned: success
       type: str
       sample: "12345"
+    ttl:
+      description: The TTL of the record in seconds, V(null) with the legacy API.
+      returned: success
+      type: int
+      sample: 3600
+      version_added: 14.2.0
 """
 
 import traceback
@@ -242,6 +255,7 @@ def main():
             ),
             value=dict(required=True),
             priority=dict(type="int"),
+            ttl=dict(type="int"),
             solo=dict(type="bool", default=False),
             state=dict(choices=["present", "absent"], default="present"),
             timeout=dict(type="int", default=5),
@@ -265,12 +279,17 @@ def main():
     record = module.params["record"]
     value = module.params["value"]
     priority = module.params["priority"]
+    ttl = module.params["ttl"]
     solo = module.params["solo"]
     state = module.params["state"]
     timeout = module.params["timeout"]
 
     if record_type == "MX" and not priority:
         module.fail_json(msg="record type MX required the 'priority' argument")
+    if ttl is not None and use_legacy_api:
+        module.fail_json(msg="ttl is only supported for CloudDNS domains")
+    if ttl is not None and ttl < 1:
+        module.fail_json(msg="ttl must be at least 1")
 
     has_changed = False
 
@@ -322,11 +341,28 @@ def main():
                         has_changed = True
 
                 if not record_exists:
+                    if ttl is not None:
+                        record.ttl = ttl
                     if not module.check_mode:
                         all_records = api.add_dns_record(domain, record)
 
                     if diff_mode:
                         diff_after.append(record)
+                    has_changed = True
+                elif ttl is not None and record.ttl != ttl:
+                    updated_record = DNSRecord(
+                        record.hostname,
+                        record.type,
+                        record.destination,
+                        priority=record.priority,
+                        id=record.id,
+                        ttl=ttl,
+                    )
+                    if not module.check_mode:
+                        all_records = api.update_dns_record(domain, updated_record)
+
+                    if diff_mode:
+                        diff_after = [updated_record if r is record else r for r in diff_after]
                     has_changed = True
             elif state == "absent" and record_exists:
                 if not module.check_mode:
@@ -345,7 +381,15 @@ def main():
 
 
 def record_data(r):
-    return {"name": r.hostname, "type": r.type, "value": r.destination, "priority": r.priority, "id": r.id}
+    return {
+        "name": r.hostname,
+        "type": r.type,
+        "value": r.destination,
+        "priority": r.priority,
+        "id": r.id,
+        # Not available before nc-dnsapi 1.0.0
+        "ttl": getattr(r, "ttl", None),
+    }
 
 
 def into_diffable(records, domain):
