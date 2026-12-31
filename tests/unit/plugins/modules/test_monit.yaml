@@ -132,6 +132,30 @@ anchors:
     rc: 0
     out: "Process 'processX'\n  status                       Execution failed | Does not exist\n"
     err: ''
+  status_resource_limit_526: &status_resource_limit_526
+    command: [/testbin/monit, status, -B, processX]
+    environ: {check_rc: true}
+    rc: 0
+    out: "Process 'processX'\n  status                       Resource limit matched\n"
+    err: ''
+  status_connection_failed_526: &status_connection_failed_526
+    command: [/testbin/monit, status, -B, processX]
+    environ: {check_rc: true}
+    rc: 0
+    out: "Process 'processX'\n  status                       Connection failed\n"
+    err: ''
+  status_exec_failed_526: &status_exec_failed_526
+    command: [/testbin/monit, status, -B, processX]
+    environ: {check_rc: true}
+    rc: 0
+    out: "Process 'processX'\n  status                       Execution failed\n"
+    err: ''
+  status_two_failed_526: &status_two_failed_526
+    command: [/testbin/monit, status, -B, processX]
+    environ: {check_rc: true}
+    rc: 0
+    out: "Process 'processX'\n  status                       Resource limit matched | Connection failed\n"
+    err: ''
   status_unknown_526: &status_unknown_526
     command: [/testbin/monit, status, -B, processX]
     environ: {check_rc: true}
@@ -185,8 +209,8 @@ test_cases:
         - *summary_present_526
 
   - id: state_started_already_running
-    # main(): is_process_present → wait_for_pending (get_status) → is_process_running (get_status)
-    # running=True, state in [started, monitored] → exit changed=False
+    # main(): is_process_present → wait_for_pending (get_status) → get_status
+    # running=True, state=started → exit changed=False
     input:
       name: processX
       state: started
@@ -199,7 +223,7 @@ test_cases:
         - *version_526
         - *summary_present_526
         - *status_ok_526   # wait_for_monit_to_stop_pending
-        - *status_ok_526   # is_process_running
+        - *status_ok_526   # get_status
 
   - id: state_monitored_already_running
     input:
@@ -232,7 +256,7 @@ test_cases:
         - *version_526
         - *summary_present_526
         - *status_ok_526             # wait_for_monit_to_stop_pending
-        - *status_ok_526             # is_process_running (running=True)
+        - *status_ok_526             # get_status (running=True)
         - *status_ok_526             # change_state: current_status = get_status()
         - command: [/testbin/monit, stop, processX]
           environ: {check_rc: true}
@@ -256,7 +280,7 @@ test_cases:
         - *version_526
         - *summary_present_526
         - *status_not_monitored_526  # wait_for_monit_to_stop_pending
-        - *status_not_monitored_526  # is_process_running (running=False)
+        - *status_not_monitored_526  # get_status (running=False)
         - *status_not_monitored_526  # change_state: current_status = get_status()
         - command: [/testbin/monit, start, processX]
           environ: {check_rc: true}
@@ -279,7 +303,7 @@ test_cases:
         - *version_526
         - *summary_present_526
         - *status_ok_526             # wait_for_monit_to_stop_pending
-        - *status_ok_526             # is_process_running (running=True)
+        - *status_ok_526             # get_status (running=True)
         - *status_ok_526             # change_state: current_status = get_status()
         - command: [/testbin/monit, unmonitor, processX]
           environ: {check_rc: true}
@@ -303,7 +327,7 @@ test_cases:
         - *version_526
         - *summary_present_526
         - *status_not_monitored_526  # wait_for_monit_to_stop_pending
-        - *status_not_monitored_526  # is_process_running (running=False)
+        - *status_not_monitored_526  # get_status (running=False)
         - *status_not_monitored_526  # change_state: current_status = get_status()
         - command: [/testbin/monit, monitor, processX]
           environ: {check_rc: true}
@@ -327,7 +351,7 @@ test_cases:
         - *version_526
         - *summary_present_526
         - *status_not_monitored_526  # wait_for_monit_to_stop_pending
-        - *status_not_monitored_526  # is_process_running (running=False)
+        - *status_not_monitored_526  # get_status (running=False)
         - *status_not_monitored_526  # change_state: current_status = get_status()
         - command: [/testbin/monit, restart, processX]
           environ: {check_rc: true}
@@ -335,6 +359,151 @@ test_cases:
           out: ''
           err: ''
         - *status_ok_526             # wait_for_status_change: changed → done; OK == OK → success
+
+  # ------------------------------------------------------------------ failed checks are still monitored
+  - id: state_stopped_resource_limit
+    input:
+      name: processX
+      state: stopped
+    output:
+      changed: true
+      state: stopped
+    mocks:
+      run_command:
+        - *version_526
+        - *summary_present_526
+        - *status_resource_limit_526  # wait_for_monit_to_stop_pending
+        - *status_resource_limit_526  # get_status
+        - *status_resource_limit_526  # change_state: current_status
+        - command: [/testbin/monit, stop, processX]
+          environ: {check_rc: true}
+          rc: 0
+          out: ''
+          err: ''
+        - *status_not_monitored_526
+
+  - id: state_stopped_connection_failed
+    input:
+      name: processX
+      state: stopped
+    output:
+      changed: true
+      state: stopped
+    mocks:
+      run_command:
+        - *version_526
+        - *summary_present_526
+        - *status_connection_failed_526  # wait_for_monit_to_stop_pending
+        - *status_connection_failed_526  # get_status
+        - *status_connection_failed_526  # change_state: current_status
+        - command: [/testbin/monit, stop, processX]
+          environ: {check_rc: true}
+          rc: 0
+          out: ''
+          err: ''
+        - *status_not_monitored_526
+
+  - id: state_stopped_execution_failed
+    input:
+      name: processX
+      state: stopped
+    output:
+      changed: true
+      state: stopped
+    mocks:
+      run_command:
+        - *version_526
+        - *summary_present_526
+        - *status_exec_failed_526  # wait_for_monit_to_stop_pending
+        - *status_exec_failed_526  # get_status
+        - *status_exec_failed_526  # change_state: current_status
+        - command: [/testbin/monit, stop, processX]
+          environ: {check_rc: true}
+          rc: 0
+          out: ''
+          err: ''
+        - *status_not_monitored_526
+
+  - id: state_stopped_two_failed_checks_pending
+    input:
+      name: processX
+      state: stopped
+    output:
+      changed: true
+      state: stopped
+    mocks:
+      run_command:
+        - *version_526
+        - *summary_present_526
+        - *status_two_failed_526  # wait_for_monit_to_stop_pending
+        - *status_two_failed_526  # get_status
+        - *status_two_failed_526  # change_state: current_status
+        - command: [/testbin/monit, stop, processX]
+          environ: {check_rc: true}
+          rc: 0
+          out: ''
+          err: ''
+        - command: [/testbin/monit, status, -B, processX]
+          environ: {check_rc: true}
+          rc: 0
+          out: "Process 'processX'\n  status                       Resource limit matched | Connection failed - stop pending\n"
+          err: ''
+        - command: [/testbin/monit, validate, -B, processX]
+          environ: {check_rc: false}
+          rc: 1
+          out: "Process 'processX'\n  status                       Not monitored\n"
+          err: ''
+
+  - id: state_unmonitored_resource_limit
+    input:
+      name: processX
+      state: unmonitored
+    output:
+      changed: true
+      state: unmonitored
+    mocks:
+      run_command:
+        - *version_526
+        - *summary_present_526
+        - *status_resource_limit_526  # wait_for_monit_to_stop_pending
+        - *status_resource_limit_526  # get_status
+        - *status_resource_limit_526  # change_state: current_status
+        - command: [/testbin/monit, unmonitor, processX]
+          environ: {check_rc: true}
+          rc: 0
+          out: ''
+          err: ''
+        - *status_not_monitored_526
+
+  - id: state_monitored_resource_limit
+    input:
+      name: processX
+      state: monitored
+    output:
+      changed: false
+      state: monitored
+    mocks:
+      run_command:
+        - *version_526
+        - *summary_present_526
+        - *status_resource_limit_526
+        - *status_resource_limit_526
+
+  - id: state_monitored_resource_limit_check_mode
+    flags:
+      check: true
+    input:
+      name: processX
+      state: monitored
+    output:
+      changed: false
+      state: monitored
+    mocks:
+      run_command:
+        - *version_526
+        - *summary_present_526
+        - *status_resource_limit_526
+        - *status_resource_limit_526
 
   # ------------------------------------------------------------------ reload
   - id: state_reloaded
@@ -427,7 +596,7 @@ test_cases:
         - *version_526
         - *summary_present_526
         - *status_ok_526             # wait_for_monit_to_stop_pending
-        - *status_ok_526             # is_process_running (running=True)
+        - *status_ok_526             # get_status (running=True)
         - *status_ok_526             # change_state: current_status = get_status()
         - command: [/testbin/monit, stop, processX]
           environ: {check_rc: true}
@@ -452,7 +621,7 @@ test_cases:
         - *version_526
         - *summary_present_526
         - *status_ok_526   # wait_for_monit_to_stop_pending
-        - *status_ok_526   # is_process_running (running=True) → exit_if_check_mode
+        - *status_ok_526   # get_status (running=True) → exit_if_check_mode
 
   # ------------------------------------------------------------------ parse_status coverage
   # Each case targets a specific status string → parsed Status → verifiable module behavior.
@@ -505,7 +674,7 @@ test_cases:
         - *version_526
         - *summary_present_526
         - *status_not_monitored_raw_526  # wait_for_monit_to_stop_pending
-        - *status_not_monitored_raw_526  # is_process_running (False)
+        - *status_not_monitored_raw_526  # get_status (False)
         - *status_not_monitored_raw_526  # change_state: current_status
         - command: [/testbin/monit, start, processX]
           environ: {check_rc: true}
@@ -598,7 +767,7 @@ test_cases:
         - *version_526
         - *summary_present_526
         - *status_exec_failed_raw_526  # wait_for_monit_to_stop_pending (not in waiting_status)
-        - *status_exec_failed_raw_526  # is_process_running (False)
+        - *status_exec_failed_raw_526  # get_status (False)
         - *status_exec_failed_raw_526  # change_state: current_status
         - command: [/testbin/monit, start, processX]
           environ: {check_rc: true}

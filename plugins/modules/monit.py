@@ -178,12 +178,13 @@ class Monit:
         if not re.search(pattern, output, re.IGNORECASE):
             return Status("MISSING")
 
-        status_val_find = re.findall(r"^\s*status\s*([\w\- ]+)", output, re.MULTILINE)
+        status_val_find = re.findall(r"^\s*status\s*([\w\-| ]+)", output, re.MULTILINE)
         if not status_val_find:
             self.exit_fail("Unable to find process status", stdout=output, stderr=err)
 
         status_val = status_val_find[0].strip().upper()
-        if " | " in status_val:
+        # a pending action comes after the last failed check
+        if " | " in status_val and " - " not in status_val:
             status_val = status_val.split(" | ")[0]
         if " - " not in status_val:
             status_val = status_val.replace(" ", "_")
@@ -211,9 +212,6 @@ class Monit:
         command = [self.monit_bin_path, "summary", "-B"]
         rc, out, err = self.module.run_command(command, check_rc=True)
         return bool(re.findall(rf"\b{self.process_name}\b", out))
-
-    def is_process_running(self):
-        return self.get_status().is_ok
 
     def run_command(self, command):
         """Runs a monit command, and returns the new status."""
@@ -342,16 +340,19 @@ def main():
         monit.present()
 
     monit.wait_for_monit_to_stop_pending()
-    running = monit.is_process_running()
+    status = monit.get_status()
+    running = status.is_ok
+    # a service with a failed check is not running well, but monit still monitors it
+    monitored = not status.is_not_monitored
 
-    if running and state in ["started", "monitored"]:
+    if (running and state == "started") or (monitored and state == "monitored"):
         module.exit_json(changed=False, name=name, state=state)
 
-    if running and state == "stopped":
+    if monitored and state == "stopped":
         exit_if_check_mode()
         monit.stop()
 
-    if running and state == "unmonitored":
+    if monitored and state == "unmonitored":
         exit_if_check_mode()
         monit.unmonitor()
 
@@ -363,7 +364,7 @@ def main():
         exit_if_check_mode()
         monit.start()
 
-    elif not running and state == "monitored":
+    elif not monitored and state == "monitored":
         exit_if_check_mode()
         monit.monitor()
 
