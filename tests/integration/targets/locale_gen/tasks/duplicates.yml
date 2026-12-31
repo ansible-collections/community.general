@@ -50,13 +50,6 @@
         duplicates_lines: "{{ (duplicates_content.content | ansible.builtin.b64decode).splitlines() }}"
 
   always:
-    - name: Make sure the locales are not installed
-      community.general.locale_gen:
-        name:
-          - "{{ duplicates_first }}"
-          - "{{ duplicates_second }}"
-        state: absent
-
     - name: Restore /etc/locale.gen
       ansible.builtin.copy:
         src: /etc/locale.gen.bkp
