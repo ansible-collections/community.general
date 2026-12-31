@@ -215,10 +215,9 @@ class LocaleGen(StateModuleHelper):
 
         def search_replace(line):
             for name, (search, replace) in locale_regexes.items():
-                new_line = search.sub(replace, line)
-                if new_line != line:
+                line, count = search.subn(replace, line)
+                if count:
                     matched.add(name)
-                line = new_line
             return line
 
         lines = [search_replace(line) for line in lines]
