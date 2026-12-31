@@ -517,7 +517,7 @@ def main():
     if this_lv is None:
         if state == "present":
             if size_operator is not None:
-                if size_operator == "-" or (size_whole not in ["VG", "PVS", "FREE", "ORIGIN", None]):
+                if size_operator == "-":
                     module.fail_json(msg=f"Bad size specification of '{size_operator}{size}' for creating LV")
             # Require size argument except for snapshot of thin volumes
             if (lv or thinpool) and not size:
