@@ -16,12 +16,86 @@ test_cases:
       changed: true
     mocks:
       run_command:
-        - command: [/testbin/klist]
+        - command: [/testbin/klist, -s]
           environ: *env-def
           rc: 1
           out: ''
           err: ''
         - command: [/testbin/kinit]
+          environ: *env-data
+          rc: 0
+          out: ''
+          err: ''
+  - id: test_kinit_default_valid
+    input:
+      state: present
+      password: cool_password
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - command: [/testbin/klist, -s]
+          environ: *env-def
+          rc: 0
+          out: ''
+          err: ''
+  - id: test_kinit_principal_valid
+    input:
+      state: present
+      password: cool_password
+      principal: admin@IPA.TEST
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - command: [/testbin/klist, -l]
+          environ: *env-def
+          rc: 0
+          out: |
+            Principal name                 Cache name
+            --------------                 ----------
+            admin@IPA.TEST                 FILE:/tmp/krb5cc_0
+          err: ''
+  - id: test_kinit_principal_expired
+    input:
+      state: present
+      password: cool_password
+      principal: admin@IPA.TEST
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - command: [/testbin/klist, -l]
+          environ: *env-def
+          rc: 0
+          out: |
+            Principal name                 Cache name
+            --------------                 ----------
+            admin@IPA.TEST                 FILE:/tmp/krb5cc_0 (Expired)
+          err: ''
+        - command: [/testbin/kinit, admin@IPA.TEST]
+          environ: *env-data
+          rc: 0
+          out: ''
+          err: ''
+  - id: test_kinit_cache_name_expired
+    input:
+      state: present
+      password: cool_password
+      cache_name: FILE:/tmp/krb5cc_0
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - command: [/testbin/klist, -l]
+          environ: *env-def
+          rc: 0
+          out: |
+            Principal name                 Cache name
+            --------------                 ----------
+            admin@IPA.TEST                 FILE:/tmp/krb5cc_0 (Expired)
+          err: ''
+        - command: [/testbin/kinit, -c, FILE:/tmp/krb5cc_0]
           environ: *env-data
           rc: 0
           out: ''
@@ -94,6 +168,27 @@ test_cases:
           out: KEYRING:persistent:0:0
           err: ''
         - command: [/testbin/kdestroy, -c, KEYRING:persistent:0:0]
+          environ: *env-norc
+          rc: 0
+          out: ''
+          err: ''
+  - id: test_kdestroy_principal_expired
+    input:
+      state: absent
+      principal: admin@IPA.TEST
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - command: [/testbin/klist, -l]
+          environ: *env-def
+          rc: 0
+          out: |
+            Principal name                 Cache name
+            --------------                 ----------
+            admin@IPA.TEST                 FILE:/tmp/krb5cc_0 (Expired)
+          err: ''
+        - command: [/testbin/kdestroy, -p, admin@IPA.TEST]
           environ: *env-norc
           rc: 0
           out: ''

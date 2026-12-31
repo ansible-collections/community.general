@@ -1,0 +1,2 @@
+bugfixes:
+  - krb_ticket - ``state=present`` now gets a new ticket when the existing one has expired (https://github.com/ansible-collections/community.general/issues/12513, https://github.com/ansible-collections/community.general/pull/13752).
