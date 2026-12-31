@@ -1,0 +1,2 @@
+minor_changes:
+  - apt_rpm - support installing and checking packages specified as `name=version` (https://github.com/ansible-collections/community.general/issues/8217).
