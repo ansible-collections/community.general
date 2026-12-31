@@ -1,0 +1,2 @@
+bugfixes:
+  - one_host, one_image, one_image_info, one_template, one_vnet - fix ``validate_certs=false`` having no effect with recent versions of pyone (https://github.com/ansible-collections/community.general/issues/5166, https://github.com/ansible-collections/community.general/pull/13719).

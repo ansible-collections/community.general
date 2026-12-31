@@ -147,7 +147,11 @@ class OpenNebulaModule:
         session = f"{username}:{password}"
 
         if not self.module.params["validate_certs"] and "PYTHONHTTPSVERIFY" not in environ:
-            return OneServer(url, session=session, context=no_ssl_validation_context)
+            try:
+                return OneServer(url, session=session, https_verify=False)
+            except TypeError:
+                # pyone before 6.4.2 does not know https_verify
+                return OneServer(url, session=session, context=no_ssl_validation_context)
         else:
             return OneServer(url, session)
 
