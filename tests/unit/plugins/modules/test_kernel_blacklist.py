@@ -27,10 +27,9 @@ def patch_module():
             yield
 
 
-@pytest.mark.parametrize("state", ["present", "absent"])
-def test_check_mode_does_not_create_file(patch_module, tmp_path, state):
+def test_present_check_mode_does_not_create_file(patch_module, tmp_path):
     bl_file = tmp_path / "blacklist-ansible.conf"
-    args = {"name": "aaaa", "state": state, "blacklist_file": str(bl_file), "_ansible_check_mode": True}
+    args = {"name": "aaaa", "state": "present", "blacklist_file": str(bl_file), "_ansible_check_mode": True}
     with set_module_args(args):
         with pytest.raises(AnsibleExitJson) as exc:
             kernel_blacklist.main()
@@ -47,3 +46,15 @@ def test_present_creates_file(patch_module, tmp_path):
 
     assert exc.value.args[0]["changed"] is True
     assert bl_file.read_text() == "blacklist aaaa\n"
+
+
+@pytest.mark.parametrize("check_mode", [False, True])
+def test_absent_missing_file_is_unchanged(patch_module, tmp_path, check_mode):
+    bl_file = tmp_path / "blacklist-ansible.conf"
+    args = {"name": "aaaa", "state": "absent", "blacklist_file": str(bl_file), "_ansible_check_mode": check_mode}
+    with set_module_args(args):
+        with pytest.raises(AnsibleExitJson) as exc:
+            kernel_blacklist.main()
+
+    assert exc.value.args[0]["changed"] is False
+    assert not bl_file.exists()
