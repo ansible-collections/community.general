@@ -323,6 +323,7 @@ def main():
                     break
 
             if state == "present":
+                obsolete_records = []
                 if solo:
                     obsolete_records = [
                         r
@@ -332,25 +333,13 @@ def main():
                         and r.destination != record.destination
                     ]
 
-                    if obsolete_records:
-                        if not module.check_mode:
-                            all_records = api.delete_dns_records(domain, obsolete_records)
-
-                        if diff_mode:
-                            diff_after = [r for r in diff_after if r not in obsolete_records]
-                        has_changed = True
-
+                new_record = None
                 if not record_exists:
+                    new_record = record
                     if ttl is not None:
-                        record.ttl = ttl
-                    if not module.check_mode:
-                        all_records = api.add_dns_record(domain, record)
-
-                    if diff_mode:
-                        diff_after.append(record)
-                    has_changed = True
+                        new_record.ttl = ttl
                 elif ttl is not None and record.ttl != ttl:
-                    updated_record = DNSRecord(
+                    new_record = DNSRecord(
                         record.hostname,
                         record.type,
                         record.destination,
@@ -358,12 +347,28 @@ def main():
                         id=record.id,
                         ttl=ttl,
                     )
-                    if not module.check_mode:
-                        all_records = api.update_dns_record(domain, updated_record)
 
-                    if diff_mode:
-                        diff_after = [updated_record if r is record else r for r in diff_after]
-                    has_changed = True
+                if diff_mode:
+                    diff_after = [r for r in diff_after if r not in obsolete_records]
+                    if record_exists and new_record:
+                        diff_after = [new_record if r is record else r for r in diff_after]
+                    elif new_record:
+                        diff_after.append(new_record)
+
+                has_changed = bool(obsolete_records or new_record)
+                if has_changed and not module.check_mode:
+                    if use_legacy_api:
+                        if obsolete_records:
+                            all_records = api.delete_dns_records(domain, obsolete_records)
+                        if new_record:
+                            all_records = api.add_dns_record(domain, new_record)
+                    else:
+                        # A single commit, so that the old records are kept if it fails
+                        for r in obsolete_records:
+                            r.deleterecord = True
+                        all_records = api.update_dns_records(
+                            domain, obsolete_records + ([new_record] if new_record else [])
+                        )
             elif state == "absent" and record_exists:
                 if not module.check_mode:
                     all_records = api.delete_dns_record(domain, record)

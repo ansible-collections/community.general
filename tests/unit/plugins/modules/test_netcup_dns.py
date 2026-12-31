@@ -20,6 +20,7 @@ class FakeDNSRecord:
         self.priority = priority
         self.id = id
         self.ttl = ttl
+        self.deleterecord = False
 
     def __eq__(self, other):
         same_id = not self.id or not other.id or self.id == other.id
@@ -47,9 +48,8 @@ def api(lib):
         if record.destination.rstrip(".") == "example.com"
         else None
     )
-    api.add_dns_record.return_value = []
+    api.update_dns_records.return_value = []
     api.delete_dns_record.return_value = []
-    api.update_dns_record.return_value = []
     return api
 
 
@@ -66,7 +66,7 @@ def test_existing_record_with_trailing_dot(capfd, api):
     result = run_module(capfd, value="example.com.")
 
     assert result["changed"] is False
-    api.add_dns_record.assert_not_called()
+    api.update_dns_records.assert_not_called()
 
 
 def test_add_record(capfd, lib, api):
@@ -74,8 +74,19 @@ def test_add_record(capfd, lib, api):
 
     assert result["changed"] is True
     lib.CloudDNSClient.assert_called_once_with("key", 5)
-    api.add_dns_record.assert_called_once()
-    assert api.add_dns_record.call_args.args[1].ttl == 300
+    api.update_dns_records.assert_called_once()
+    assert [r.ttl for r in api.update_dns_records.call_args.args[1]] == [300]
+
+
+def test_solo_replaces_record_in_one_request(capfd, api):
+    result = run_module(capfd, value="example.org", solo=True)
+
+    assert result["changed"] is True
+    api.update_dns_records.assert_called_once()
+    assert [(r.destination, r.deleterecord) for r in api.update_dns_records.call_args.args[1]] == [
+        ("example.com", True),
+        ("example.org", False),
+    ]
 
 
 @pytest.mark.parametrize("ttl,changed", [(300, True), (3600, False)])
@@ -84,8 +95,8 @@ def test_ttl_of_existing_record(capfd, api, ttl, changed):
 
     assert result["changed"] is changed
     assert [r["ttl"] for r in result["diff"]["after"]["example.com"]] == [ttl]
-    assert [c.args[1].ttl for c in api.update_dns_record.call_args_list] == ([ttl] if changed else [])
-    api.add_dns_record.assert_not_called()
+    updates = [[(r.id, r.ttl) for r in c.args[1]] for c in api.update_dns_records.call_args_list]
+    assert updates == ([[("a", ttl)]] if changed else [])
 
 
 def test_delete_record_with_trailing_dot(capfd, api):
