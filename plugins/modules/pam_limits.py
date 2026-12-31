@@ -265,14 +265,11 @@ def main():
         # Remove comment in line
         newline = newline.split("#", 1)[0]
         try:
-            old_comment = line.split("#", 1)[1]
+            old_comment = line.split("#", 1)[1].rstrip()
         except Exception:
             old_comment = ""
 
         newline = newline.rstrip()
-
-        if not new_comment:
-            new_comment = old_comment
 
         line_fields = newline.split(" ")
 
@@ -324,9 +321,10 @@ def main():
             # Change line only if value has changed
             if new_value != actual_value:
                 changed = True
-                if new_comment:
-                    new_comment = f"\t#{new_comment}"
-                new_limit = f"{domain}\t{limit_type}\t{limit_item}\t{new_value}{new_comment}\n"
+                line_comment = new_comment or old_comment
+                if line_comment:
+                    line_comment = f"\t#{line_comment}"
+                new_limit = f"{domain}\t{limit_type}\t{limit_item}\t{new_value}{line_comment}\n"
                 message = new_limit
                 nf.write(new_limit)
             else:
