@@ -25,7 +25,7 @@ test_cases:
       local_only: true
     output:
       changed: false
-      skip_reasons:
+      skip_reason:
         - "Skipping on try#0 for reason: cluster_stable"
     mocks:
       aerospike:
@@ -39,7 +39,7 @@ test_cases:
       local_only: false
     output:
       changed: false
-      skip_reasons:
+      skip_reason:
         - "Skipping on try#0 for reason: cluster_stable"
     mocks:
       aerospike:
@@ -101,12 +101,28 @@ test_cases:
       local_only: true
     output:
       changed: false
-      skip_reasons:
+      skip_reason:
         - "Skipping on try#0 for reason: migrations"
     mocks:
       aerospike:
         build: "4.2.0"
         pending_node: node
+
+  - id: wait_legacy_single_namespace_pending
+    input:
+      local_only: false
+      tries_limit: 1
+      consecutive_good_checks: 1
+    output:
+      failed: true
+      msg: Failed.
+      skip_reason:
+        - "Skipping on try#0 for reason: migrations"
+    mocks:
+      aerospike:
+        build: "4.2.0"
+        pending_node: node
+        expected_namespace_calls: [[namespace/test, node]]
 
   - id: check_legacy_local_ignores_remote_migrations
     flags:
@@ -128,7 +144,7 @@ test_cases:
       local_only: false
     output:
       changed: false
-      skip_reasons:
+      skip_reason:
         - "Skipping on try#0 for reason: migrations"
     mocks:
       aerospike:
@@ -143,7 +159,7 @@ test_cases:
       local_only: true
     output:
       changed: false
-      skip_reasons:
+      skip_reason:
         - "Skipping on try#0 for reason: migrations"
     mocks:
       aerospike:
@@ -158,7 +174,7 @@ test_cases:
       local_only: true
     output:
       changed: false
-      skip_reasons:
+      skip_reason:
         - "Skipping on try#0 for reason:migrate_allowed is false somewhere."
     mocks:
       aerospike:
@@ -173,7 +189,7 @@ test_cases:
       min_cluster_size: 2
     output:
       changed: false
-      skip_reasons:
+      skip_reason:
         - "Skipping on try#0 for reason:Cluster min size not reached."
     mocks:
       aerospike:

@@ -144,14 +144,9 @@ EXAMPLES = r"""
 """
 
 RETURN = r"""
-skip_reasons:
-  description: Reasons the cluster was not ready on the single check.
-  returned: In check mode when the cluster is not ready.
-  type: list
-  elements: str
 skip_reason:
-  description: Reasons the cluster was not ready during polling.
-  returned: In normal mode when polling exhausts its attempts.
+  description: Reasons the cluster was not ready.
+  returned: When the cluster is not ready in check mode or polling exhausts its attempts in normal mode.
   type: list
   elements: str
 """
@@ -205,7 +200,7 @@ def run_module():
         if has_migrations:
             if not module.check_mode:
                 module.fail_json(msg="Failed.", skip_reason=skip_reason)
-            result["skip_reasons"] = skip_reason
+            result["skip_reason"] = skip_reason
     except Exception as e:
         module.fail_json(msg=f"Error: {e}")
 
@@ -288,10 +283,10 @@ class Migrations:
         self._namespaces = set()
         for node in self._nodes:
             namespaces = self._info_cmd_helper("namespaces", node)
-            if self.module.check_mode and isinstance(namespaces, str):
-                namespaces = [namespaces]
-            for namespace in namespaces:
-                self._namespaces.add(namespace)
+            if isinstance(namespaces, str):
+                self._namespaces.add(namespaces)
+            else:
+                self._namespaces.update(namespaces)
 
     def _update_cluster_statistics(self):
         """create a dict of nodes with their related stats"""
