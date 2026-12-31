@@ -54,10 +54,10 @@
     - 'not (ansible_facts.distribution in ["Alpine"] and item.0.key == "bcachefs")'
     # btrfs packages not available on RHEL and derivatives
     - 'not (ansible_facts.os_family == "RedHat" and ansible_facts.distribution != "Fedora" and item.0.key == "btrfs")'
-    # f2fs-tools package not available with RHEL/CentOS on CI
-    - 'not (ansible_facts.distribution in ["CentOS", "RedHat"] and item.0.key == "f2fs")'
-    # reiserfs not available with RHEL/CentOS/Fedora/Alpine/Arch Liux
-    - 'not (ansible_facts.distribution in ["CentOS", "RedHat", "Fedora", "Alpine", "Archlinux"] and item.0.key == "reiserfs")'
+    # f2fs-tools package not available with RHEL on CI
+    - 'not (ansible_facts.distribution == "RedHat" and item.0.key == "f2fs")'
+    # reiserfs not available with RHEL/Fedora/Alpine/Arch Linux
+    - 'not (ansible_facts.distribution in ["RedHat", "Fedora", "Alpine", "Archlinux"] and item.0.key == "reiserfs")'
     # reiserfsprogs packages no longer available with OpenSuSE
     - 'not (ansible_facts.os_family == "Suse" and item.0.key == "reiserfs")'
     # reiserfsprogs packages no longer available with Ubuntu 26.04
@@ -74,7 +74,7 @@
     # bcachefs does not support UUID reset on existing filesystems (no CHANGE_UUID tool)
     - 'not (item.0.key == "bcachefs" and item.1 == "reset_fs_uuid")'
     # GFS2 not available on these distributions
-    - 'not (item.0.key == "gfs2" and ansible_facts.distribution in ["Alpine", "Archlinux", "CentOS", "RedHat"])'
+    - 'not (item.0.key == "gfs2" and ansible_facts.distribution in ["Alpine", "Archlinux", "RedHat"])'
 
   loop: "{{ query('dict', tested_filesystems)|product(['create_fs', 'reset_fs_uuid', 'overwrite_another_fs', 'remove_fs', 'set_fs_uuid_on_creation', 'set_fs_uuid_on_creation_with_opts'])|list }}"
 

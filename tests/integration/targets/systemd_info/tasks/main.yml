@@ -18,5 +18,5 @@
       ansible.builtin.import_tasks: tests.yml
 
   when: >
-    ansible_facts.distribution in ['RedHat', 'CentOS', 'ScientificLinux', 'Fedora', 'Ubuntu', 'Debian', 'Archlinux'] or
+    ansible_facts.distribution in ['RedHat', 'Fedora', 'Ubuntu', 'Debian', 'Archlinux'] or
     ansible_facts.os_family == 'Suse'

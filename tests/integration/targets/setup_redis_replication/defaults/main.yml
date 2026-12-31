@@ -19,8 +19,6 @@ redis_packages:
     - redis
   Fedora:
     - redis
-  CentOS:
-    - redis
   FreeBSD:
     - redis
 
@@ -32,7 +30,6 @@ redis_user:
   openSUSE Leap: redis
   openSUSE Tumbleweed: redis
   Fedora: '998'
-  CentOS: redis
   FreeBSD: redis
 
 redis_bin:
@@ -43,7 +40,6 @@ redis_bin:
   openSUSE Leap: /usr/sbin/redis-server
   openSUSE Tumbleweed: /usr/sbin/redis-server
   Fedora: /usr/bin/valkey-server
-  CentOS: /usr/bin/redis-server
   FreeBSD: /usr/local/bin/redis-server
 
 redis_module: redis
