@@ -1,0 +1,2 @@
+minor_changes:
+  - lxc_container - add the ``config_before_start`` option to apply container configuration before starting new or stopped containers (https://github.com/ansible-collections/community.general/issues/11490, https://github.com/ansible-collections/community.general/pull/13692).

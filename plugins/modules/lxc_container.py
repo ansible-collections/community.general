@@ -168,6 +168,15 @@ options:
       - A list of C(key=value) options to use when configuring a container.
     type: list
     elements: str
+  config_before_start:
+    description:
+      - When V(true) and O(state=started), apply O(container_config) before starting a new or stopped container.
+      - This option only changes when settings are applied. If the default bridge is unavailable, explicitly set
+        C(lxc.net.0.link) in O(container_config) to an existing bridge.
+      - By default, the module applies these settings after startup and after running O(container_command).
+    type: bool
+    default: false
+    version_added: "14.2.0"
 requirements:
   - 'lxc >= 2.0 # OS package'
   - 'python3-lxc # OS Package'
@@ -186,6 +195,16 @@ EXAMPLES = r"""
     template: ubuntu
     state: started
     template_options: --release trusty
+
+- name: Use the existing br1 bridge before the first start when lxcbr0 is unavailable
+  community.general.lxc_container:
+    name: runner
+    template: download
+    template_options: --dist debian --release trixie --arch amd64
+    state: started
+    config_before_start: true
+    container_config:
+      - "lxc.net.0.link = br1"
 
 - name: Create a stopped container
   community.general.lxc_container:
@@ -1009,6 +1028,10 @@ class LxcContainerManagement:
         self.check_count(count=count, method="start")
         if self._container_exists(container_name=self.container_name, lxc_path=self.lxc_path):
             container_state = self._get_state()
+            config_before_start = self.module.params["config_before_start"] and container_state == "stopped"
+            if config_before_start:
+                self._config()
+
             if container_state == "running":
                 pass
             elif container_state == "frozen":
@@ -1024,8 +1047,8 @@ class LxcContainerManagement:
             # Return data
             self._execute_command()
 
-            # Perform any configuration updates
-            self._config()
+            if not config_before_start:
+                self._config()
 
             # Check if the container needs to have an archive created.
             self._check_archive()
@@ -1422,6 +1445,7 @@ def main():
             state=dict(choices=list(LXC_ANSIBLE_STATES.keys()), default="started"),
             container_command=dict(type="str"),
             container_config=dict(type="list", elements="str"),
+            config_before_start=dict(type="bool", default=False),
             container_log=dict(type="bool", default=False),
             container_log_level=dict(choices=[n for i in LXC_LOGGING_LEVELS.values() for n in i], default="INFO"),
             clone_name=dict(
