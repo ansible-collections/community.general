@@ -133,3 +133,76 @@ def test_update_reverse_fails(capfd, scw_api):
     assert result["failed"]
     assert result["msg"].startswith("Error during IP attributes update: [400: invalid argument(s)]")
     assert "reverse does not resolve to the IP" in result["msg"]
+
+
+@pytest.mark.parametrize("tags", [["web", "production"], []])
+def test_create_ip_with_tags(capfd, scw_api, tags):
+    scw_api["get"].return_value = make_response(200, {"ips": []})
+    scw_api["post"].return_value = make_response(201, {"ip": dict(make_ip(), tags=tags)})
+
+    result = run_module(capfd, {"tags": tags})
+
+    assert result["changed"]
+    assert result["scaleway_ip"]["tags"] == tags
+    scw_api["post"].assert_called_once_with("/ips", data={"organization": ORGANIZATION, "tags": tags})
+    scw_api["patch"].assert_not_called()
+
+
+@pytest.mark.parametrize("tags", [["web", "production"], []])
+def test_update_tags_twice(capfd, scw_api, tags):
+    current = dict(make_ip(), tags=["old"])
+    updated = dict(make_ip(), tags=tags)
+    scw_api["get"].return_value = make_response(200, {"ips": [current]})
+    scw_api["patch"].return_value = make_response(200, {"ip": updated})
+    args = {"id": IP_ID, "tags": tags}
+
+    result = run_module(capfd, args)
+
+    assert result["changed"]
+    assert result["scaleway_ip"]["tags"] == tags
+    scw_api["get"].return_value = make_response(200, {"ips": [updated]})
+    assert not run_module(capfd, args)["changed"]
+    scw_api["post"].assert_not_called()
+    scw_api["patch"].assert_called_once_with(path=f"ips/{IP_ID}", data={"tags": tags})
+
+
+def test_update_tags_on_attached_ip(capfd, scw_api):
+    server_id = "3f1568ca-b1a2-4e98-b6f7-31a0588157f1"
+    current = dict(make_ip(reverse=REVERSE), server={"id": server_id}, tags=["old"])
+    scw_api["get"].return_value = make_response(200, {"ips": [current]})
+    scw_api["patch"].return_value = make_response(200, {"ip": dict(current, tags=["web"])})
+
+    result = run_module(capfd, {"id": IP_ID, "server": server_id, "reverse": REVERSE, "tags": ["web"]})
+
+    assert result["changed"]
+    scw_api["patch"].assert_called_once_with(path=f"ips/{IP_ID}", data={"tags": ["web"]})
+
+
+@pytest.mark.parametrize(
+    "current, requested",
+    [
+        ({"tags": ["web"]}, {}),
+        ({"tags": ["production", "web"]}, {"tags": ["web", "production"]}),
+        ({}, {"tags": []}),
+        ({"tags": None}, {"tags": []}),
+    ],
+)
+def test_tags_unchanged(capfd, scw_api, current, requested):
+    scw_api["get"].return_value = make_response(200, {"ips": [dict(make_ip(), **current)]})
+
+    result = run_module(capfd, {"id": IP_ID, **requested})
+
+    assert not result["changed"]
+    scw_api["post"].assert_not_called()
+    scw_api["patch"].assert_not_called()
+
+
+@pytest.mark.parametrize("ips", [[], [make_ip()], [dict(make_ip(), tags=None)]])
+def test_tags_check_mode(capfd, scw_api, ips):
+    scw_api["get"].return_value = make_response(200, {"ips": ips})
+
+    result = run_module(capfd, {"id": IP_ID, "tags": ["web"]}, check_mode=True)
+
+    assert result["changed"]
+    scw_api["post"].assert_not_called()
+    scw_api["patch"].assert_not_called()

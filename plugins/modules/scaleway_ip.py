@@ -83,14 +83,25 @@ options:
     type: str
     description:
       - Reverse to assign to the IP.
+  tags:
+    type: list
+    elements: str
+    description:
+      - Tags to assign to the IP. The order of tags does not matter.
+      - Omit this option to leave existing tags unchanged. Specify an empty list to remove all tags.
+      - When updating tags, specify the current O(server) and O(reverse) values to keep them.
+    version_added: 14.2.0
 """
 
 EXAMPLES = r"""
-- name: Create an IP with a project ID
+- name: Create a tagged IP with a project ID
   community.general.scaleway_ip:
     project: '{{ project_id }}'
     state: present
     region: par1
+    tags:
+      - production
+      - web
   register: ip_creation_task
 
 - name: Make sure IP deleted
@@ -142,6 +153,10 @@ def ip_attributes_should_be_changed(api, target_ip, wished_ip):
 
     if target_ip["reverse"] != wished_ip["reverse"]:
         patch_payload["reverse"] = wished_ip["reverse"]
+
+    tags = wished_ip["tags"]
+    if tags is not None and sorted(tags) != sorted(target_ip.get("tags") or []):
+        patch_payload["tags"] = tags
 
     # IP is assigned to a server
     if target_ip["server"] is None and wished_ip["server"]:
@@ -261,6 +276,7 @@ def core(module):
         "reverse": module.params["reverse"],
         "id": module.params["id"],
         "server": module.params["server"],
+        "tags": module.params["tags"],
     }
 
     region = module.params["region"]
@@ -283,6 +299,7 @@ def main():
             project=dict(),
             server=dict(),
             reverse=dict(),
+            tags=dict(type="list", elements="str"),
             region=dict(required=True, choices=list(SCALEWAY_LOCATION.keys())),
             id=dict(),
         )
