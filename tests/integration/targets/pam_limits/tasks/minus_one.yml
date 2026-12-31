@@ -1,0 +1,42 @@
+---
+# Copyright (c) 2026, Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Create limits file with an existing value
+  ansible.builtin.copy:
+    content: "bob - {{ minus_one_item }} {{ minus_one_case.existing }}\n"
+    dest: "{{ test_limit_file }}"
+  vars: &minus_one_vars
+    minus_one_item: "{{ minus_one_test[0] }}"
+    minus_one_case: "{{ minus_one_test[1] }}"
+
+- name: Set value with use_min or use_max
+  community.general.pam_limits: &minus_one_task
+    domain: bob
+    limit_type: '-'
+    limit_item: "{{ minus_one_item }}"
+    value: "{{ minus_one_case.value }}"
+    use_max: "{{ minus_one_case.option == 'use_max' }}"
+    use_min: "{{ minus_one_case.option == 'use_min' }}"
+    dest: "{{ test_limit_file }}"
+  register: minus_one_result
+  vars: *minus_one_vars
+
+- name: Set value with use_min or use_max again
+  community.general.pam_limits: *minus_one_task
+  register: minus_one_result_again
+  vars: *minus_one_vars
+
+- name: Read limits file
+  ansible.builtin.slurp:
+    src: "{{ test_limit_file }}"
+  register: minus_one_content
+
+- name: Check that -1 was compared as a number
+  ansible.builtin.assert:
+    that:
+      - minus_one_result is changed == (minus_one_case.existing != minus_one_case.expected)
+      - minus_one_result_again is not changed
+      - (minus_one_content.content | b64decode).split() == ['bob', '-', minus_one_item, minus_one_case.expected]
+  vars: *minus_one_vars
