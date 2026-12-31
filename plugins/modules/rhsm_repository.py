@@ -49,6 +49,15 @@ options:
         in a list of repositories to the O(name) field. Using this with C(loop) is likely not to have the desired result.
     type: bool
     default: false
+  ignore_missing:
+    description:
+      - If V(true), repositories in O(name) that do not match any repository available on the system are skipped instead
+        of making the module fail.
+      - When combined with O(purge=true), all other enabled repositories are still disabled, even if none of the repositories
+        in O(name) exist.
+    type: bool
+    default: false
+    version_added: 14.2.0
 """
 
 EXAMPLES = r"""
@@ -70,6 +79,12 @@ EXAMPLES = r"""
   community.general.rhsm_repository:
     name: rhel-7-server-rpms
     purge: true
+
+- name: Disable a repository if it is available on the system
+  community.general.rhsm_repository:
+    name: rhel-7-server-optional-rpms
+    state: disabled
+    ignore_missing: true
 """
 
 RETURN = r"""
@@ -158,7 +173,7 @@ class Rhsm:
         return repo_result
 
 
-def repository_modify(module, rhsm, state, name, purge=False):
+def repository_modify(module, rhsm, state, name, purge=False, ignore_missing=False):
     name = set(name)
     current_repo_list = rhsm.list_repositories()
     updated_repo_list = deepcopy(current_repo_list)
@@ -179,6 +194,8 @@ def repository_modify(module, rhsm, state, name, purge=False):
 
     for repoid in matched_existing_repo:
         if len(matched_existing_repo[repoid]) == 0:
+            if ignore_missing:
+                continue
             results.append(f"{repoid} is not a valid repository ID")
             module.fail_json(results=results, msg=f"{repoid} is not a valid repository ID")
         for repo in matched_existing_repo[repoid]:
@@ -233,6 +250,7 @@ def main():
             name=dict(type="list", elements="str", required=True),
             state=dict(choices=["enabled", "disabled"], default="enabled"),
             purge=dict(type="bool", default=False),
+            ignore_missing=dict(type="bool", default=False),
         ),
         supports_check_mode=True,
     )
@@ -245,8 +263,9 @@ def main():
     name = module.params["name"]
     state = module.params["state"]
     purge = module.params["purge"]
+    ignore_missing = module.params["ignore_missing"]
 
-    repository_modify(module, rhsm, state, name, purge)
+    repository_modify(module, rhsm, state, name, purge, ignore_missing)
 
 
 if __name__ == "__main__":
