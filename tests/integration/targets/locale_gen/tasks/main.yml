@@ -20,3 +20,6 @@
 
 - name: Run tests for 11046
   ansible.builtin.include_tasks: 11046-usrlocal.yml
+
+- name: Run tests for duplicate entries
+  ansible.builtin.include_tasks: duplicates.yml
