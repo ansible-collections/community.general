@@ -90,3 +90,16 @@
   ansible.builtin.assert:
     that:
       - comment_test is changed
+
+# For nice and priority, -1 is a regular value and does not mean "unlimited"
+- name: Test use_min and use_max with -1 for nice and priority
+  ansible.builtin.include_tasks: minus_one.yml
+  loop: "{{ ['nice', 'priority'] | product(minus_one_cases) }}"
+  loop_control:
+    loop_var: minus_one_test
+  vars:
+    minus_one_cases:
+      - {option: use_max, existing: '-1', value: '5', expected: '5'}
+      - {option: use_max, existing: '5', value: '-1', expected: '5'}
+      - {option: use_min, existing: '-1', value: '5', expected: '-1'}
+      - {option: use_min, existing: '5', value: '-1', expected: '-1'}

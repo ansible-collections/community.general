@@ -1,0 +1,2 @@
+bugfixes:
+  - pam_limits - fix ``use_min`` and ``use_max`` treating ``-1`` as unlimited when ``limit_item`` is ``nice`` or ``priority`` (https://github.com/ansible-collections/community.general/pull/13713).
