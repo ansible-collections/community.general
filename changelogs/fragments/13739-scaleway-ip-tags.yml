@@ -1,0 +1,2 @@
+minor_changes:
+  - scaleway_ip - add the ``tags`` option to set or clear tags on Flexible IPs (https://github.com/ansible-collections/community.general/issues/11359, https://github.com/ansible-collections/community.general/pull/13739).
