@@ -42,11 +42,13 @@ options:
   insertafter:
     description:
       - If specified, the variable is inserted after the variable specified.
+      - The module fails if O(name) needs to be added and the variable specified does not exist.
       - Used with O(state=present).
     type: str
   insertbefore:
     description:
       - Used with O(state=present). If specified, the variable is inserted just before the variable specified.
+      - The module fails if O(name) needs to be added and the variable specified does not exist.
     type: str
   state:
     description:
@@ -392,6 +394,15 @@ def main():
 
     if name is None and not ensure_present:
         module.fail_json(msg="You must specify 'name' to remove a cron variable")
+
+    anchor = insertafter if insertafter is not None else insertbefore
+    if (
+        ensure_present
+        and anchor is not None
+        and cronvar.find_variable(name) is None
+        and cronvar.find_variable(anchor) is None
+    ):
+        module.fail_json(msg=f"Variable named '{anchor}' not found.")
 
     # if requested make a backup before making a change
     if backup:
