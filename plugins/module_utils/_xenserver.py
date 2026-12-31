@@ -36,7 +36,7 @@ def xenserver_common_argument_spec() -> ArgumentSpecMutT:
     """Returns the common argument spec for all XenServer modules.
 
     Returns:
-        dict: Argument spec for hostname, username, password, and certificate
+        Argument spec for hostname, username, password, and certificate
         validation options.
     """
     return dict(
@@ -63,7 +63,7 @@ def xapi_to_module_vm_power_state(power_state: str) -> str | None:
         power_state: XAPI VM power state to map.
 
     Returns:
-        str | None: Corresponding module power state, or None if unsupported.
+        Corresponding module power state, or None if unsupported.
     """
     module_power_state_map = {
         "running": "poweredon",
@@ -82,7 +82,7 @@ def module_to_xapi_vm_power_state(power_state: str) -> str | None:
         power_state: Module VM power state to map.
 
     Returns:
-        str | None: Corresponding XAPI power state, or None if unsupported.
+        Corresponding XAPI power state, or None if unsupported.
     """
     vm_power_state_map = {
         "poweredon": "running",
@@ -103,7 +103,7 @@ def is_valid_ip_addr(ip_addr: str) -> bool:
         ip_addr: The string to validate.
 
     Returns:
-        bool: True if the given string is a valid IPv4 address, else False.
+        True if the given string is a valid IPv4 address, else False.
     """
     ip_addr_split = ip_addr.split(".")
 
@@ -129,7 +129,7 @@ def is_valid_ip_netmask(ip_netmask: str) -> bool:
         ip_netmask: The string to validate.
 
     Returns:
-        bool: True if the given string is a valid IPv4 netmask, else False.
+        True if the given string is a valid IPv4 netmask, else False.
     """
     ip_netmask_split = ip_netmask.split(".")
 
@@ -161,7 +161,7 @@ def is_valid_ip_prefix(ip_prefix: str) -> bool:
         ip_prefix: The string to validate.
 
     Returns:
-        bool: True if the given string is a valid IPv4 prefix, else False.
+        True if the given string is a valid IPv4 prefix, else False.
     """
     if not ip_prefix.isdigit():
         return False
@@ -176,11 +176,11 @@ def ip_prefix_to_netmask(ip_prefix: str, skip_check: bool = False) -> str:
 
     Args:
         ip_prefix: IPv4 prefix to convert.
-        skip_check: Skip validation of the given IPv4 prefix (default: False).
+        skip_check: Skip validation of the given IPv4 prefix.
             Only use if you are sure the given IPv4 prefix is valid.
 
     Returns:
-        str: The equivalent IPv4 netmask, or an empty string if validation
+        The equivalent IPv4 netmask, or an empty string if validation
         fails. When skip_check=True, the function assumes the prefix is valid.
     """
     if skip_check:
@@ -199,11 +199,11 @@ def ip_netmask_to_prefix(ip_netmask: str, skip_check: bool = False) -> str:
 
     Args:
         ip_netmask: IPv4 netmask to convert.
-        skip_check: Skip validation of the given IPv4 netmask (default: False).
+        skip_check: Skip validation of the given IPv4 netmask.
             Use if you are sure the given IPv4 netmask is valid.
 
     Returns:
-        str: The equivalent IPv4 prefix, or an empty string if validation
+        The equivalent IPv4 prefix, or an empty string if validation
         fails. When skip_check=True, the function assumes the netmask is valid.
     """
     if skip_check:
@@ -224,7 +224,7 @@ def is_valid_ip6_addr(ip6_addr: str) -> bool:
         ip6_addr: The string to validate.
 
     Returns:
-        bool: True if the given string is a valid IPv6 address, else False.
+        True if the given string is a valid IPv6 address, else False.
     """
     ip6_addr = ip6_addr.lower()
     ip6_addr_split = ip6_addr.split(":")
@@ -258,7 +258,7 @@ def is_valid_ip6_prefix(ip6_prefix: str) -> bool:
         ip6_prefix: The string to validate.
 
     Returns:
-        bool: True if the given string is a valid IPv6 prefix, else False.
+        True if the given string is a valid IPv6 prefix, else False.
     """
     if not ip6_prefix.isdigit():
         return False
@@ -283,17 +283,17 @@ def get_object_ref(
 
     Args:
         module: Reference to Ansible module object.
-        name (str): Name (name_label) of an object to search for.
-        uuid (str): UUID of an object to search for.
-        obj_type (str): Any valid XAPI object type. See XAPI docs.
-        fail (bool): Whether to fail if an object is not found (default: True).
+        name: Name (name_label) of an object to search for.
+        uuid: UUID of an object to search for.
+        obj_type: Any valid XAPI object type. See XAPI docs.
+        fail: Whether to fail if an object is not found.
             If False, the function returns None when object is not found. The
             function always fails if multiple objects with the same name are
             found.
-        msg_prefix (str): A string to prefix error messages with (default: "").
+        msg_prefix: A string to prefix error messages with.
 
     Returns:
-        str | None: XAPI reference to the object found or None if fail=False
+        XAPI reference to the object found or None if fail=False
         and the object is not found.
     """
     xapi_session = XAPI.connect(module)
@@ -346,10 +346,10 @@ def gather_vm_params(module: AnsibleModule, vm_ref: str | None) -> dict[str, t.A
 
     Args:
         module: Reference to Ansible module object.
-        vm_ref (str): XAPI reference to VM.
+        vm_ref: XAPI reference to VM.
 
     Returns:
-        dict[str, Any]: VM parameters.
+        VM parameters.
     """
     # Silently return an empty vm_params dictionary if the supplied vm_ref
     # is invalid.
@@ -438,11 +438,11 @@ def gather_vm_facts(module: AnsibleModule, vm_params: dict[str, t.Any] | None) -
 
     Args:
         module: Reference to Ansible module object.
-        vm_params (dict): A dictionary with VM parameters as returned
+        vm_params: A dictionary with VM parameters as returned
             by gather_vm_params() function.
 
     Returns:
-        dict[str, Any]: VM facts.
+        VM facts.
     """
     # Silently return an empty vm_facts dictionary if no vm_params are
     # available.
@@ -559,8 +559,8 @@ def set_vm_power_state(
 
     Args:
         module: Reference to Ansible module object.
-        vm_ref (str): XAPI reference to VM.
-        power_state (str): Power state to put the VM into. Accepted values:
+        vm_ref: XAPI reference to VM.
+        power_state: Power state to put the VM into. Accepted values:
 
             - poweredon
             - poweredoff
@@ -569,10 +569,10 @@ def set_vm_power_state(
             - shutdownguest
             - rebootguest
 
-        timeout (int): Timeout in seconds (default: 300).
+        timeout: Timeout in seconds.
 
     Returns:
-        tuple[bool, str]: Whether the state changed and the resulting XAPI
+        Whether the state changed and the resulting XAPI
         power state.
     """
     # Fail if we don't have a valid VM reference.
@@ -664,11 +664,11 @@ def wait_for_task(module: AnsibleModule, task_ref: str | None, timeout: int = 30
 
     Args:
         module: Reference to Ansible module object.
-        task_ref (str): XAPI reference to task.
-        timeout (int): Timeout in seconds (default: 300).
+        task_ref: XAPI reference to task.
+        timeout: Timeout in seconds.
 
     Returns:
-        str: Task failure status or "timeout"; an empty string on success.
+        Task failure status or "timeout"; an empty string on success.
     """
     # Fail if we don't have a valid task reference.
     if not task_ref or task_ref == "OpaqueRef:NULL":
@@ -723,11 +723,11 @@ def wait_for_vm_ip_address(module: AnsibleModule, vm_ref: str | None, timeout: i
 
     Args:
         module: Reference to Ansible module object.
-        vm_ref (str): XAPI reference to VM.
-        timeout (int): Timeout in seconds (default: 300).
+        vm_ref: XAPI reference to VM.
+        timeout: Timeout in seconds.
 
     Returns:
-        dict[str, Any]: VM guest metrics record containing
+        VM guest metrics record containing
         the acquired IP address.
     """
     # Fail if we don't have a valid VM reference.
@@ -787,7 +787,7 @@ def get_xenserver_version(module: AnsibleModule) -> list[int]:
         module: Reference to Ansible module object.
 
     Returns:
-        list[int]: Parsed XenServer product version components, e.g.
+        Parsed XenServer product version components, e.g.
         [major, minor, update], or [0, 0, 0] if parsing fails.
     """
     xapi_session = XAPI.connect(module)
@@ -824,9 +824,9 @@ class XAPI:
 
         Args:
             module: Reference to Ansible module object.
-            disconnect_atexit (bool): Specifies whether this method should
+            disconnect_atexit: Specifies whether this method should
                 register atexit handler to disconnect from XenServer
-                on module exit (default: True).
+                on module exit.
 
         Returns:
             XAPI session reference.
@@ -881,13 +881,13 @@ class XenServerObject:
     XenServer host or pool.
 
     Attributes:
-        module (AnsibleModule): Reference to Ansible module object.
-        xapi_session (XenAPI.Session): Reference to XAPI session.
-        pool_ref (str): XAPI reference to a pool currently connected to.
-        default_sr_ref (str): XAPI reference to the pool's default
+        module: Reference to Ansible module object.
+        xapi_session: Reference to XAPI session.
+        pool_ref: XAPI reference to a pool currently connected to.
+        default_sr_ref: XAPI reference to the pool's default
             storage repository (SR).
-        host_ref (str): XAPI reference to a host currently connected to.
-        xenserver_version (list[int]): Parsed XenServer product version
+        host_ref: XAPI reference to a host currently connected to.
+        xenserver_version: Parsed XenServer product version
             components.
     """
 

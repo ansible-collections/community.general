@@ -579,8 +579,8 @@ class XenServerVM(XenServerObject):
     """Class for managing a XenServer/XCP-ng VM.
 
     Attributes:
-        vm_ref (str): XAPI reference to the VM.
-        vm_params (dict[str, Any]): A dictionary of VM parameters returned by
+        vm_ref: XAPI reference to the VM.
+        vm_params: A dictionary of VM parameters returned by
             the gather_vm_params() function.
     """
 
@@ -743,7 +743,7 @@ class XenServerVM(XenServerObject):
         """Reconfigures an existing VM.
 
         Returns:
-            list: parameters that were reconfigured.
+            Parameters that were reconfigured.
         """
         # Safety check.
         if not self.exists():
@@ -1314,7 +1314,7 @@ class XenServerVM(XenServerObject):
         from those specified in the module parameters.
 
         Returns:
-            list: Changes needed to make the VM match the specified module
+            Changes needed to make the VM match the specified module
             parameters.
         """
         # Safety check.
@@ -2057,12 +2057,11 @@ class XenServerVM(XenServerObject):
         with an error message if size cannot be parsed.
 
         Args:
-            disk_params (dict): A dictionary of disk parameters.
-            msg_prefix (str): A string to prefix error messages with
-                (default: "").
+            disk_params: A dictionary of disk parameters.
+            msg_prefix: A string to prefix error messages with.
 
         Returns:
-            int | None: disk size in bytes if disk size is successfully parsed
+            Disk size in bytes if disk size is successfully parsed
             or None if no disk size parameters were found.
         """
         # There should be only one size specification, but collect all size

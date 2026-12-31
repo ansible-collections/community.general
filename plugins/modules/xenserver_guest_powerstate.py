@@ -210,8 +210,8 @@ class XenServerVM(XenServerObject):
     """Class for managing a XenServer/XCP-ng VM.
 
     Attributes:
-        vm_ref (str): XAPI reference to the VM.
-        vm_params (dict[str, Any]): A dictionary of VM parameters returned by
+        vm_ref: XAPI reference to the VM.
+        vm_params: A dictionary of VM parameters returned by
             the gather_vm_params() function.
     """
 
