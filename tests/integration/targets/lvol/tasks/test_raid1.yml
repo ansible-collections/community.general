@@ -1,0 +1,50 @@
+---
+# Copyright (c) 2027, Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Create a RAID1 volume using the entire volume group
+  community.general.lvol:
+    vg: testvg1
+    lv: testraid1
+    size: 100%VG
+    opts: --type raid1 -m1
+  register: raid1_create
+
+- name: Create the same RAID1 volume again
+  community.general.lvol:
+    vg: testvg1
+    lv: testraid1
+    size: 100%VG
+    opts: --type raid1 -m1
+  register: raid1_create_again
+
+- name: Request RAID1 deactivation in check mode
+  community.general.lvol:
+    vg: testvg1
+    lv: testraid1
+    size: 100%VG
+    opts: --type raid1 -m1
+    active: false
+  check_mode: true
+  register: raid1_deactivate_check
+
+- name: Read the actual activation state after check mode
+  ansible.builtin.command: lvs --noheadings -o lv_active testvg1/testraid1
+  changed_when: false
+  register: raid1_active
+
+- name: Verify RAID1 idempotency and check mode
+  ansible.builtin.assert:
+    that:
+      - raid1_create is changed
+      - raid1_create_again is not changed
+      - raid1_deactivate_check is changed
+      - raid1_active.stdout | trim == 'active'
+
+- name: Remove the RAID1 volume
+  community.general.lvol:
+    vg: testvg1
+    lv: testraid1
+    state: absent
+    force: true

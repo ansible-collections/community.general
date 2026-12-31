@@ -303,6 +303,9 @@ from ansible_collections.community.general.plugins.module_utils._lvm import (
     vgs_runner,
 )
 
+# lvs -a lists the top-level LV, two data images and two metadata LVs.
+_TWO_IMAGE_RAID1_LV_COUNT = 5
+
 
 def mkversion(major, minor, patch):
     return (1000 * 1000 * int(major)) + (1000 * int(minor)) + int(patch)
@@ -329,7 +332,7 @@ def parse_lvs(data):
 def raid1_fills_vg(lv, lvs, vg):
     # lvcreate -l 100%VG counts both RAID1 images and their metadata, while
     # the top-level LV reports only the usable size. Require the complete layout.
-    if lv["attr"][0] not in "rR" or lv["hidden"] or vg["free"] or len(lvs) != 5:
+    if lv["attr"][0] not in "rR" or lv["hidden"] or vg["free"] or len(lvs) != _TWO_IMAGE_RAID1_LV_COUNT:
         return False
 
     # Require the RAID target type, no health flags and whole extents on every row.
