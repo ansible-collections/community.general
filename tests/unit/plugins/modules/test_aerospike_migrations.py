@@ -11,9 +11,9 @@ from .uthelper import UTHelper
 
 
 class ServerError(Exception):
-    def __init__(self, msg):
-        super().__init__(msg)
-        self.msg = msg
+    @property
+    def msg(self):
+        return self.args[0]
 
 
 class AerospikeMock(BaseMock):
@@ -40,8 +40,10 @@ class AerospikeMock(BaseMock):
                     raise ServerError(value)
                 return value
             if command == "namespace/test":
-                pending = int(node == self.mock_specs.get("pending_node"))
-                return f"migrate_tx_partitions_remaining={pending};migrate_rx_partitions_remaining=0"
+                remaining = self.mock_specs["partitions_remaining"][node]
+                tx = remaining["tx"]
+                rx = remaining["rx"]
+                return f"migrate_tx_partitions_remaining={tx};migrate_rx_partitions_remaining={rx}"
             allowed = "false" if node == self.mock_specs.get("blocked_node") else "true"
             return {
                 "statistics": f"cluster_key=abc;cluster_size={len(self.nodes)};migrate_allowed={allowed}",

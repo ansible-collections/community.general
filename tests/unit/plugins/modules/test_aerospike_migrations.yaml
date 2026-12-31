@@ -106,7 +106,8 @@ test_cases:
     mocks:
       aerospike:
         build: "4.2.0"
-        pending_node: node
+        partitions_remaining:
+          node: {tx: 12, rx: 0}
 
   - id: wait_legacy_single_namespace_pending
     input:
@@ -121,7 +122,8 @@ test_cases:
     mocks:
       aerospike:
         build: "4.2.0"
-        pending_node: node
+        partitions_remaining:
+          node: {tx: 12, rx: 0}
         expected_namespace_calls: [[namespace/test, node]]
 
   - id: check_legacy_local_ignores_remote_migrations
@@ -135,7 +137,9 @@ test_cases:
       aerospike:
         build: "4.2.0"
         nodes: [local, remote]
-        pending_node: remote
+        partitions_remaining:
+          local: {tx: 0, rx: 0}
+          remote: {tx: 0, rx: 24}
 
   - id: check_legacy_cluster_pending
     flags:
@@ -150,7 +154,9 @@ test_cases:
       aerospike:
         build: "4.2.0"
         nodes: [local, remote]
-        pending_node: remote
+        partitions_remaining:
+          local: {tx: 0, rx: 0}
+          remote: {tx: 0, rx: 24}
 
   - id: check_legacy_local_pending
     flags:
@@ -165,7 +171,9 @@ test_cases:
       aerospike:
         build: "4.2.0"
         nodes: [local, remote]
-        pending_node: local
+        partitions_remaining:
+          local: {tx: 12, rx: 0}
+          remote: {tx: 0, rx: 0}
 
   - id: check_migrations_disallowed
     flags:
