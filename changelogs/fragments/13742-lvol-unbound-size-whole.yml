@@ -1,0 +1,2 @@
+bugfixes:
+  - lvol - fix crash when creating a logical volume with a size prefixed with ``+`` (https://github.com/ansible-collections/community.general/pull/13742).
