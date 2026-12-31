@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - locale_gen - avoid adding duplicate entries to ``/etc/locale.gen`` for locales that are already enabled (https://github.com/ansible-collections/community.general/pull/13712).

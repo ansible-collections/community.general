@@ -1,0 +1,58 @@
+---
+# Copyright (c) Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Duplicate entries block
+  vars:
+    duplicates_first: de_CH.UTF-8
+    duplicates_second: tr_CY.UTF-8
+  block:
+    - name: Back up /etc/locale.gen
+      ansible.builtin.copy:
+        src: /etc/locale.gen
+        dest: /etc/locale.gen.bkp
+        remote_src: true
+        mode: preserve
+
+    - name: Make sure the locales are not installed
+      community.general.locale_gen:
+        name:
+          - "{{ duplicates_first }}"
+          - "{{ duplicates_second }}"
+        state: absent
+
+    - name: Install the first locale
+      community.general.locale_gen:
+        name: "{{ duplicates_first }}"
+        state: present
+
+    - name: Install both locales
+      community.general.locale_gen:
+        name:
+          - "{{ duplicates_first }}"
+          - "{{ duplicates_second }}"
+        state: present
+      register: duplicates_both
+
+    - name: Read /etc/locale.gen
+      ansible.builtin.slurp:
+        src: /etc/locale.gen
+      register: duplicates_content
+
+    - name: Make sure each locale is enabled exactly once
+      ansible.builtin.assert:
+        that:
+          - duplicates_both is changed
+          - duplicates_lines | select('match', duplicates_first ~ ' ') | length == 1
+          - duplicates_lines | select('match', duplicates_second ~ ' ') | length == 1
+      vars:
+        duplicates_lines: "{{ (duplicates_content.content | ansible.builtin.b64decode).splitlines() }}"
+
+  always:
+    - name: Restore /etc/locale.gen
+      ansible.builtin.copy:
+        src: /etc/locale.gen.bkp
+        dest: /etc/locale.gen
+        remote_src: true
+        mode: preserve
