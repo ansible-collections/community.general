@@ -286,6 +286,7 @@ import tempfile
 from shlex import quote as shlex_quote
 
 from ansible.module_utils.basic import AnsibleModule
+from ansible.module_utils.common.locale import get_best_parsable_locale
 
 from ansible_collections.community.general.plugins.module_utils._version import LooseVersion
 
@@ -531,7 +532,8 @@ def main():
         supports_check_mode=True,
     )
 
-    module.run_command_environ_update = {"LANGUAGE": "C", "LC_ALL": "C"}
+    locale = get_best_parsable_locale(module)
+    module.run_command_environ_update = {"LANGUAGE": locale, "LC_ALL": locale}
 
     project_path = module.params["project_path"]
     if project_path:

@@ -1,0 +1,2 @@
+bugfixes:
+  - terraform - prefer a UTF-8 locale when available for Terraform subprocesses, retaining C as a fallback (https://github.com/ansible-collections/community.general/issues/13725, https://github.com/ansible-collections/community.general/pull/13727).

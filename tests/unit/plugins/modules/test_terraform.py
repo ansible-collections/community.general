@@ -133,12 +133,25 @@ def test_get_diff_actions(actions, changed, before, after):
 
 
 @pytest.mark.parametrize("plan_rc, changed", [(0, False), (2, True)])
-def test_main_planned_reports_pending_changes(tmp_path, monkeypatch, capfd, plan_rc, changed):
+@pytest.mark.parametrize(
+    "available_locales, expected_locale",
+    [
+        ("C\nC.utf8\nPOSIX\n", "C.utf8"),
+        ("C\nen_US.UTF-8\nPOSIX\n", "en_US.UTF-8"),
+        ("C\nPOSIX\n", "C"),
+    ],
+)
+def test_main_planned_reports_pending_changes(
+    tmp_path, monkeypatch, capfd, plan_rc, changed, available_locales, expected_locale
+):
     bin_path = tmp_path / "terraform"
     bin_path.write_text("")
     commands = []
 
     def fake_run_command(self, cmd, check_rc=False, cwd=None, **kwargs):
+        if cmd == ["/usr/bin/locale", "-a"]:
+            return 0, available_locales, ""
+        assert self.run_command_environ_update == {"LANGUAGE": expected_locale, "LC_ALL": expected_locale}
         commands.append(cmd)
         if cmd[1] == "plan":
             return plan_rc, "", ""
@@ -150,6 +163,7 @@ def test_main_planned_reports_pending_changes(tmp_path, monkeypatch, capfd, plan
     )
     monkeypatch.setattr(terraform, "preflight_validation", lambda *args, **kwargs: None)
     monkeypatch.setattr(terraform.AnsibleModule, "run_command", fake_run_command)
+    monkeypatch.setattr(terraform.AnsibleModule, "get_bin_path", lambda self, name, **kwargs: "/usr/bin/locale")
 
     with set_module_args(
         {
