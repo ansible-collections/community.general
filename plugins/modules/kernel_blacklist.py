@@ -67,9 +67,7 @@ class Blacklist(StateModuleHelper):
     def __init_module__(self):
         self.pattern = re.compile(rf"^blacklist\s+{re.escape(self.vars.name)}$")
         self.vars.filename = self.vars.blacklist_file
-        self.vars.set("file_exists", os.path.exists(self.vars.filename), output=False, change=True)
-        if not self.vars.file_exists:
-            self.vars.file_exists = True
+        if not os.path.exists(self.vars.filename):
             self.vars.set("lines", [], change=True, diff=True)
         else:
             with open(self.vars.filename) as fd:

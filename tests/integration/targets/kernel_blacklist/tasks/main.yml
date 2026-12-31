@@ -122,6 +122,24 @@
       blacklist cccc
       blacklist dddd
 
+- name: remove item when the blacklist file does not exist
+  community.general.kernel_blacklist:
+    blacklist_file: '{{ remote_tmp_dir }}/missing-blacklist.conf'
+    state: absent
+    name: bbbb
+  register: bl_test_missing_file
+
+- name: stat missing blacklist file
+  ansible.builtin.stat:
+    path: '{{ remote_tmp_dir }}/missing-blacklist.conf'
+  register: stat_missing_file
+
+- name: assert missing blacklist file is not created
+  ansible.builtin.assert:
+    that:
+      - bl_test_missing_file is not changed
+      - not stat_missing_file.stat.exists
+
 ############################################################################################################################################
 #
 # Issue 7362
