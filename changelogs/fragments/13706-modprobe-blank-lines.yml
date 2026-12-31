@@ -1,0 +1,2 @@
+bugfixes:
+  - modprobe - do not add blank lines to configuration files when disabling persistent modules or parameters (https://github.com/ansible-collections/community.general/pull/13706).

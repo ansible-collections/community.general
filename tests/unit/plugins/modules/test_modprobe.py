@@ -6,11 +6,13 @@ from __future__ import annotations
 
 from unittest.mock import Mock, mock_open, patch
 
+import pytest
 from ansible_collections.community.internal_test_tools.tests.unit.plugins.modules.utils import (
     ModuleTestCase,
     set_module_args,
 )
 
+from ansible_collections.community.general.plugins.modules import modprobe as modprobe_module
 from ansible_collections.community.general.plugins.modules.modprobe import Modprobe, build_module
 
 
@@ -428,3 +430,47 @@ class TestDisableModulePermanent(ModuleTestCase):
                     modprobe.modules_files = ["/etc/modules-load.d/dummy.conf"]
                     modprobe.disable_module_permanent()
                     mocked_file.assert_called_once_with("/etc/modules-load.d/dummy.conf")
+
+
+@pytest.fixture
+def config_dirs(mocker, tmp_path):
+    modules_load = tmp_path / "modules-load.d"
+    modprobe_d = tmp_path / "modprobe.d"
+    modules_load.mkdir()
+    modprobe_d.mkdir()
+    mocker.patch.object(modprobe_module, "MODULES_LOAD_LOCATION", str(modules_load))
+    mocker.patch.object(modprobe_module, "PARAMETERS_FILES_LOCATION", str(modprobe_d))
+    mocker.patch.object(Modprobe, "module_loaded", return_value=True)
+    mocker.patch("ansible.module_utils.basic.AnsibleModule.get_bin_path", return_value="modprobe")
+    return modules_load, modprobe_d
+
+
+def run_module(**kwargs):
+    with set_module_args(kwargs):
+        with pytest.raises(SystemExit) as exc:
+            modprobe_module.main()
+    assert exc.value.code == 0
+
+
+@pytest.mark.parametrize("end", ["\n", ""], ids=["trailing-newline", "no-trailing-newline"])
+def test_persistent_absent_preserves_other_lines(config_dirs, end):
+    modules_load, modprobe_d = config_dirs
+    modules_file = modules_load / "local.conf"
+    options_file = modprobe_d / "local.conf"
+    modules_file.write_text(f"# local modules\ndummy\n\nother{end}")
+    options_file.write_text(f"# local options\noptions dummy numdummies=2\n\noptions other x=1{end}")
+
+    run_module(name="dummy", state="present", persistent="absent")
+
+    assert modules_file.read_text() == f"# local modules\n#dummy\n\nother{end}"
+    assert options_file.read_text() == f"# local options\n#options dummy numdummies=2\n\noptions other x=1{end}"
+
+
+def test_persistent_present_preserves_other_lines_when_params_change(config_dirs):
+    options_file = config_dirs[1] / "local.conf"
+    options_file.write_text("options dummy numdummies=2\noptions other x=1\n")
+
+    run_module(name="dummy", state="present", params="numdummies=4", persistent="present")
+
+    assert options_file.read_text() == "#options dummy numdummies=2\noptions other x=1\n"
+    assert (config_dirs[1] / "dummy.conf").read_text() == "options dummy numdummies=4\n"

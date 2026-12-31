@@ -188,7 +188,7 @@ class Modprobe:
 
             if not self.check_mode and content_changed:
                 with open(modprobe_file, "w") as file:
-                    file.write("\n".join(file_content))
+                    file.write("".join(file_content))
 
     def disable_module_permanent(self):
         for module_file in self.modules_files:
@@ -203,7 +203,7 @@ class Modprobe:
 
             if not self.check_mode and content_changed:
                 with open(module_file, "w") as file:
-                    file.write("\n".join(file_content))
+                    file.write("".join(file_content))
 
     def load_module_permanent(self):
         if not self.module_is_loaded_persistently:
