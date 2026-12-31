@@ -340,7 +340,8 @@ def remove_service(module, service_id):
     if service:
         token = module.params["token"]
         if hasattr(consul.Consul, "Agent"):
-            # Older py-consul clients need the ACL token in the deregistration query.
+            # Older py-consul clients don't forward the optional ACL token on deregistration.
+            # Pass it in the query when supplied.
             consul_api.http.put(
                 consul.base.CB.bool(),
                 f"/v1/agent/service/deregister/{service_id}",

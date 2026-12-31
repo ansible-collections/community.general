@@ -17,8 +17,10 @@ def deregister(service_id, token=None):
 
 
 @pytest.mark.parametrize("legacy", [True, False], ids=["nested-agent", "standalone-agent"])
-@pytest.mark.parametrize("token", [None, "acl-token"])
-def test_deregister_service(mocker, capfd, legacy, token):
+@pytest.mark.parametrize(
+    "token_args", [{}, {"token": None}, {"token": "acl-token"}], ids=["omitted", "null", "supplied"]
+)
+def test_deregister_service(mocker, capfd, legacy, token_args):
     library = mocker.patch.object(consul, "consul", create=True)
     mocker.patch.object(consul, "python_consul_installed", True)
     library.Consul = mocker.Mock(spec=["Agent"] if legacy else [])
@@ -28,13 +30,14 @@ def test_deregister_service(mocker, capfd, legacy, token):
         service.deregister = mocker.create_autospec(deregister)
     client.agent.services.return_value = {"web": {"ID": "web", "Service": "web", "Port": 80, "Tags": []}}
 
-    with set_module_args({"state": "absent", "service_id": "web", "token": token}):
+    with set_module_args({"state": "absent", "service_id": "web", **token_args}):
         with pytest.raises(SystemExit):
             consul.main()
 
     result = json.loads(capfd.readouterr().out)
     assert result["changed"] is True
     assert result["id"] == "web"
+    token = token_args.get("token")
     if legacy:
         client.http.put.assert_called_once_with(
             library.base.CB.bool.return_value,
