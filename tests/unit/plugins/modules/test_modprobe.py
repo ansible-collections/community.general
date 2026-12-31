@@ -4,13 +4,16 @@
 
 from __future__ import annotations
 
+import json
 from unittest.mock import Mock, mock_open, patch
 
+import pytest
 from ansible_collections.community.internal_test_tools.tests.unit.plugins.modules.utils import (
     ModuleTestCase,
     set_module_args,
 )
 
+from ansible_collections.community.general.plugins.modules import modprobe as modprobe_module
 from ansible_collections.community.general.plugins.modules.modprobe import Modprobe, build_module
 
 
@@ -428,3 +431,71 @@ class TestDisableModulePermanent(ModuleTestCase):
                     modprobe.modules_files = ["/etc/modules-load.d/dummy.conf"]
                     modprobe.disable_module_permanent()
                     mocked_file.assert_called_once_with("/etc/modules-load.d/dummy.conf")
+
+
+@pytest.fixture
+def options_file(mocker, tmp_path):
+    modules_load_dir = tmp_path / "modules-load.d"
+    modprobe_dir = tmp_path / "modprobe.d"
+    modules_load_dir.mkdir()
+    modprobe_dir.mkdir()
+    (modules_load_dir / "dummy.conf").write_text("dummy\n")
+
+    mocker.patch.object(modprobe_module, "MODULES_LOAD_LOCATION", str(modules_load_dir))
+    mocker.patch.object(modprobe_module, "PARAMETERS_FILES_LOCATION", str(modprobe_dir))
+    mocker.patch.object(Modprobe, "module_loaded", return_value=True)
+    mocker.patch("ansible.module_utils.basic.AnsibleModule.get_bin_path", return_value="modprobe")
+
+    return modprobe_dir / "dummy.conf"
+
+
+def run_modprobe(capfd, **kwargs):
+    with set_module_args(dict(name="dummy", **kwargs)):
+        with pytest.raises(SystemExit) as exc:
+            modprobe_module.main()
+    assert exc.value.code == 0
+    return json.loads(capfd.readouterr().out)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "options dummy numdummies=2 debug=1\n",
+        "options dummy numdummies=2  debug=1 mode=a,b # comment\n",
+        "options dummy numdummies=2 debug\n",
+        "options dummy debug numdummies=2\n",
+    ],
+)
+def test_persistent_absent_multiple_params_on_one_line(options_file, capfd, line):
+    options_file.write_text(line)
+
+    assert run_modprobe(capfd, persistent="absent")["changed"]
+    assert options_file.read_text() == f"#{line}"
+
+    assert not run_modprobe(capfd, persistent="absent")["changed"]
+
+
+def test_persistent_absent_other_module_untouched(options_file, capfd):
+    content = "options dummy2 numdummies=2 debug=1\n"
+    options_file.write_text(content)
+
+    run_modprobe(capfd, persistent="absent")
+
+    assert options_file.read_text() == content
+
+
+def test_persistent_present_multiple_params_on_one_line(options_file, capfd):
+    content = "options dummy numdummies=2 debug=1\n"
+    options_file.write_text(content)
+
+    assert not run_modprobe(capfd, persistent="present", params="numdummies=2 debug=1")["changed"]
+    assert options_file.read_text() == content
+
+
+def test_persistent_present_replaces_multiple_params_on_one_line(options_file, capfd):
+    old_file = options_file.with_name("old.conf")
+    old_file.write_text("options dummy numdummies=2 debug=1\n")
+
+    assert run_modprobe(capfd, persistent="present", params="numdummies=4")["changed"]
+    assert old_file.read_text() == "#options dummy numdummies=2 debug=1\n"
+    assert options_file.read_text() == "options dummy numdummies=4\n"

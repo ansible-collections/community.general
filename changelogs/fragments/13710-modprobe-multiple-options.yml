@@ -1,0 +1,2 @@
+bugfixes:
+  - modprobe - recognize ``options`` lines with more than one parameter (https://github.com/ansible-collections/community.general/pull/13710).
