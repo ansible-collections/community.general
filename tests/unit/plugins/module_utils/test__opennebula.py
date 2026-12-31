@@ -90,10 +90,10 @@ class OldOneServer:
         self.options = options
 
 
-def create_one_client(mocker, monkeypatch, server_class, validate_certs):
-    monkeypatch.delenv("PYTHONHTTPSVERIFY", raising=False)
-    monkeypatch.setattr(_opennebula, "HAS_PYONE", True)
-    monkeypatch.setattr(_opennebula, "OneServer", server_class, raising=False)
+def create_one_client(mocker, server_class, validate_certs):
+    mocker.patch.object(_opennebula, "environ", {})
+    mocker.patch.object(_opennebula, "HAS_PYONE", True)
+    mocker.patch.object(_opennebula, "OneServer", server_class, create=True)
     module = OpenNebulaModule.__new__(OpenNebulaModule)
     module.module = mocker.Mock(
         params=dict(
@@ -108,13 +108,13 @@ def create_one_client(mocker, monkeypatch, server_class, validate_certs):
 
 
 @pytest.mark.parametrize("validate_certs", [True, False])
-def test_validate_certs(mocker, monkeypatch, validate_certs):
-    client = create_one_client(mocker, monkeypatch, NewOneServer, validate_certs)
+def test_validate_certs(mocker, validate_certs):
+    client = create_one_client(mocker, NewOneServer, validate_certs)
     assert client.https_verify is validate_certs
     assert client.options == {}
 
 
 @pytest.mark.parametrize("validate_certs", [True, False])
-def test_validate_certs_old_pyone(mocker, monkeypatch, validate_certs):
-    client = create_one_client(mocker, monkeypatch, OldOneServer, validate_certs)
+def test_validate_certs_old_pyone(mocker, validate_certs):
+    client = create_one_client(mocker, OldOneServer, validate_certs)
     assert ("context" in client.options) is not validate_certs
