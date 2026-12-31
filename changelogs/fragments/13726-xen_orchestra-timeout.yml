@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - xen_orchestra inventory plugin - stop with an error instead of waiting forever when the server does not answer (https://github.com/ansible-collections/community.general/pull/13726).

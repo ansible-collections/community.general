@@ -109,7 +109,7 @@ from ansible_collections.community.general.plugins.plugin_utils._unsafe import m
 try:
     HAS_WEBSOCKET = True
     import websocket
-    from websocket import create_connection
+    from websocket import WebSocketTimeoutException, create_connection
 
     if LooseVersion(websocket.__version__) <= LooseVersion("1.0.0"):
         raise ImportError
@@ -155,7 +155,7 @@ class InventoryModule(BaseInventoryPlugin, Constructable, Cacheable):
         proto = "wss" if use_ssl else "ws"
 
         sslopt = None if validate_certs else {"cert_reqs": ssl.CERT_NONE}
-        self.conn = create_connection(f"{proto}://{xoa_api_host}/api/", sslopt=sslopt)
+        self.conn = create_connection(f"{proto}://{xoa_api_host}/api/", sslopt=sslopt, timeout=self.CALL_TIMEOUT / 10)
 
     CALL_TIMEOUT = 100
     """Number of 1/10ths of a second to wait before method call times out."""
@@ -167,7 +167,10 @@ class InventoryModule(BaseInventoryPlugin, Constructable, Cacheable):
 
         waited = 0
         while waited < self.CALL_TIMEOUT:
-            response = json.loads(self.conn.recv())
+            try:
+                response = json.loads(self.conn.recv())
+            except WebSocketTimeoutException:
+                break
             if "id" in response and response["id"] == id:
                 return response
             else:
