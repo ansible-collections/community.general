@@ -32,7 +32,7 @@ options:
   state:
     description:
       - The state of the Kerberos ticket.
-      - V(present) is equivalent of C(kinit) command.
+      - V(present) is equivalent of C(kinit) command. An expired ticket is treated as if there was no ticket.
       - V(absent) is equivalent of C(kdestroy) command.
     type: str
     default: present
@@ -245,6 +245,7 @@ class IPAKeytab:
             command="klist",
             arg_formats=dict(
                 show_list=cmd_runner_fmt.as_bool("-l"),
+                check_valid=cmd_runner_fmt.as_bool("-s"),
             ),
         )
 
@@ -265,25 +266,28 @@ class IPAKeytab:
             rc, out, err = ctx.run(**params)
         return out
 
-    def exec_klist(self, show_list):
+    def exec_klist(self, show_list, check_valid=False):
         # Use chech_rc = False because
         # If no tickets present, klist command will always return rc = 1
-        params = dict(show_list=show_list)
-        with self.klist("show_list", check_rc=False) as ctx:
+        params = dict(show_list=show_list, check_valid=check_valid)
+        with self.klist("show_list check_valid", check_rc=False) as ctx:
             rc, out, err = ctx.run(**params)
         return rc, out, err
 
-    def check_ticket_present(self):
+    def check_ticket_present(self, ignore_expired=False):
         ticket_present = True
         show_list = False
 
         if not self.principal and not self.cache_name:
-            rc, out, err = self.exec_klist(show_list)
+            # klist lists expired tickets with rc = 0, klist -s returns 1 for them
+            rc, out, err = self.exec_klist(show_list, check_valid=ignore_expired)
             if rc != 0:
                 ticket_present = False
         else:
             show_list = True
             rc, out, err = self.exec_klist(show_list)
+            if ignore_expired:
+                out = "\n".join(line for line in out.splitlines() if not line.rstrip().endswith("(Expired)"))
             if self.principal and self.principal not in str(out):
                 ticket_present = False
             if self.cache_name and self.cache_name not in str(out):
@@ -352,7 +356,7 @@ def main():
 
     changed = False
     if state == "present":
-        if not keytab.check_ticket_present():
+        if not keytab.check_ticket_present(ignore_expired=True):
             changed = True
             if not module.check_mode:
                 keytab.exec_kinit()
