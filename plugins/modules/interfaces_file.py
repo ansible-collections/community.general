@@ -359,7 +359,6 @@ def addOptionAfterLine(option, value, iface, lines, last_line_dict, iface_option
         return changed, lines
 
     if not last_line_dict["line"].endswith("\n"):
-        # the last line of the file may not be terminated
         last_line_dict["line"] += "\n"
 
     last_line = last_line_dict["line"]
