@@ -1,0 +1,2 @@
+minor_changes:
+  - ini_file - add the ``multiline_indent`` option to indent continuation lines in multiline values (https://github.com/ansible-collections/community.general/issues/4335, https://github.com/ansible-collections/community.general/pull/13699).

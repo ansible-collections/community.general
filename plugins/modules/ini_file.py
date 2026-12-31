@@ -83,6 +83,19 @@ options:
     type: list
     elements: str
     version_added: 3.6.0
+  multiline_indent:
+    description:
+      - Number of spaces (up to 64) to prepend to each continuation line of a multiline value. V(0) leaves values unchanged.
+      - Use the same positive width when updating or removing values. Lines indented by at least this many spaces
+        belong to the preceding less-indented assignment. A comment, section header, or assignment ends the value.
+      - With a positive width, CRLF and CR line endings in values are normalized to LF.
+      - Continuation lines cannot start with C(#), C(;), or C([) after whitespace, or contain C(=) or C(:).
+        The module rejects ambiguous indented assignments following a value when this option is enabled.
+      - A positive width is incompatible with O(allow_no_value=true) because indented options without values
+        are indistinguishable from continuation lines.
+    type: int
+    default: 0
+    version_added: 14.2.0
   backup:
     description:
       - Create a backup file including the timestamp information so you can get the original file back if you somehow clobbered
@@ -268,22 +281,70 @@ from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.common.text.converters import to_bytes, to_text
 
 
+def is_continuation(text):
+    text = text.lstrip()
+    return not text.startswith(("#", ";", "[")) and "=" not in text and ":" not in text
+
+
+def join_continuations(module, lines, indent):
+    # Keep the original whitespace and line endings for comparisons and diffs.
+    result = []
+    prefix = " " * indent
+    pending = []
+    for line in lines:
+        if pending and line.startswith(prefix) and not line.lstrip().startswith(("#", ";", "[")):
+            if not is_continuation(line):
+                module.fail_json(msg="Ambiguous indented assignment in multiline value.")
+            pending.append(line)
+            continue
+        if pending:
+            result.append("".join(pending))
+            pending.clear()
+        content = line.lstrip()
+        if len(line) - len(content) < indent and not content.startswith(("#", ";", "[")) and "=" in content:
+            pending.append(line)
+        else:
+            result.append(line)
+    if pending:
+        result.append("".join(pending))
+    return result
+
+
+def indent_values(module, values, indent):
+    separator = "\n" + " " * indent
+    formatted = []
+    for value in values:
+        lines = value.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        if not all(is_continuation(line) for line in lines[1:]):
+            module.fail_json(msg="Continuation lines cannot start with #, ;, or [ or contain = or :.")
+        formatted.append(separator.join(lines))
+    return formatted
+
+
 def match_opt(option, line):
     option = re.escape(option)
-    return re.match(rf"(?: |\t)*(?P<comment>[#;]?)(?: |\t)*{option}(?: |\t)*(?P<sep>=|$)(?: |\t)*(?P<value>.*)", line)
+    return re.match(
+        rf"(?: |\t)*(?P<comment>[#;]?)(?: |\t)*{option}(?: |\t)*(?P<sep>=|$)(?: |\t)*(?P<value>.*)",
+        line.rstrip("\n"),
+        re.DOTALL,
+    )
 
 
 def match_active_opt(option, line):
     option = re.escape(option)
-    return re.match(rf"(?: |\t)*(?P<comment>){option}(?: |\t)*(?P<sep>=|$)(?: |\t)*(?P<value>.*)", line)
+    return re.match(
+        rf"(?: |\t)*(?P<comment>){option}(?: |\t)*(?P<sep>=|$)(?: |\t)*(?P<value>.*)",
+        line.rstrip("\n"),
+        re.DOTALL,
+    )
 
 
-def update_section_line(option, changed, section_lines, index, changed_lines, ignore_spaces, newline, msg):
+def update_section_line(option, changed, section_lines, index, changed_lines, ignore_spaces, newline, msg, indent=0):
     option_changed = None
     if ignore_spaces:
         old_match = match_opt(option, section_lines[index])
         if not old_match.group("comment"):
-            new_match = match_opt(option, newline)
+            new_match = match_opt(option, newline if indent else newline.partition("\n")[0])
             option_changed = old_match.group("value") != new_match.group("value")
     if option_changed is None:
         option_changed = section_lines[index] != newline
@@ -324,16 +385,28 @@ def do_ini(
     allow_no_value=False,
     modify_inactive_option=True,
     follow=False,
+    indent=0,
 ):
     if section is not None:
         section = to_text(section)
     if option is not None:
         option = to_text(option)
 
-    # deduplicate entries in values
-    values_unique = []
-    [values_unique.append(to_text(value)) for value in values if value not in values_unique and value is not None]
-    values = values_unique
+    if indent < 0:
+        module.fail_json(msg="multiline_indent must be non-negative.")
+    if indent > 64:
+        module.fail_json(msg="multiline_indent cannot exceed 64 spaces.")
+    if indent and allow_no_value:
+        module.fail_json(msg="A positive multiline_indent cannot be used with allow_no_value=true.")
+
+    values = [to_text(value) for value in values if value is not None]
+    if indent:
+        values = indent_values(module, values, indent)
+        for condition in section_has_values or []:
+            condition["values"] = indent_values(module, condition["values"], indent)
+    # Deduplicate after normalizing line endings, preserving the requested order.
+    values = list(dict.fromkeys(values))
+
     # values is consumed below as matching lines are found, so keep track of what was requested
     no_value_requested = not values
 
@@ -373,6 +446,9 @@ def do_ini(
     if ini_lines[-1] == "" or ini_lines[-1][-1] != "\n":
         ini_lines[-1] += "\n"
         changed = True
+
+    if indent:
+        ini_lines = join_continuations(module, ini_lines, indent)
 
     # append fake section lines to simplify the logic
     # At top:
@@ -454,14 +530,14 @@ def do_ini(
                         # replace existing option=value line(s)
                         newline = f"{option}{sep}{matched_value}\n"
                     (changed, msg) = update_section_line(
-                        option, changed, section_lines, index, changed_lines, ignore_spaces, newline, msg
+                        option, changed, section_lines, index, changed_lines, ignore_spaces, newline, msg, indent
                     )
                     values.remove(matched_value)
                 elif no_value_requested and allow_no_value:
                     # replace existing option with no value line(s)
                     newline = f"{option}\n"
                     (changed, msg) = update_section_line(
-                        option, changed, section_lines, index, changed_lines, ignore_spaces, newline, msg
+                        option, changed, section_lines, index, changed_lines, ignore_spaces, newline, msg, indent
                     )
                     option_no_value_present = True
                     break
@@ -476,7 +552,7 @@ def do_ini(
                 if line_match and not (line_match.group("comment") and not line_match.group("sep")):
                     newline = f"{option}{sep}{values.pop(0)}\n"
                     (changed, msg) = update_section_line(
-                        option, changed, section_lines, index, changed_lines, ignore_spaces, newline, msg
+                        option, changed, section_lines, index, changed_lines, ignore_spaces, newline, msg, indent
                     )
                     if len(values) == 0:
                         break
@@ -621,6 +697,7 @@ def main():
             option=dict(type="str"),
             value=dict(type="str"),
             values=dict(type="list", elements="str"),
+            multiline_indent=dict(type="int", default=0),
             backup=dict(type="bool", default=False),
             state=dict(type="str", default="present", choices=["absent", "present"]),
             exclusive=dict(type="bool", default=True),
@@ -684,6 +761,7 @@ def main():
         allow_no_value,
         modify_inactive_option,
         follow,
+        indent=module.params["multiline_indent"],
     )
 
     if not module.check_mode and os.path.exists(path):
