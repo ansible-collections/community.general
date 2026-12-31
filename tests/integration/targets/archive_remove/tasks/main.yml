@@ -1,0 +1,40 @@
+---
+# Copyright (c) Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+- name: Keep the default behavior when the source and destination are missing
+  community.general.archive:
+    path: "{{ remote_tmp_dir }}/source.txt"
+    dest: "{{ remote_tmp_dir }}/source.tar"
+    format: tar
+  register: missing_source
+
+- name: Verify missing sources are ignored by default
+  ansible.builtin.assert:
+    that:
+      - missing_source is not changed
+      - missing_source is not failed
+
+- name: Create a source file
+  ansible.builtin.copy:
+    content: test
+    dest: "{{ remote_tmp_dir }}/source.txt"
+    mode: '0600'
+
+- name: Archive and remove the same source twice
+  community.general.archive:
+    path: "{{ remote_tmp_dir }}/source.txt"
+    dest: "{{ remote_tmp_dir }}/source.tar"
+    format: tar
+    remove: true
+    fail_on_missing: true
+  loop: [1, 2]
+  register: archive_runs
+
+- name: Verify the second run succeeds without changes
+  ansible.builtin.assert:
+    that:
+      - archive_runs.results[0] is changed
+      - archive_runs.results[1] is not failed
+      - archive_runs.results[1] is not changed

@@ -75,6 +75,14 @@ options:
       - Enable this if you want to use M(ansible.builtin.unarchive) on an archive of a single file created with this module.
     type: bool
     default: false
+  fail_on_missing:
+    description:
+      - Fail if none of the specified source paths exist and the destination does not exist.
+      - An existing destination allows repeated runs with O(remove=true) to succeed.
+      - This does not change how unmatched glob patterns are handled.
+    type: bool
+    default: false
+    version_added: 14.2.0
   remove:
     description:
       - Remove any added source files and trees after adding to archive.
@@ -703,6 +711,7 @@ def create_module() -> AnsibleModule:
             exclude_path=dict(type="list", elements="path", default=[]),
             exclusion_patterns=dict(type="list", elements="path"),
             force_archive=dict(type="bool", default=False),
+            fail_on_missing=dict(type="bool", default=False),
             remove=dict(type="bool", default=False),
             root=dict(type="path"),
         ),
@@ -723,6 +732,11 @@ def main():
     if not archive.has_targets():
         if archive.destination_exists():
             archive.destination_state = STATE_ARCHIVED if is_archive(archive.destination) else STATE_COMPRESSED
+        elif module.params["fail_on_missing"]:
+            module.fail_json(
+                path=_to_native(b", ".join(archive.not_found)),
+                msg="Error, no source paths were found",
+            )
     elif archive.has_targets() and archive.must_archive:
         if check_mode:
             archive.changed = True

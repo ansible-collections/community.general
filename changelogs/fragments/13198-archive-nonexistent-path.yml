@@ -1,0 +1,2 @@
+minor_changes:
+  - archive - add the ``fail_on_missing`` option to fail when no source paths exist and the destination is absent (https://github.com/ansible-collections/community.general/pull/13198).
