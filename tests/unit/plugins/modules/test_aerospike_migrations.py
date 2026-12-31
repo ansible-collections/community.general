@@ -69,7 +69,8 @@ class AerospikeMock(BaseMock):
                         assert calls.count(("namespaces", node)) == 1
                         checked = not test_case.input["local_only"] or node == self.nodes[0]
                         assert calls.count(("namespace/test", node)) == int(checked)
-        assert results.get("skip_reason") == test_case.output.get("skip_reason")
+        for key in ("skip_reasons", "skip_reason"):
+            assert results.get(key) == test_case.output.get(key)
         assert results.get("failed", False) == test_case.output.get("failed", False)
 
 
