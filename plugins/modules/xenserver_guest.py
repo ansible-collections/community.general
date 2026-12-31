@@ -533,6 +533,7 @@ changes:
 """
 
 import re
+import typing as t
 
 HAS_XENAPI = False
 try:
@@ -562,6 +563,17 @@ from ansible_collections.community.general.plugins.module_utils._xenserver impor
     xenserver_common_argument_spec,
 )
 
+if t.TYPE_CHECKING:  # pragma: no cover
+    from ansible_collections.community.general.plugins.module_utils._typing import (
+        ArgumentSpecT,
+        ModuleReturnChangedReq,
+    )
+
+    class ResultDict(ModuleReturnChangedReq):
+        failed: bool
+        changes: t.NotRequired[list[str | dict[str, t.Any]]]
+        instance: t.NotRequired[dict[str, t.Any]]
+
 
 class XenServerVM(XenServerObject):
     """Class for managing a XenServer/XCP-ng VM.
@@ -572,7 +584,10 @@ class XenServerVM(XenServerObject):
             the gather_vm_params() function.
     """
 
-    def __init__(self, module):
+    vm_ref: str | None
+    vm_params: dict[str, t.Any]
+
+    def __init__(self, module: AnsibleModule) -> None:
         """Initializes the XenServerVM instance using module parameters.
 
         Args:
@@ -590,19 +605,19 @@ class XenServerVM(XenServerObject):
         )
         self.gather_params()
 
-    def exists(self):
+    def exists(self) -> bool:
         """Returns True if the VM exists and False otherwise."""
         return True if self.vm_ref is not None else False
 
-    def gather_params(self):
+    def gather_params(self) -> None:
         """Retrieves the VM parameters from the XAPI database."""
         self.vm_params = gather_vm_params(self.module, self.vm_ref)
 
-    def gather_facts(self):
+    def gather_facts(self) -> dict[str, t.Any]:
         """Retrieves and returns information about the VM."""
         return gather_vm_facts(self.module, self.vm_params)
 
-    def set_power_state(self, power_state):
+    def set_power_state(self, power_state: str) -> bool:
         """Controls the VM power state."""
         state_changed, current_state = set_vm_power_state(
             self.module, self.vm_ref, power_state, self.module.params["state_change_timeout"]
@@ -610,17 +625,17 @@ class XenServerVM(XenServerObject):
 
         # If the state has changed, update vm_params.
         if state_changed:
-            self.vm_params["power_state"] = current_state.capitalize()
+            self.vm_params["power_state"] = current_state.capitalize() if current_state else "Unknown"
 
         return state_changed
 
-    def wait_for_ip_address(self):
+    def wait_for_ip_address(self) -> None:
         """Waits for the VM to acquire an IP address."""
         self.vm_params["guest_metrics"] = wait_for_vm_ip_address(
             self.module, self.vm_ref, self.module.params["state_change_timeout"]
         )
 
-    def deploy(self):
+    def deploy(self) -> None:
         """Deploys a new VM from a template."""
         # Safety check.
         if self.exists():
@@ -724,7 +739,7 @@ class XenServerVM(XenServerObject):
         except XenAPI.Failure as f:
             self.module.fail_json(msg=f"XAPI ERROR: {f.details}")
 
-    def reconfigure(self):
+    def reconfigure(self) -> list[str | dict[str, t.Any]]:
         """Reconfigures an existing VM.
 
         Returns:
@@ -822,7 +837,7 @@ class XenServerVM(XenServerObject):
                             else:
                                 cdrom_userdevice = cdrom_userdevices_allowed[0]
 
-                            cdrom_vbd = {
+                            cdrom_vbd: dict[str, t.Any] = {
                                 "VM": self.vm_ref,
                                 "VDI": "OpaqueRef:NULL",
                                 "userdevice": cdrom_userdevice,
@@ -1257,7 +1272,7 @@ class XenServerVM(XenServerObject):
 
         return config_changes
 
-    def destroy(self):
+    def destroy(self) -> None:
         """Removes an existing VM and its associated disks."""
         # Safety check.
         if not self.exists():
@@ -1292,7 +1307,7 @@ class XenServerVM(XenServerObject):
         except XenAPI.Failure as f:
             self.module.fail_json(msg=f"XAPI ERROR: {f.details}")
 
-    def get_changes(self):
+    def get_changes(self) -> list[str | dict[str, t.Any]]:
         """Finds VM parameters that differ from the specified configuration.
 
         This method builds a hierarchical list of VM parameters that differ
@@ -1325,7 +1340,7 @@ class XenServerVM(XenServerObject):
                 )
 
             # Let's build a list of parameters that changed.
-            config_changes = []
+            config_changes: list[str | dict[str, t.Any]] = []
 
             # The name can differ only if the VM was found by UUID.
             if self.module.params["name"] is not None and self.module.params["name"] != self.vm_params["name_label"]:
@@ -2035,7 +2050,7 @@ class XenServerVM(XenServerObject):
         except XenAPI.Failure as f:
             self.module.fail_json(msg=f"XAPI ERROR: {f.details}")
 
-    def get_normalized_disk_size(self, disk_params, msg_prefix=""):
+    def get_normalized_disk_size(self, disk_params: dict[str, t.Any], msg_prefix: str = "") -> int | None:
         """Parses disk size parameters and returns the size in bytes.
 
         This method tries to parse disk size module parameters. It fails
@@ -2112,7 +2127,7 @@ class XenServerVM(XenServerObject):
             return None
 
     @staticmethod
-    def get_cdrom_type(vm_cdrom_params):
+    def get_cdrom_type(vm_cdrom_params: dict[str, t.Any]) -> str:
         """Returns the VM's CD-ROM type."""
         # TODO: Detect host CD-ROMs. No server with physical CD-ROM is
         #       available to test this at the moment.
@@ -2122,7 +2137,7 @@ class XenServerVM(XenServerObject):
             return "iso"
 
 
-def main():
+def get_argument_spec() -> ArgumentSpecT:
     argument_spec = xenserver_common_argument_spec()
     argument_spec.update(
         state=dict(type="str", default="present", choices=["present", "absent", "poweredon"]),
@@ -2207,6 +2222,12 @@ def main():
         force=dict(type="bool", default=False),
     )
 
+    return argument_spec
+
+
+def main() -> None:
+    argument_spec = get_argument_spec()
+
     module = AnsibleModule(
         argument_spec=argument_spec,
         supports_check_mode=True,
@@ -2218,7 +2239,7 @@ def main():
         ],
     )
 
-    result = {"failed": False, "changed": False}
+    result: ResultDict = {"failed": False, "changed": False}
 
     vm = XenServerVM(module)
 
@@ -2289,10 +2310,8 @@ def main():
 
     result["instance"] = vm.gather_facts()
 
-    if result["failed"]:
-        module.fail_json(**result)
-    else:
-        module.exit_json(**result)
+    # There was no error so exit cleanly.
+    module.exit_json(**result)
 
 
 if __name__ == "__main__":

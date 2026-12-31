@@ -29,8 +29,10 @@ from ansible.module_utils.basic import env_fallback, missing_required_lib
 if t.TYPE_CHECKING:
     from ansible.module_utils.basic import AnsibleModule
 
+    from ansible_collections.community.general.plugins.module_utils._typing import ArgumentSpecMutT
 
-def xenserver_common_argument_spec() -> dict[str, t.Any]:
+
+def xenserver_common_argument_spec() -> ArgumentSpecMutT:
     """Returns the common argument spec for all XenServer modules.
 
     Returns:
@@ -266,7 +268,14 @@ def is_valid_ip6_prefix(ip6_prefix: str) -> bool:
     return not (ip6_prefix_int < 0 or ip6_prefix_int > 128)
 
 
-def get_object_ref(module: AnsibleModule, name, uuid=None, obj_type="VM", fail=True, msg_prefix=""):
+def get_object_ref(
+    module: AnsibleModule,
+    name: str | None,
+    uuid: str | None = None,
+    obj_type: str = "VM",
+    fail: bool = True,
+    msg_prefix: str = "",
+) -> str | None:
     """Finds and returns a reference to arbitrary XAPI object.
 
     The function searches by name (name_label) or UUID.
@@ -332,7 +341,7 @@ def get_object_ref(module: AnsibleModule, name, uuid=None, obj_type="VM", fail=T
     return obj_ref
 
 
-def gather_vm_params(module: AnsibleModule, vm_ref):
+def gather_vm_params(module: AnsibleModule, vm_ref: str | None) -> dict[str, t.Any]:
     """Gathers all VM parameters available in the XAPI database.
 
     Args:
@@ -424,7 +433,7 @@ def gather_vm_params(module: AnsibleModule, vm_ref):
     return vm_params
 
 
-def gather_vm_facts(module: AnsibleModule, vm_params):
+def gather_vm_facts(module: AnsibleModule, vm_params: dict[str, t.Any] | None) -> dict[str, t.Any]:
     """Gathers VM facts.
 
     Args:
@@ -540,7 +549,12 @@ def gather_vm_facts(module: AnsibleModule, vm_params):
     return vm_facts
 
 
-def set_vm_power_state(module: AnsibleModule, vm_ref, power_state, timeout=300):
+def set_vm_power_state(
+    module: AnsibleModule,
+    vm_ref: str | None,
+    power_state: str,
+    timeout: int = 300,
+) -> tuple[bool, str | None]:
     """Controls VM power state.
 
     Args:
@@ -645,7 +659,7 @@ def set_vm_power_state(module: AnsibleModule, vm_ref, power_state, timeout=300):
     return (state_changed, vm_power_state_resulting)
 
 
-def wait_for_task(module: AnsibleModule, task_ref, timeout=300):
+def wait_for_task(module: AnsibleModule, task_ref: str | None, timeout: int = 300) -> str:
     """Waits for async XAPI task to finish.
 
     Args:
@@ -704,7 +718,7 @@ def wait_for_task(module: AnsibleModule, task_ref, timeout=300):
     return result
 
 
-def wait_for_vm_ip_address(module: AnsibleModule, vm_ref, timeout=300):
+def wait_for_vm_ip_address(module: AnsibleModule, vm_ref: str | None, timeout: int = 300) -> dict[str, t.Any]:
     """Waits for VM to acquire an IP address.
 
     Args:
@@ -766,7 +780,7 @@ def wait_for_vm_ip_address(module: AnsibleModule, vm_ref, timeout=300):
     return vm_guest_metrics
 
 
-def get_xenserver_version(module: AnsibleModule):
+def get_xenserver_version(module: AnsibleModule) -> list[int]:
     """Returns XenServer version.
 
     Args:
@@ -799,10 +813,10 @@ class XAPI:
             established.
     """
 
-    _xapi_session: t.Any | None = None
+    _xapi_session: XenAPI.Session | None = None
 
     @classmethod
-    def connect(cls, module: AnsibleModule, disconnect_atexit=True):
+    def connect(cls, module: AnsibleModule, disconnect_atexit: bool = True) -> XenAPI.Session:
         """Establishes XAPI connection and returns the session reference.
 
         If no session exists, this method establishes one;
@@ -876,6 +890,12 @@ class XenServerObject:
         xenserver_version (list[int]): Parsed XenServer product version
             components.
     """
+
+    module: AnsibleModule
+    xapi_session: XenAPI.Session
+    pool_ref: str
+    default_sr_ref: str
+    xenserver_version: list[int]
 
     def __init__(self, module: AnsibleModule) -> None:
         """Initializes a XenServerObject using common module parameters.
