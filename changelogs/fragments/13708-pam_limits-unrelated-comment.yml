@@ -1,0 +1,2 @@
+bugfixes:
+  - pam_limits - no longer copy comments from unrelated lines or add blank lines after comments (https://github.com/ansible-collections/community.general/pull/13708).
