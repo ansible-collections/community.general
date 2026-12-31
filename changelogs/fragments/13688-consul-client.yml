@@ -1,0 +1,2 @@
+bugfixes:
+  - consul - fix module import failures with newer versions of ``py-consul`` (https://github.com/ansible-collections/community.general/issues/11040, https://github.com/ansible-collections/community.general/pull/13688).
