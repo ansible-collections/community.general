@@ -87,6 +87,9 @@ def test_solo_replaces_record_in_one_request(capfd, api):
         ("example.com", True),
         ("example.org", False),
     ]
+    before, after = (result["diff"][k]["example.com"] for k in ("before", "after"))
+    assert [r["value"] for r in before] == ["example.com"]
+    assert [r["value"] for r in after] == ["example.org"]
 
 
 @pytest.mark.parametrize("ttl,changed", [(300, True), (3600, False)])

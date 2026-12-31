@@ -312,6 +312,7 @@ def main():
                 record.id = None
 
             if diff_mode:
+                diff_before = into_diffable(all_records, domain)
                 diff_after = all_records.copy()
             # try to get existing record
             record_exists = False
@@ -377,7 +378,7 @@ def main():
                     diff_after.remove(record)
                 has_changed = True
         if diff_mode:
-            diff = dict(before=into_diffable(all_records, domain), after=into_diffable(diff_after, domain))
+            diff = dict(before=diff_before, after=into_diffable(diff_after, domain))
 
     except Exception as ex:
         module.fail_json(msg=str(ex))
