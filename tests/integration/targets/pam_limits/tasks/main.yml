@@ -103,3 +103,52 @@
       - {option: use_max, existing: '5', value: '-1', expected: '5'}
       - {option: use_min, existing: '-1', value: '5', expected: '-1'}
       - {option: use_min, existing: '5', value: '-1', expected: '-1'}
+
+- name: Create limits file with a commented limit
+  ansible.builtin.copy:
+    content: |
+      @student - maxlogins 4 # students only
+    dest: "{{ test_limit_file }}"
+
+- name: Add new limit without comment
+  community.general.pam_limits:
+    domain: alice
+    limit_type: soft
+    limit_item: nofile
+    value: '1024'
+    dest: "{{ test_limit_file }}"
+  register: unrelated_comment_test
+
+- name: Add same limit without comment again
+  community.general.pam_limits:
+    domain: alice
+    limit_type: soft
+    limit_item: nofile
+    value: '1024'
+    dest: "{{ test_limit_file }}"
+  register: unrelated_comment_idempotency_test
+
+- name: Change value of the commented limit
+  community.general.pam_limits:
+    domain: '@student'
+    limit_type: '-'
+    limit_item: maxlogins
+    value: '5'
+    dest: "{{ test_limit_file }}"
+  register: keep_comment_test
+
+- name: Read limits file
+  ansible.builtin.slurp:
+    src: "{{ test_limit_file }}"
+  register: limits_file_content
+
+- name: Check that only the commented limit has a comment
+  ansible.builtin.assert:
+    that:
+      - unrelated_comment_test is changed
+      - unrelated_comment_test.msg == "alice\tsoft\tnofile\t1024\n"
+      - unrelated_comment_idempotency_test is not changed
+      - keep_comment_test is changed
+      - >-
+        (limits_file_content.content | b64decode)
+        == "@student\t-\tmaxlogins\t5\t# students only\nalice\tsoft\tnofile\t1024\n"
