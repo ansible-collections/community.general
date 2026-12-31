@@ -1,0 +1,2 @@
+bugfixes:
+  - cronvar - fix comparison of existing values that contain spaces or ``#`` (https://github.com/ansible-collections/community.general/pull/13714).
