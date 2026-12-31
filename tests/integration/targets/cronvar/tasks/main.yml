@@ -140,6 +140,86 @@
     that: >-
       'EMPTY_VAR=""' in result.stdout
 
+- name: Add variable with unquoted spaces and a hash sign
+  community.general.cronvar:
+    name: SPACES_VAR
+    value: 'one two  three #four'
+    cron_file: cronvar_test
+  register: spaces_cronvar1
+
+- name: Read custom file after adding the variable
+  ansible.builtin.command: cat {{ cron_config_path }}/cronvar_test
+  register: spaces_file1
+  changed_when: false
+
+- name: Add variable with unquoted spaces and a hash sign again
+  community.general.cronvar:
+    name: SPACES_VAR
+    value: 'one two  three #four'
+    cron_file: cronvar_test
+  register: spaces_cronvar2
+
+- name: Read custom file after adding the variable again
+  ansible.builtin.command: cat {{ cron_config_path }}/cronvar_test
+  register: spaces_file2
+  changed_when: false
+
+- name: Change variable to the same value in quotes
+  community.general.cronvar:
+    name: SPACES_VAR
+    value: '"one two  three #four"'
+    cron_file: cronvar_test
+  register: spaces_cronvar3
+
+- name: Read custom file after adding quotes
+  ansible.builtin.command: cat {{ cron_config_path }}/cronvar_test
+  register: spaces_file3
+  changed_when: false
+
+- name: Change variable to the same value in quotes again
+  community.general.cronvar:
+    name: SPACES_VAR
+    value: '"one two  three #four"'
+    cron_file: cronvar_test
+  register: spaces_cronvar4
+
+- name: Change variable back to the unquoted value
+  community.general.cronvar:
+    name: SPACES_VAR
+    value: 'one two  three #four'
+    cron_file: cronvar_test
+  register: spaces_cronvar5
+
+- name: Remove spaces from the variable
+  community.general.cronvar:
+    name: SPACES_VAR
+    value: 'onetwothree#four'
+    cron_file: cronvar_test
+  register: spaces_cronvar6
+
+- name: Read custom file after removing spaces
+  ansible.builtin.command: cat {{ cron_config_path }}/cronvar_test
+  register: spaces_file6
+  changed_when: false
+
+- name: Assert that values with spaces are written as given and compared completely
+  vars:
+    unquoted_line: 'SPACES_VAR=one two  three #four'
+    quoted_line: 'SPACES_VAR="one two  three #four"'
+    no_spaces_line: 'SPACES_VAR=onetwothree#four'
+  ansible.builtin.assert:
+    that:
+      - spaces_cronvar1 is changed
+      - spaces_file1.stdout_lines | select('match', 'SPACES_VAR') | list == [unquoted_line]
+      - spaces_cronvar2 is not changed
+      - spaces_file2.stdout == spaces_file1.stdout
+      - spaces_cronvar3 is changed
+      - spaces_file3.stdout_lines | select('match', 'SPACES_VAR') | list == [quoted_line]
+      - spaces_cronvar4 is not changed
+      - spaces_cronvar5 is changed
+      - spaces_cronvar6 is changed
+      - spaces_file6.stdout_lines | select('match', 'SPACES_VAR') | list == [no_spaces_line]
+
 - name: Attempt to add cron variable to non-existent parent directory
   community.general.cronvar:
     name: NOPARENT_VAR
