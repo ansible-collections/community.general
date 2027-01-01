@@ -95,6 +95,8 @@ options:
       password:
         description:
           - The password for accessing the image URL.
+          - The password is sent even when the service leaves the C(Password) property out of the VirtualMedia resource,
+            which is not conformant with the Redfish specification.
         type: str
       transfer_protocol_type:
         description:
