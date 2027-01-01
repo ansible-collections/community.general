@@ -28,3 +28,10 @@
       - b__
       - c__
       - d__
+
+- name: Verify ignored sentinel strings do not discard following items
+  ansible.builtin.assert:
+    that:
+      - query('community.general.flattened', ['a', 'None', 'b'], ['c', 'null', 'd']) == ['a', 'b', 'c', 'd']
+      - query('community.general.flattened', [['None'], ['a'], ['null'], ['b']]) == ['a', 'b']
+      - query('community.general.flattened', ['a', ['null', ['b']], 'c', 'None']) == ['a', 'b', 'c']

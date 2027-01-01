@@ -1,0 +1,2 @@
+bugfixes:
+  - flattened lookup plugin - keep the items that follow an ignored ``None`` or ``null`` string instead of dropping the rest of the list (https://github.com/ansible-collections/community.general/pull/13761).
