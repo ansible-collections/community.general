@@ -18,6 +18,8 @@
   block:
     - ansible.builtin.import_tasks: setup.yml
 
+    - ansible.builtin.import_tasks: test_raid1.yml
+
     - ansible.builtin.import_tasks: test_resize.yml
 
     - ansible.builtin.import_tasks: test_stripes.yml

@@ -303,6 +303,9 @@ from ansible_collections.community.general.plugins.module_utils._lvm import (
     vgs_runner,
 )
 
+# lvs -a lists the top-level LV, two data images and two metadata LVs.
+_TWO_IMAGE_RAID1_LV_COUNT = 5
+
 
 def mkversion(major, minor, patch):
     return (1000 * 1000 * int(major)) + (1000 * int(minor)) + int(patch)
@@ -315,6 +318,8 @@ def parse_lvs(data):
         lvs.append(
             {
                 "name": parts[0].replace("[", "").replace("]", ""),
+                "attr": parts[2],
+                "hidden": parts[0].startswith("[") and parts[0].endswith("]"),
                 "size": float(parts[1]),
                 "active": (parts[2][4] == "a"),
                 "thinpool": (parts[2][0] == "t"),
@@ -322,6 +327,30 @@ def parse_lvs(data):
             }
         )
     return lvs
+
+
+def raid1_fills_vg(lv, lvs, vg):
+    # lvcreate -l 100%VG counts both RAID1 images and their metadata, while
+    # the top-level LV reports only the usable size. Require the complete layout.
+    if lv["attr"][0] not in "rR" or lv["hidden"] or vg["free"] or len(lvs) != _TWO_IMAGE_RAID1_LV_COUNT:
+        return False
+
+    # Require the RAID target type, no health flags and whole extents on every row.
+    if any(row["attr"][6:9] != "r--" or row["size"] <= 0 or row["size"] % vg["ext_size"] for row in lvs):
+        return False
+
+    parts = {(row["name"], row["attr"][0].lower()): row["size"] for row in lvs if row["hidden"]}
+    name = lv["name"]
+    metadata = parts.get((f"{name}_rmeta_0", "e"))
+    if not metadata:
+        return False
+
+    for index in (0, 1):
+        if parts.get((f"{name}_rimage_{index}", "i")) != lv["size"]:
+            return False
+        if parts.get((f"{name}_rmeta_{index}", "e")) != metadata:
+            return False
+    return sum(parts.values()) == vg["size"]
 
 
 def parse_vgs(data):
@@ -623,7 +652,7 @@ def main():
             else:
                 module.fail_json(msg=f"Failed to remove logical volume {lv}", rc=rc, err=err)
 
-        elif not size:
+        elif not size or (module.params["size"] == "100%VG" and raid1_fills_vg(this_lv, lv_data, this_vg)):
             pass
 
         elif size_opt == "l":
@@ -729,6 +758,8 @@ def main():
         # unchanged ensure does not hang waiting for that prompt.
         if this_lv["active"] == active:
             module.exit_json(changed=changed, vg=vg, lv=this_lv["name"], size=this_lv["size"])
+        if module.check_mode:
+            module.exit_json(changed=True, vg=vg, lv=this_lv["name"], size=this_lv["size"])
         if active:
             with lvchange("active lv") as ctx:
                 rc, dummy, err = ctx.run(active=True, lv=[f"{vg}/{this_lv['name']}"])
