@@ -1,0 +1,9 @@
+minor_changes:
+  - netcup_dns - support the new API for CloudDNS domains, which is used if ``customer_id`` and ``api_password`` are not specified
+    (https://github.com/ansible-collections/community.general/issues/13724,
+    https://github.com/ansible-collections/community.general/pull/13741).
+  - netcup_dns - add ``ttl`` option and return value for CloudDNS domains
+    (https://github.com/ansible-collections/community.general/pull/13741).
+bugfixes:
+  - netcup_dns - fix diff mode, which showed the records after the change as the state before it
+    (https://github.com/ansible-collections/community.general/pull/13741).
