@@ -32,6 +32,12 @@ Unit = t.Literal[
     "w",
     "mo",
     "y",
+    # Plural short forms
+    "hs",
+    "ds",
+    "ws",
+    "mos",
+    "ys",
     # Long forms
     "millisecond",
     "milliseconds",
@@ -109,6 +115,8 @@ def parse_unit(unit: str) -> str: ...
 
 
 def parse_unit(unit: str) -> str:
+    if unit in ("hs", "ds", "ws", "mos", "ys"):
+        return unit[:-1]
     return UNIT_TO_SHORT_FORM.get(unit.rstrip("s"), unit)
 
 
