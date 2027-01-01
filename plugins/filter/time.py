@@ -24,14 +24,7 @@ ShortUnit = t.Literal[
 
 Unit = t.Literal[
     # Short forms
-    "ms",
-    "s",
-    "m",
-    "h",
-    "d",
-    "w",
-    "mo",
-    "y",
+    ShortUnit,
     # Plural short forms
     "hs",
     "ds",
@@ -115,7 +108,8 @@ def parse_unit(unit: str) -> str: ...
 
 
 def parse_unit(unit: str) -> str:
-    if unit in ("hs", "ds", "ws", "mos", "ys"):
+    # Do not confuse a plural minute with milliseconds or accept extra suffixes.
+    if unit in [f"{short}s" for short in t.get_args(ShortUnit) if short not in ("ms", "s", "m")]:
         return unit[:-1]
     return UNIT_TO_SHORT_FORM.get(unit.rstrip("s"), unit)
 

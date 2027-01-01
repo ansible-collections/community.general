@@ -34,3 +34,8 @@ def test_plural_short_output_unit(alias: Unit, seconds: int) -> None:
 def test_milliseconds_are_not_minutes() -> None:
     assert to_time_unit("2ms", "s") == 0.002
     assert to_time_unit("2m", "ms") == 120000
+
+
+@pytest.mark.parametrize("unit", ["ss", "mss", "hss"])
+def test_unknown_short_units(unit: str) -> None:
+    assert parse_unit(unit) == unit
