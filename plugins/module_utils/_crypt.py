@@ -18,7 +18,7 @@ except ImportError:
         try:
             import crypt as _crypt_mod
         except ImportError:
-            import legacycrypt as _crypt_mod
+            import legacycrypt as _crypt_mod  # type: ignore[no-redef]
 
         _SCHEME_TO_METHOD = {
             "sha512_crypt": _crypt_mod.METHOD_SHA512,
