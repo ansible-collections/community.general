@@ -1,0 +1,2 @@
+bugfixes:
+  - iptables_state - fail, and roll back when a rollback is requested, when ``iptables-restore`` returns an error, instead of reporting success (https://github.com/ansible-collections/community.general/pull/13758).
