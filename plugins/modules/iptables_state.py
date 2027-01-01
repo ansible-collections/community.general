@@ -556,7 +556,10 @@ def main() -> None:
                 time.sleep(0.01)
 
         (rc, stdout, stderr) = module.run_command(MAINCOMMAND)
-        if "Another app is currently holding the xtables lock" in stderr:
+        if rc != 0:
+            # Tables listed before the failing one may already be committed
+            if _back is not None:
+                module.run_command(BACKCOMMAND)
             module.fail_json(
                 msg=stderr,
                 cmd=cmd,
