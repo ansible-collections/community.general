@@ -1,0 +1,204 @@
+# Copyright (c) 2026, Ansible Project
+# GNU General Public License v3.0+ (see LICENSES/GPL-3.0-or-later.txt or https://www.gnu.org/licenses/gpl-3.0.txt)
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+---
+test_cases:
+  - id: check_stable_with_target_size
+    flags:
+      check: true
+    input:
+      local_only: false
+      target_cluster_size: 2
+    output:
+      changed: false
+    mocks:
+      aerospike:
+        nodes: [local, remote]
+        stable_command: "cluster-stable:size=2;"
+        responses: [[local, abc], [remote, abc]]
+
+  - id: check_modern_divergent_cluster_keys
+    flags:
+      check: true
+    input:
+      local_only: true
+    output:
+      changed: false
+      skip_reason:
+        - "Skipping on try#0 for reason: cluster_stable"
+    mocks:
+      aerospike:
+        nodes: [local, remote]
+        responses: [[local, abc], [remote, def]]
+
+  - id: check_pending
+    flags:
+      check: true
+    input:
+      local_only: false
+    output:
+      changed: false
+      skip_reason:
+        - "Skipping on try#0 for reason: cluster_stable"
+    mocks:
+      aerospike:
+        responses: [[node, unstable-cluster]]
+
+  - id: check_connection_error
+    flags:
+      check: true
+    input:
+      local_only: true
+    output:
+      failed: true
+      msg: "Error: connection refused"
+    mocks:
+      aerospike:
+        error: connection refused
+        responses: []
+
+  - id: wait_for_consecutive_stable_checks
+    input:
+      local_only: false
+      consecutive_good_checks: 2
+      tries_limit: 4
+    output:
+      changed: false
+    mocks:
+      aerospike:
+        responses: [[node, abc], [node, unstable-cluster], [node, abc], [node, abc]]
+
+  - id: fail_when_tries_exhausted
+    input:
+      local_only: false
+      tries_limit: 1
+    output:
+      failed: true
+      msg: Failed.
+      skip_reason:
+        - "Skipping on try#0 for reason: cluster_stable"
+    mocks:
+      aerospike:
+        responses: [[node, unstable-cluster]]
+
+  - id: check_server_error
+    flags:
+      check: true
+    input:
+      local_only: false
+    output:
+      failed: true
+      msg: "Error: command failed"
+    mocks:
+      aerospike:
+        responses: [[node, command failed]]
+
+  - id: check_legacy_single_namespace_pending
+    flags:
+      check: true
+    input:
+      local_only: true
+    output:
+      changed: false
+      skip_reason:
+        - "Skipping on try#0 for reason: migrations"
+    mocks:
+      aerospike:
+        build: "4.2.0"
+        partitions_remaining:
+          node: {tx: 12, rx: 0}
+
+  - id: wait_legacy_single_namespace_pending
+    input:
+      local_only: false
+      tries_limit: 1
+      consecutive_good_checks: 1
+    output:
+      failed: true
+      msg: Failed.
+      skip_reason:
+        - "Skipping on try#0 for reason: migrations"
+    mocks:
+      aerospike:
+        build: "4.2.0"
+        partitions_remaining:
+          node: {tx: 12, rx: 0}
+        expected_namespace_call: [namespace/test, node]
+
+  - id: check_legacy_local_ignores_remote_migrations
+    flags:
+      check: true
+    input:
+      local_only: true
+    output:
+      changed: false
+    mocks:
+      aerospike:
+        build: "4.2.0"
+        nodes: [local, remote]
+        partitions_remaining:
+          local: {tx: 0, rx: 0}
+          remote: {tx: 0, rx: 24}
+
+  - id: check_legacy_cluster_pending
+    flags:
+      check: true
+    input:
+      local_only: false
+    output:
+      changed: false
+      skip_reason:
+        - "Skipping on try#0 for reason: migrations"
+    mocks:
+      aerospike:
+        build: "4.2.0"
+        nodes: [local, remote]
+        partitions_remaining:
+          local: {tx: 0, rx: 0}
+          remote: {tx: 0, rx: 24}
+
+  - id: check_legacy_local_pending
+    flags:
+      check: true
+    input:
+      local_only: true
+    output:
+      changed: false
+      skip_reason:
+        - "Skipping on try#0 for reason: migrations"
+    mocks:
+      aerospike:
+        build: "4.2.0"
+        nodes: [local, remote]
+        partitions_remaining:
+          local: {tx: 12, rx: 0}
+          remote: {tx: 0, rx: 0}
+
+  - id: check_migrations_disallowed
+    flags:
+      check: true
+    input:
+      local_only: true
+    output:
+      changed: false
+      skip_reason:
+        - "Skipping on try#0 for reason:migrate_allowed is false somewhere."
+    mocks:
+      aerospike:
+        nodes: [local, remote]
+        blocked_node: remote
+
+  - id: check_cluster_too_small
+    flags:
+      check: true
+    input:
+      local_only: false
+      min_cluster_size: 2
+    output:
+      changed: false
+      skip_reason:
+        - "Skipping on try#0 for reason:Cluster min size not reached."
+    mocks:
+      aerospike:
+        nodes: [local]

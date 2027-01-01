@@ -144,7 +144,11 @@ EXAMPLES = r"""
 """
 
 RETURN = r"""
-# Returns only a success/failure result. Changed is always false.
+skip_reason:
+  description: Reasons the cluster was not ready.
+  returned: when the cluster is not ready in check mode or polling exhausts its attempts in normal mode.
+  type: list
+  elements: str
 """
 
 import traceback
@@ -190,14 +194,13 @@ def run_module():
         module.fail_json(msg=missing_required_lib("aerospike"), exception=LIB_FOUND_ERR)
 
     try:
-        if module.check_mode:
-            has_migrations, skip_reason = False, None
-        else:
-            migrations = Migrations(module)
-            has_migrations, skip_reason = migrations.has_migs(module.params["local_only"])
+        migrations = Migrations(module)
+        has_migrations, skip_reason = migrations.has_migs(module.params["local_only"])
 
         if has_migrations:
-            module.fail_json(msg="Failed.", skip_reason=skip_reason)
+            if not module.check_mode:
+                module.fail_json(msg="Failed.", skip_reason=skip_reason)
+            result["skip_reason"] = skip_reason
     except Exception as e:
         module.fail_json(msg=f"Error: {e}")
 
@@ -279,8 +282,10 @@ class Migrations:
         self._namespaces = set()
         for node in self._nodes:
             namespaces = self._info_cmd_helper("namespaces", node)
-            for namespace in namespaces:
-                self._namespaces.add(namespace)
+            if isinstance(namespaces, str):
+                self._namespaces.add(namespaces)
+            else:
+                self._namespaces.update(namespaces)
 
     def _update_cluster_statistics(self):
         """create a dict of nodes with their related stats"""
@@ -383,7 +388,7 @@ class Migrations:
          the target node's migrations counts must be zero for the provided
          'namespace' or all namespaces if 'namespace' is not provided."""
         cluster_key = set()
-        cluster_key.add(self._info_cmd_helper("statistics")["cluster_key"])
+        cluster_key.add(self._info_cmd_helper("statistics", self._nodes[0])["cluster_key"])
         cmd = "cluster-stable:"
         target_cluster_size = self.module.params["target_cluster_size"]
         if target_cluster_size is not None:
@@ -414,14 +419,12 @@ class Migrations:
         consecutive_good = 0
         try_num = 0
         skip_reason = list()
-        while try_num < int(self.module.params["tries_limit"]) and consecutive_good < int(
-            self.module.params["consecutive_good_checks"]
-        ):
+        tries_limit = 1 if self.module.check_mode else self.module.params["tries_limit"]
+        required_checks = 1 if self.module.check_mode else self.module.params["consecutive_good_checks"]
+        while try_num < tries_limit and consecutive_good < required_checks:
             self._update_nodes_list()
             self._update_cluster_statistics()
 
-            # These checks are outside of the while loop because
-            # we probably want to skip & sleep instead of failing entirely
             stable, reason = self._cluster_good_state()
             if stable is not True:
                 skip_reason.append(f"Skipping on try#{try_num} for reason:{reason}")
@@ -438,12 +441,14 @@ class Migrations:
                     consecutive_good = 0
                 else:
                     consecutive_good += 1
-                    if consecutive_good == self.module.params["consecutive_good_checks"]:
+                    if consecutive_good == required_checks:
                         break
+            if self.module.check_mode:
+                break
             try_num += 1
             sleep(self.module.params["sleep_between_checks"])
             # print(skip_reason)
-        if consecutive_good == self.module.params["consecutive_good_checks"]:
+        if consecutive_good == required_checks:
             return False, None
         return True, skip_reason
 
