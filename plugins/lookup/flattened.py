@@ -61,7 +61,7 @@ class LookupModule(LookupBase):
 
             if term == "None" or term == "null":
                 # ignore undefined items
-                break
+                continue
 
             if isinstance(term, str):
                 # convert a variable to a list
