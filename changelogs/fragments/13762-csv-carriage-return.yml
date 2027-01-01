@@ -1,0 +1,2 @@
+bugfixes:
+  - read_csv, from_csv - fix crash when records are separated by carriage returns (https://github.com/ansible-collections/community.general/pull/13762).

@@ -137,6 +137,16 @@ def test_valid_csv(data, dialect, dialect_params, fieldnames, expected):
     assert result
 
 
+@pytest.mark.parametrize("record_separator", ["\r", "\n", "\r\n"])
+def test_record_separators_and_embedded_newlines(record_separator: str) -> None:
+    text = "first\rsecond\r\nthird\nlast"
+    data = record_separator.join(("id,note", f'1,"{text}"', "2,plain"))
+    assert list(csv.read_csv(data, "excel")) == [
+        {"id": "1", "note": text},
+        {"id": "2", "note": "plain"},
+    ]
+
+
 @pytest.mark.parametrize("dialect,dialect_params,fieldnames,data", INVALID_CSV)
 def test_invalid_csv(data, dialect, dialect_params, fieldnames):
     dialect = csv.initialize_dialect(dialect, **dialect_params)
