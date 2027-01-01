@@ -128,7 +128,441 @@ anchors:
 
       errors: No known data errors
     err: ''
+  status_draid: &status-draid
+    command: [/testbin/zpool, status, -P, -L, tank]
+    environ: *env-def
+    rc: 0
+    out: |
+      config:
+
+        NAME                  STATE     READ WRITE CKSUM
+        tank                  ONLINE       0     0     0
+          draid1:2d:4c:1s-0   ONLINE       0     0     0
+            /dev/sdb1         ONLINE       0     0     0
+            /dev/sdc1         ONLINE       0     0     0
+            /dev/sdd1         ONLINE       0     0     0
+            /dev/sde1         ONLINE       0     0     0
+        spares
+          draid1-0-0          AVAIL
+    err: ''
+  status_mixed: &status-mixed
+    command: [/testbin/zpool, status, -P, -L, tank]
+    environ: *env-def
+    rc: 0
+    out: |
+      config:
+        tank ONLINE
+          draid1:2d:4c:1s-0 ONLINE
+            /dev/sdb1 ONLINE
+            /dev/sdc1 ONLINE
+            /dev/sdd1 ONLINE
+            /dev/sde1 ONLINE
+          /dev/sdf1 ONLINE
+    err: ''
 test_cases:
+  - id: malformed_draid_status
+    input:
+      name: tank
+      vdevs:
+        - disks: [/dev/sdb]
+    output:
+      failed: true
+      msg: "Unrecognized dRAID vdev in zpool status: draid1:2d:4c-0"
+    mocks:
+      run_command:
+        - *pool-exists
+        - command: [/testbin/zpool, status, -P, -L, tank]
+          environ: *env-def
+          rc: 0
+          out: |
+            config:
+              tank ONLINE
+                draid1:2d:4c-0 ONLINE
+                  /dev/sdb1 ONLINE
+          err: ''
+  - id: draid_followed_by_stripe_unchanged
+    input:
+      name: tank
+      vdevs:
+        - type: draid1
+          disks: [/dev/sdb, /dev/sdc, /dev/sdd, /dev/sde]
+        - disks: [/dev/sdf]
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-mixed
+        - *status-mixed
+        - *status-mixed
+        - *get-pool-properties
+        - *get-filesystem-properties
+  - id: create_draid_followed_by_stripe_rejected
+    input: &ambiguous-layout
+      name: tank
+      force: true
+      vdevs:
+        - type: draid1
+          disks: [/dev/sdc, /dev/sdd, /dev/sde, /dev/sdf]
+        - disks: [/dev/sdb, /dev/sdg]
+    output: &ambiguous-error
+      failed: true
+      msg: List data stripes before groups and roles when creating or adding vdevs
+    mocks:
+      run_command:
+        - &pool-absent
+          command: [/testbin/zpool, list, tank]
+          environ: *env-norc
+          rc: 1
+          out: ''
+          err: 'no such pool'
+  - id: add_draid_followed_by_stripe_rejected
+    input: *ambiguous-layout
+    output: *ambiguous-error
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-sdb
+        - *status-sdb
+  - id: create_mirror_stripe_draid_rejected
+    input: &mirror-stripe-draid
+      name: tank
+      force: true
+      vdevs:
+        - type: mirror
+          disks: [/dev/sdh, /dev/sdi]
+        - disks: [/dev/sdb, /dev/sdg]
+        - type: draid1
+          disks: [/dev/sdc, /dev/sdd, /dev/sde, /dev/sdf]
+    output: *ambiguous-error
+    mocks:
+      run_command:
+        - *pool-absent
+  - id: add_mirror_stripe_draid_rejected
+    input: *mirror-stripe-draid
+    output: *ambiguous-error
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-sdb
+        - *status-sdb
+  - id: create_role_before_draid_rejected
+    input: &role-first
+      name: tank
+      vdevs:
+        - role: cache
+          disks: [/dev/sdg]
+        - type: draid1
+          disks: [/dev/sdc, /dev/sdd, /dev/sde, /dev/sdf]
+    output: &role-error
+      failed: true
+      msg: List data vdevs before role vdevs when creating or adding dRAID groups
+    mocks:
+      run_command:
+        - *pool-absent
+  - id: add_role_before_draid_rejected
+    input: *role-first
+    output: *role-error
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-sdb
+        - *status-sdb
+  - id: permanent_error_paths_are_not_vdevs
+    input:
+      name: tank
+      vdevs:
+        - type: draid1
+          disks: [/dev/sdb, /dev/sdc, /dev/sdd, /dev/sde]
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - *pool-exists
+        - &status-errors
+          command: [/testbin/zpool, status, -P, -L, tank]
+          environ: *env-def
+          rc: 0
+          err: ''
+          out: |
+            config:
+              tank ONLINE
+                draid1:2d:4c:1s-0 ONLINE
+                  /dev/sdb1 ONLINE
+                  /dev/sdc1 ONLINE
+                  /dev/sdd1 ONLINE
+                  /dev/sde1 ONLINE
+
+            errors: Permanent errors have been detected in the following files:
+
+                /tank/data/file
+        - *status-errors
+        - *status-errors
+        - *get-pool-properties
+        - *get-filesystem-properties
+  - id: create_stripe_before_draid
+    input: &ordered-layout
+      name: tank
+      force: true
+      vdevs:
+        - disks: [/dev/sdb, /dev/sdg]
+        - type: draid1
+          disks: [/dev/sdc, /dev/sdd, /dev/sde, /dev/sdf]
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - *pool-absent
+        - command: [/testbin/zpool, create, -f, tank, /dev/sdb, /dev/sdg, draid1, /dev/sdc, /dev/sdd, /dev/sde, /dev/sdf]
+          environ: *env-def
+          rc: 0
+          out: ''
+          err: ''
+  - id: add_stripe_before_draid
+    input: *ordered-layout
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-sdb
+        - *status-sdb
+        - command: [/testbin/zpool, add, -f, tank, /dev/sdg, draid1, /dev/sdc, /dev/sdd, /dev/sde, /dev/sdf]
+          environ: *env-def
+          rc: 0
+          out: ''
+          err: ''
+        - command: [/testbin/zpool, status, -P, -L, tank]
+          environ: *env-def
+          rc: 0
+          err: ''
+          out: |
+            config:
+              tank ONLINE
+                /dev/sdb1 ONLINE
+                /dev/sdg1 ONLINE
+                draid1:3d:4c:0s-2 ONLINE
+                  /dev/sdc1 ONLINE
+                  /dev/sdd1 ONLINE
+                  /dev/sde1 ONLINE
+                  /dev/sdf1 ONLINE
+        - *get-pool-properties
+        - *get-filesystem-properties
+  - id: distinct_draid_partitions_unchanged
+    input:
+      name: tank
+      vdevs:
+        - type: draid1
+          disks: [/dev/sdb1, /dev/sdc, /dev/sdd, /dev/sde]
+        - disks: [/dev/sdb2]
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - *pool-exists
+        - &status-partitions
+          command: [/testbin/zpool, status, -P, -L, tank]
+          environ: *env-def
+          rc: 0
+          err: ''
+          out: |
+            config:
+              tank ONLINE
+                draid1:2d:4c:1s-0 ONLINE
+                  /dev/sdb1 ONLINE
+                  /dev/sdc1 ONLINE
+                  /dev/sdd1 ONLINE
+                  /dev/sde1 ONLINE
+                /dev/sdb2 ONLINE
+        - *status-partitions
+        - *status-partitions
+        - *get-pool-properties
+        - *get-filesystem-properties
+  - id: add_draid
+    input: &add-draid
+      name: tank
+      vdevs:
+        - disks: [/dev/sdb]
+        - type: draid1
+          disks: [/dev/sdc, /dev/sdd, /dev/sde, /dev/sdf]
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-sdb
+        - *status-sdb
+        - command: [/testbin/zpool, add, tank, draid1, /dev/sdc, /dev/sdd, /dev/sde, /dev/sdf]
+          environ: *env-def
+          rc: 0
+          out: ''
+          err: ''
+        - command: [/testbin/zpool, status, -P, -L, tank]
+          environ: *env-def
+          rc: 0
+          err: ''
+          out: |
+            config:
+              tank ONLINE
+                /dev/sdb1 ONLINE
+                draid1:3d:4c:0s-1 ONLINE
+                  /dev/sdc1 ONLINE
+                  /dev/sdd1 ONLINE
+                  /dev/sde1 ONLINE
+                  /dev/sdf1 ONLINE
+        - *get-pool-properties
+        - *get-filesystem-properties
+  - id: add_draid_disk_claimed_between_status_queries
+    input: *add-draid
+    output:
+      failed: true
+      msg: Cannot reuse existing pool disks for a new dRAID group
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-sdb
+        - *status-sdb-sdc
+  - id: unexpected_stripe_before_add
+    input: &new-draid
+      name: tank
+      vdevs:
+        - disks: [/dev/sdb]
+        - type: draid1
+          disks: [/dev/sdd, /dev/sde, /dev/sdf, /dev/sdg]
+    output: &layout-changed
+      failed: true
+      msg: Pool layout changed during dRAID reconciliation
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-sdb
+        - *status-sdb-sdc
+  - id: unexpected_stripe_before_remove
+    input: *new-draid
+    output: *layout-changed
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-sdb
+        - *status-sdb
+        - command: [/testbin/zpool, add, tank, draid1, /dev/sdd, /dev/sde, /dev/sdf, /dev/sdg]
+          environ: *env-def
+          rc: 0
+          out: ''
+          err: ''
+        - *status-sdb-sdc
+  - id: add_draid_check_mode
+    flags:
+      check: true
+    input: *add-draid
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-sdb
+        - *status-sdb
+        - command: [/testbin/zpool, add, -n, tank, draid1, /dev/sdc, /dev/sdd, /dev/sde, /dev/sdf]
+          environ: *env-def
+          rc: 0
+          out: would add draid1
+          err: ''
+        - *status-sdb
+        - *get-pool-properties
+        - *get-filesystem-properties
+  - id: draid_disk_reused_in_mirror
+    input:
+      name: tank
+      force: true
+      vdevs:
+        - type: draid1
+          disks: [/dev/sdb, /dev/sdc, /dev/sdd, /dev/sde]
+        - type: mirror
+          disks: [/dev/disk/by-id/ata-DISK_B, /dev/sdf]
+    output:
+      failed: true
+      msg: Cannot reuse disks from an existing dRAID group
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-draid
+  - id: duplicate_new_draid_disk
+    input:
+      name: tank
+      vdevs:
+        - disks: [/dev/sdb, /dev/sdc1]
+        - type: draid1
+          disks: [/dev/sdc, /dev/sdd, /dev/sde, /dev/sdf]
+    output:
+      failed: true
+      msg: Cannot use a dRAID disk more than once
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-sdb
+  - id: draid_default_parity_unchanged
+    input:
+      name: tank
+      vdevs:
+        - type: draid
+          disks: [/dev/sde, /dev/sdc, /dev/sdb, /dev/sdd]
+    output:
+      changed: false
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-draid
+        - *status-draid
+        - *status-draid
+        - *get-pool-properties
+        - *get-filesystem-properties
+  - id: draid_partial_removal_rejected
+    input:
+      name: tank
+      vdevs:
+        - type: draid1
+          disks: [/dev/sdb, /dev/sdc, /dev/sdd]
+    output:
+      failed: true
+      msg: Changing or removing an existing dRAID group is unsupported
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-draid
+  - id: draid_reuse_rejected
+    input:
+      name: tank
+      force: true
+      vdevs:
+        - type: draid2
+          disks: [/dev/sdb, /dev/sdc, /dev/sdd, /dev/sde]
+    output:
+      failed: true
+      msg: Cannot reuse existing pool disks for a new dRAID group
+    mocks:
+      run_command:
+        - *pool-exists
+        - *status-sdb
+  - id: create_draid
+    input:
+      name: tank
+      vdevs:
+        - type: draid2
+          disks: [/dev/sdb, /dev/sdc, /dev/sdd, /dev/sde]
+    output:
+      changed: true
+    mocks:
+      run_command:
+        - command: [/testbin/zpool, list, tank]
+          environ: *env-norc
+          rc: 1
+          out: ''
+          err: 'no such pool'
+        - command: [/testbin/zpool, create, tank, draid2, /dev/sdb, /dev/sdc, /dev/sdd, /dev/sde]
+          environ: *env-def
+          rc: 0
+          out: ''
+          err: ''
   - id: bare_device_name_unchanged
     input:
       name: tank
