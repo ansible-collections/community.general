@@ -75,6 +75,8 @@ files:
   $callbacks/opentelemetry.py:
     keywords: opentelemetry observability
     maintainers: v1v
+  $callbacks/osc_7501_program_status.py:
+    maintainers: tadsache
   $callbacks/print_task.py:
     maintainers: demonpig
   $callbacks/say.py:
