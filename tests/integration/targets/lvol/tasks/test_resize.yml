@@ -89,3 +89,28 @@
     lv: testresize
     state: absent
     force: true
+
+- name: Create logical volume (testresizeplus) with a relative size
+  community.general.lvol:
+    vg: testvg1
+    lv: testresizeplus
+    size: +8m
+  register: create_relative_size_result
+
+- name: Get size of logical volume (testresizeplus) after creating it with a relative size
+  ansible.builtin.command: lvs --noheadings --nosuffix --units b -o lv_size testvg1/testresizeplus
+  register: create_relative_size_lvs
+  changed_when: false
+
+- name: Assert logical volume (testresizeplus) created with a relative size
+  ansible.builtin.assert:
+    that:
+      - create_relative_size_result is changed
+      - create_relative_size_lvs.stdout | trim | int == 8388608
+
+- name: Remove logical volume (testresizeplus)
+  community.general.lvol:
+    vg: testvg1
+    lv: testresizeplus
+    state: absent
+    force: true
