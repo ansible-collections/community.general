@@ -532,24 +532,25 @@ def main():
                 module.fail_json(
                     msg='For default, direction must be one of "outgoing", "incoming" and "routed", or direction must not be specified.'
                 )
+            direction = params["direction"] or "incoming"
             extract = default_re.search(pre_state)
+            current_policy = None
             if extract is not None:
                 current_default_values = {}
                 current_default_values["incoming"] = extract.group(1)
                 current_default_values["outgoing"] = extract.group(2)
                 current_default_values["routed"] = extract.group(3)
-                v = current_default_values[params["direction"] or "incoming"]
-                already_set = v in (value, "disabled")
-            else:
-                # ufw only prints the default policies while it is active
-                current_policy = read_default_policies(UFW_DEFAULTS_FILE).get(params["direction"] or "incoming")
+                current_policy = current_default_values[direction]
+            if current_policy in (None, "disabled"):
+                # ufw only prints the default policies while it is active, and prints
+                # "disabled" instead of the routed policy while IP forwarding is off
+                current_policy = read_default_policies(UFW_DEFAULTS_FILE).get(direction)
                 if current_policy is None:
                     module.warn(
                         f"Could not determine the current default policy from {UFW_DEFAULTS_FILE}, assuming it needs to be changed."
                     )
-                already_set = current_policy == value
 
-            if not already_set:
+            if current_policy != value:
                 changed = True
                 if not module.check_mode:
                     execute(cmd + [[command], [value], [params["direction"]]])

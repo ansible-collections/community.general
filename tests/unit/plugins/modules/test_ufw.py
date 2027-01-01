@@ -568,3 +568,14 @@ def test_default_inactive_real_mode_changed(patch_ansible_module, ufw_defaults):
     payload = run_inactive({"default": "reject", "direction": "outgoing"})
     assert payload["changed"] is True
     assert "ufw default reject outgoing" in payload["commands"]
+
+
+@pytest.mark.parametrize("check_mode", [True, False])
+@pytest.mark.parametrize("value, changed", [("allow", True), ("deny", False)])
+def test_default_routed_forwarding_disabled(patch_ansible_module, ufw_defaults, check_mode, value, changed):
+    # ufw prints "disabled (routed)" while IP forwarding is off, whatever the policy is
+    status = ufw_verbose_header.replace("deny (routed)", "disabled (routed)")
+    with patch(f"{__name__}.ufw_status_verbose_inactive", status):
+        payload = run_inactive({"default": value, "direction": "routed", "_ansible_check_mode": check_mode})
+    assert payload["changed"] is changed
+    assert (f"ufw default {value} routed" in payload["commands"]) is (changed and not check_mode)
