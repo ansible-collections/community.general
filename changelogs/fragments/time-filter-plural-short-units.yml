@@ -1,0 +1,2 @@
+bugfixes:
+  - to_time_unit and related time filters - accept the documented plural short unit names hs, ds, ws, mos, and ys (https://github.com/ansible-collections/community.general/pull/13760).
