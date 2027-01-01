@@ -17,6 +17,8 @@ import tempfile
 import unittest
 from shutil import copyfile, move
 
+import pytest
+
 from ansible_collections.community.general.plugins.modules import interfaces_file
 
 
@@ -586,3 +588,45 @@ class TestInterfacesFileModule(unittest.TestCase):
                     self.compareInterfacesToFile(ifaces, testfile, f"{testfile}_{testname}.json")
                     # Restore backup
                     move(backupp, path)
+
+
+@pytest.mark.parametrize(
+    "content, option, value, expected",
+    [
+        pytest.param(
+            "auto eth0\niface eth0 inet dhcp",
+            "mtu",
+            "1500",
+            "auto eth0\niface eth0 inet dhcp\n    mtu 1500\n",
+            id="after-iface",
+        ),
+        pytest.param(
+            "iface eth0 inet static\n  address 1.2.3.4",
+            "mtu",
+            "1500",
+            "iface eth0 inet static\n  address 1.2.3.4\n  mtu 1500\n",
+            id="after-option",
+        ),
+        pytest.param(
+            "iface eth0 inet dhcp\n  up echo a",
+            "up",
+            "echo b",
+            "iface eth0 inet dhcp\n  up echo a\n  up echo b\n",
+            id="after-same-option",
+        ),
+    ],
+)
+def test_add_option_without_trailing_newline(tmp_path, content, option, value, expected):
+    path = tmp_path / "interfaces"
+    path.write_text(content)
+
+    lines, dummy = interfaces_file.read_interfaces_file(module, path)
+    changed, lines = interfaces_file.set_interface_option(module, lines, "eth0", option, value, "present")
+    interfaces_file.write_changes(module, [d["line"] for d in lines], path)
+
+    assert changed
+    assert path.read_text() == expected
+
+    lines, dummy = interfaces_file.read_interfaces_file(module, path)
+    changed, dummy = interfaces_file.set_interface_option(module, lines, "eth0", option, value, "present")
+    assert not changed

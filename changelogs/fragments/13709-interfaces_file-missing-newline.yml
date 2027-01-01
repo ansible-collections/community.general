@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - interfaces_file - fix malformed output when adding an option to a file that does not end with a newline (https://github.com/ansible-collections/community.general/pull/13709).
