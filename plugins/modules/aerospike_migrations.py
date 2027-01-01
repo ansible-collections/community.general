@@ -146,7 +146,7 @@ EXAMPLES = r"""
 RETURN = r"""
 skip_reason:
   description: Reasons the cluster was not ready.
-  returned: When the cluster is not ready in check mode or polling exhausts its attempts in normal mode.
+  returned: when the cluster is not ready in check mode or polling exhausts its attempts in normal mode.
   type: list
   elements: str
 """
@@ -218,8 +218,7 @@ class Migrations:
         self._cluster_statistics = {}
         self._update_cluster_statistics()
         self._namespaces = set()
-        if not module.check_mode:
-            self._update_cluster_namespace_list()
+        self._update_cluster_namespace_list()
         self._build_list = set()
         self._update_build_list()
         self._start_cluster_key = self._cluster_statistics[self._nodes[0]]["cluster_key"]
@@ -323,8 +322,7 @@ class Migrations:
         """just calls namespace_has_migs and
         if any namespace has migs returns true"""
         migs = 0
-        if not self.module.check_mode:
-            self._update_cluster_namespace_list()
+        self._update_cluster_namespace_list()
         for namespace in self._namespaces:
             if self._namespace_has_migs(namespace, node):
                 migs += 1
@@ -343,15 +341,10 @@ class Migrations:
                 cluster_keys[cluster_key] += 1
         return bool(len(cluster_keys.keys()) == 1 and self._start_cluster_key in cluster_keys)
 
-    def node_statistics(self, node):
-        if self.module.check_mode:
-            return self._cluster_statistics[node]
-        return self._info_cmd_helper("statistics", node)
-
     def _cluster_migrates_allowed(self):
         """ensure all nodes have 'migrate_allowed' in their stats output"""
         for node in self._nodes:
-            node_stats = self.node_statistics(node)
+            node_stats = self._info_cmd_helper("statistics", node)
             allowed = node_stats["migrate_allowed"]
             if allowed == "false":
                 return False
@@ -366,8 +359,6 @@ class Migrations:
         return migs != 0
 
     def _has_migs(self, local):
-        if self.module.check_mode:
-            self._update_cluster_namespace_list()
         if local:
             return self._local_node_has_migs()
         return self._cluster_has_migs()
@@ -397,7 +388,7 @@ class Migrations:
          the target node's migrations counts must be zero for the provided
          'namespace' or all namespaces if 'namespace' is not provided."""
         cluster_key = set()
-        cluster_key.add(self.node_statistics(self._nodes[0])["cluster_key"])
+        cluster_key.add(self._info_cmd_helper("statistics", self._nodes[0])["cluster_key"])
         cmd = "cluster-stable:"
         target_cluster_size = self.module.params["target_cluster_size"]
         if target_cluster_size is not None:
@@ -431,9 +422,8 @@ class Migrations:
         tries_limit = 1 if self.module.check_mode else self.module.params["tries_limit"]
         required_checks = 1 if self.module.check_mode else self.module.params["consecutive_good_checks"]
         while try_num < tries_limit and consecutive_good < required_checks:
-            if not self.module.check_mode:
-                self._update_nodes_list()
-                self._update_cluster_statistics()
+            self._update_nodes_list()
+            self._update_cluster_statistics()
 
             stable, reason = self._cluster_good_state()
             if stable is not True:

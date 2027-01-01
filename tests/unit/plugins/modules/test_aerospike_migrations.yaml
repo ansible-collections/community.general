@@ -124,7 +124,7 @@ test_cases:
         build: "4.2.0"
         partitions_remaining:
           node: {tx: 12, rx: 0}
-        expected_namespace_calls: [[namespace/test, node]]
+        expected_namespace_call: [namespace/test, node]
 
   - id: check_legacy_local_ignores_remote_migrations
     flags:
