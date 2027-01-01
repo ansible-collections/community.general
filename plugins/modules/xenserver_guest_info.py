@@ -153,6 +153,8 @@ instance:
 """
 
 
+import typing as t
+
 from ansible.module_utils.basic import AnsibleModule
 
 from ansible_collections.community.general.plugins.module_utils._xenserver import (
@@ -163,17 +165,30 @@ from ansible_collections.community.general.plugins.module_utils._xenserver impor
     xenserver_common_argument_spec,
 )
 
+if t.TYPE_CHECKING:  # pragma: no cover
+    from ansible_collections.community.general.plugins.module_utils._typing import (
+        ArgumentSpecT,
+        ModuleReturnChangedReq,
+    )
+
+    class ResultDict(ModuleReturnChangedReq):
+        failed: bool
+        instance: t.NotRequired[dict[str, t.Any]]
+
 
 class XenServerVM(XenServerObject):
     """Class for retrieving information about a XenServer/XCP-ng VM.
 
     Attributes:
-        vm_ref (str): XAPI reference to the VM.
-        vm_params (dict[str, Any]): A dictionary of VM parameters returned by
+        vm_ref: XAPI reference to the VM.
+        vm_params: A dictionary of VM parameters returned by
             the gather_vm_params() function.
     """
 
-    def __init__(self, module):
+    vm_ref: str | None
+    vm_params: dict[str, t.Any]
+
+    def __init__(self, module: AnsibleModule) -> None:
         """Initializes the XenServerVM instance using module parameters.
 
         Args:
@@ -191,21 +206,27 @@ class XenServerVM(XenServerObject):
         )
         self.gather_params()
 
-    def gather_params(self):
+    def gather_params(self) -> None:
         """Retrieves the VM parameters from the XAPI database."""
         self.vm_params = gather_vm_params(self.module, self.vm_ref)
 
-    def gather_facts(self):
+    def gather_facts(self) -> dict[str, t.Any]:
         """Retrieves and returns information about the VM."""
         return gather_vm_facts(self.module, self.vm_params)
 
 
-def main():
+def get_argument_spec() -> ArgumentSpecT:
     argument_spec = xenserver_common_argument_spec()
     argument_spec.update(
         name=dict(type="str", aliases=["name_label"]),
         uuid=dict(type="str"),
     )
+
+    return argument_spec
+
+
+def main() -> None:
+    argument_spec = get_argument_spec()
 
     module = AnsibleModule(
         argument_spec=argument_spec,
@@ -215,7 +236,7 @@ def main():
         ],
     )
 
-    result = {"failed": False, "changed": False}
+    result: ResultDict = {"failed": False, "changed": False}
 
     # The module exits with an error message if no VM is found.
     vm = XenServerVM(module)
@@ -223,10 +244,8 @@ def main():
     # Retrieve VM information.
     result["instance"] = vm.gather_facts()
 
-    if result["failed"]:
-        module.fail_json(**result)
-    else:
-        module.exit_json(**result)
+    # There was no error so exit cleanly.
+    module.exit_json(**result)
 
 
 if __name__ == "__main__":
