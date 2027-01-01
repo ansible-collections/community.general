@@ -133,7 +133,7 @@
     path: "{{ output_file }}"
     section: "{{ item.section }}"
     option: "{{ item.option }}"
-    value: "{{ item.value }}"
+    value: "{{ item.value | default(omit, true) }}"
     allow_no_value: true
   loop: &pacman_conf_items
     - {section: options, option: ParallelDownloads, value: 5}
@@ -148,7 +148,7 @@
     path: "{{ output_file }}"
     section: "{{ item.section }}"
     option: "{{ item.option }}"
-    value: "{{ item.value }}"
+    value: "{{ item.value | default(omit, true) }}"
     allow_no_value: true
   loop: *pacman_conf_items
   register: result_allow_no_value_2
@@ -158,7 +158,7 @@
     path: "{{ output_file }}"
     section: "{{ item.section }}"
     option: "{{ item.option }}"
-    value: "{{ item.value }}"
+    value: "{{ item.value | default(omit, true) }}"
     allow_no_value: true
   loop: *pacman_conf_items
   register: result_allow_no_value_2_idem
