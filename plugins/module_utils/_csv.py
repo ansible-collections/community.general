@@ -61,7 +61,7 @@ def read_csv(data: str, dialect: str, fieldnames: Sequence[str] | None = None) -
     if data.startswith(BOM):
         data = data[len(BOM) :]
 
-    fake_fh = StringIO(data)
+    fake_fh = StringIO(data, newline="")
 
     reader = csv.DictReader(fake_fh, fieldnames=fieldnames, dialect=dialect)
 
