@@ -371,6 +371,65 @@ class TestPacman:
         assert not out["changed"]
         assert "diff" not in out
 
+    @pytest.mark.parametrize("check_mode", [False, True])
+    def test_fresh_databases(self, mocker, check_mode, mock_empty_inventory):
+        mocker.patch.object(pacman.time, "time", return_value=100)
+        mtime = mocker.patch.object(pacman.os.path, "getmtime", side_effect=[91, 100])
+        self.mock_run_command.side_effect = [(0, "/db/", ""), (0, "core\nextra\n", "")]
+        upgrade = mocker.patch.object(pacman.Pacman, "upgrade")
+        args = dict(update_cache=True, cache_valid_time=10, config="/conf", root="/mnt", upgrade=True)
+        with set_module_args(dict(args, _ansible_check_mode=check_mode)), pytest.raises(AnsibleExitJson) as result:
+            pacman.main()
+        cmd = ["pacman-conf", "--config", "/conf", "--rootdir", "/mnt"]
+        assert self.mock_run_command.call_args_list == [
+            mock.call(mock.ANY, cmd + [query], handle_exceptions=False) for query in ("DBPath", "--repo-list")
+        ]
+        assert mtime.call_args_list == [mock.call("/db/sync/core.db"), mock.call("/db/sync/extra.db")]
+        upgrade.assert_called_once_with()
+        assert not result.value.args[0]["cache_updated"]
+        assert not result.value.args[0]["changed"]
+
+    @pytest.mark.parametrize(
+        "options,queries,mtime",
+        [
+            ({"force": True}, [], []),
+            ({"executable": "yay"}, [], []),
+            ({"cache_valid_time": -1}, [], []),
+            ({"update_cache_extra_args": "--refresh"}, [], []),
+            ({}, [(1, "", "unsupported")], []),
+            ({}, [(0, "", "")], []),
+            ({}, [(0, "/db", ""), (0, "", "")], []),
+            ({}, [(0, "/db", ""), (1, "", "unsupported")], []),
+            ({}, [(0, "/db", ""), (0, "a\nb", "")], [99, FileNotFoundError()]),
+            ({}, [(0, "/db", ""), (0, "a\nb", "")], [99, 90]),
+            ({}, [(0, "/db", ""), (0, "a", "")], [101]),
+        ],
+    )
+    def test_refresh_required(self, mocker, options, queries, mtime):
+        mocker.patch.object(pacman.time, "time", return_value=100)
+        mocker.patch.object(pacman.os.path, "getmtime", side_effect=mtime)
+        self.mock_run_command.side_effect = queries
+        args = dict(update_cache=True, cache_valid_time=10, _ansible_check_mode=True)
+        args.update(options)
+        with set_module_args(args), pytest.raises(AnsibleExitJson) as result:
+            pacman.main()
+        assert self.mock_run_command.call_count == len(queries)
+        assert result.value.args[0]["cache_updated"]
+        assert result.value.args[0]["changed"]
+
+    def test_missing_pacman_conf(self, mocker):
+        mocker.patch.object(basic.AnsibleModule, "get_bin_path", side_effect=["pacman", None])
+        self.mock_run_command.side_effect = [(0, "before", ""), (0, "", ""), (0, "after", "")]
+        with set_module_args(dict(update_cache=True, cache_valid_time=60)), pytest.raises(AnsibleExitJson) as result:
+            pacman.main()
+        assert self.mock_run_command.call_args_list == [
+            mock.call(mock.ANY, ["pacman", "--sync", "--list"], check_rc=True),
+            mock.call(mock.ANY, ["pacman", "--sync", "--refresh"], check_rc=False),
+            mock.call(mock.ANY, ["pacman", "--sync", "--list"], check_rc=True),
+        ]
+        assert result.value.args[0]["cache_updated"]
+        assert result.value.args[0]["changed"]
+
     def test_update_db_check(self, mock_empty_inventory):
         with set_module_args({"update_cache": True, "_ansible_check_mode": True}):
             P = pacman.Pacman(pacman.setup_module())

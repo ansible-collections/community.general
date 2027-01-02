@@ -107,6 +107,16 @@ options:
         not specified before community.general 5.0.0. See the examples for how to keep the old behavior.
     type: bool
 
+  cache_valid_time:
+    description:
+      - With O(update_cache=true), skip refresh if every configured repository database is younger than this many seconds.
+      - Uses C(pacman-conf) and local database modification times. Refresh proceeds if freshness cannot be determined,
+        O(force=true), or O(update_cache_extra_args) is set.
+      - The age check applies only to O(executable=pacman). Zero and negative values disable it.
+    type: int
+    default: 0
+    version_added: 14.2.0
+
   update_cache_extra_args:
     description:
       - Additional option to pass to pacman when enforcing O(update_cache).
@@ -175,6 +185,11 @@ cache_updated:
 """
 
 EXAMPLES = r"""
+- name: Refresh repository databases older than an hour
+  community.general.pacman:
+    update_cache: true
+    cache_valid_time: 3600
+
 - name: Install package foo from repo
   community.general.pacman:
     name: foo
@@ -275,8 +290,10 @@ EXAMPLES = r"""
     update_cache: true
 """
 
+import os
 import re
 import shlex
+import time
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -625,8 +642,48 @@ class Pacman:
         """invalidates the pacman --sync --list cache"""
         self._cached_database = None
 
+    def databases_fresh(self):
+        params = self.m.params
+        lifetime = params["cache_valid_time"]
+        if lifetime <= 0 or params["executable"] != "pacman" or params["force"] or params["update_cache_extra_args"]:
+            return False
+
+        executable = self.m.get_bin_path("pacman-conf")
+        if not executable:
+            return False
+        cmd = [executable]
+        if params["config"]:
+            cmd.extend(["--config", params["config"]])
+        if params["root"]:
+            cmd.extend(["--rootdir", params["root"]])
+
+        try:
+            rc, output, stderr = self.m.run_command(cmd + ["DBPath"], handle_exceptions=False)
+            paths = output.splitlines()
+            if rc or stderr or len(paths) != 1 or not os.path.isabs(paths[0]):
+                return False
+            rc, output, stderr = self.m.run_command(cmd + ["--repo-list"], handle_exceptions=False)
+            repos = output.splitlines()
+            if rc or stderr or not repos:
+                return False
+
+            now = time.time()
+            for repo in repos:
+                if not repo.strip() or "/" in repo:
+                    return False
+                age = now - os.path.getmtime(os.path.join(paths[0], "sync", repo + ".db"))
+                if not 0 <= age < lifetime:
+                    return False
+        except (OSError, ValueError):
+            return False
+        return True
+
     def update_package_db(self):
         """runs pacman --sync --refresh"""
+        if self.databases_fresh():
+            self.exit_params["cache_updated"] = False
+            return
+
         if self.m.check_mode:
             self.add_exit_infos("Would have updated the package db")
             self.changed = True
@@ -870,6 +927,7 @@ def setup_module():
             upgrade=dict(type="bool"),
             upgrade_extra_args=dict(type="str", default=""),
             update_cache=dict(type="bool"),
+            cache_valid_time=dict(type="int", default=0),
             update_cache_extra_args=dict(type="str", default=""),
             reason=dict(type="str", choices=["explicit", "dependency"]),
             reason_for=dict(type="str", default="new", choices=["new", "all"]),
