@@ -1,0 +1,2 @@
+minor_changes:
+  - nmcli - add the ``metered`` option to mark NetworkManager connections as metered or unmetered (https://github.com/ansible-collections/community.general/issues/7845, https://github.com/ansible-collections/community.general/pull/13765).
