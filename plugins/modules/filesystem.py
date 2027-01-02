@@ -35,12 +35,14 @@ options:
     default: present
     version_added: 1.3.0
   fstype:
-    choices: [bcachefs, btrfs, exfat, ext2, ext3, ext4, ext4dev, f2fs, lvm, ocfs2, reiserfs, xfs, vfat, swap, ufs, gfs2]
+    choices: [bcachefs, btrfs, exfat, ext2, ext3, ext4, ext4dev, f2fs, fat, lvm, ocfs2, reiserfs, xfs, vfat, swap, ufs, gfs2]
     description:
       - Filesystem type to be created. This option is required with O(state=present) (or if O(state) is omitted).
       - V(ufs) support has been added in community.general 3.4.0.
       - V(bcachefs) support has been added in community.general 8.6.0.
       - V(gfs2) support has been added in community.general 13.1.0.
+      - V(fat) was added as a synonym for V(vfat) in community.general 14.2.0. On Linux, the module prefers the matching
+        C(mkfs.fat) or C(mkfs.vfat) command and falls back to the other if needed.
       - V(exfat) support has been added in community.general 14.2.0.
     type: str
     aliases: [type]
@@ -63,7 +65,7 @@ options:
     description:
       - If V(true), if the block device and filesystem size differ, grow the filesystem into the space.
       - >-
-        Supported when O(fstype) is one of: V(bcachefs), V(btrfs), V(ext2), V(ext3), V(ext4), V(ext4dev), V(f2fs), V(lvm), V(xfs), V(ufs) and V(vfat).
+        Supported when O(fstype) is one of: V(bcachefs), V(btrfs), V(ext2), V(ext3), V(ext4), V(ext4dev), V(f2fs), V(fat), V(lvm), V(xfs), V(ufs) and V(vfat).
         Attempts to resize other filesystem types fail.
       - XFS only grows if mounted. Currently, the module is based on commands from C(util-linux) package to perform operations,
         so resizing of XFS is not supported on FreeBSD systems.
@@ -251,6 +253,9 @@ class Filesystem:
         """
         raise NotImplementedError()
 
+    def get_mkfs(self):
+        return self.module.get_bin_path(self.MKFS, required=True)
+
     def create(self, opts, dev, uuid=None, label=None):
         if self.module.check_mode:
             return
@@ -262,7 +267,7 @@ class Filesystem:
             if not (set(self.MKFS_SET_LABEL_OPTIONS) & set(opts)):
                 opts += [self.MKFS_SET_LABEL_OPTIONS[0], label]
 
-        mkfs = self.module.get_bin_path(self.MKFS, required=True)
+        mkfs = self.get_mkfs()
         cmd = [mkfs] + self.MKFS_FORCE_FLAGS + opts + [str(dev)]
         self.module.run_command(cmd, check_rc=True)
         if uuid and self.CHANGE_UUID and self.MKFS_SET_UUID_OPTIONS is None:
@@ -621,12 +626,14 @@ class VFAT(Filesystem):
     GROW = "fatresize"
     GROW_MAX_SPACE_FLAGS = ["-s", "max"]
 
-    def __init__(self, module):
-        super().__init__(module)
+    def get_mkfs(self):
         if platform.system() == "FreeBSD":
-            self.MKFS = "newfs_msdos"
-        else:
-            self.MKFS = "mkfs.vfat"
+            return self.module.get_bin_path("newfs_msdos", required=True)
+
+        preferred, fallback = "mkfs.vfat", "mkfs.fat"
+        if self.module.params["fstype"] == "fat":
+            preferred, fallback = fallback, preferred
+        return self.module.get_bin_path(preferred) or self.module.get_bin_path(fallback, required=True)
 
     def get_fs_size(self, dev):
         """Get and return size of filesystem, in bytes."""
@@ -732,6 +739,7 @@ FILESYSTEMS = {
     "reiserfs": Reiserfs,
     "xfs": XFS,
     "btrfs": Btrfs,
+    "fat": VFAT,
     "vfat": VFAT,
     "exfat": ExFAT,
     "ocfs2": Ocfs2,
