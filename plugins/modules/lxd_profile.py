@@ -18,9 +18,9 @@ extends_documentation_fragment:
   - community.general._attributes
 attributes:
   check_mode:
-    support: none
+    support: full
   diff_mode:
-    support: none
+    support: full
 options:
   name:
     description:
@@ -58,7 +58,9 @@ options:
     type: str
   merge_profile:
     description:
-      - Merge the configuration of the present profile with the new desired configuration, instead of replacing it.
+      - When V(true), recursively merge O(config) and O(devices) with the existing profile and preserve omitted fields.
+      - By default, if any supplied profile field differs, the module replaces the profile configuration.
+        Omitted O(config), O(devices), and O(description) fields are cleared on replacement. Renaming alone preserves them.
     default: false
     type: bool
     version_added: 2.1.0
@@ -101,11 +103,12 @@ options:
       - The client trusted password.
       - 'You need to set this password on the LXD server before running this module using the following command: C(lxc config
         set core.trust_password <some random password>). See U(https://www.stgraber.org/2016/04/18/lxd-api-direct-interaction/).'
-      - If O(trust_password) is set, this module send a request for authentication before sending any requests.
+      - Outside check mode, the module registers the client certificate before other requests when O(trust_password) is set.
+      - Check mode only reads the profile. For HTTPS, the server must already trust the client certificate.
     type: str
 notes:
-  - Profiles must have a unique name. If you attempt to create a profile with a name that already existed in the users namespace
-    the module simply returns as "unchanged".
+  - Diff mode shows the profile name, description, configuration, and devices before and after the planned actions.
+    An absent profile is represented by an empty dictionary. Set C(diff=false) on the task if the profile contains sensitive values.
 """
 
 EXAMPLES = r"""
@@ -208,7 +211,7 @@ logs:
   type: list
   sample: "(too long to be placed here)"
 actions:
-  description: List of actions performed for the profile.
+  description: List of actions performed for the profile or planned in check mode.
   returned: success
   type: list
   sample: ["create"]
@@ -218,6 +221,7 @@ import os
 from urllib.parse import urlencode
 
 from ansible.module_utils.basic import AnsibleModule
+from ansible.module_utils.common.dict_transformations import dict_merge
 
 from ansible_collections.community.general.plugins.module_utils._lxd import LXDClient, LXDClientException
 
@@ -284,17 +288,19 @@ class LXDProfileManagement:
             if param_val is not None:
                 self.config[attr] = param_val
 
-    def _get_profile_json(self):
-        url = f"/1.0/profiles/{self.name}"
+    def profile_url(self, collection=False):
+        url = "/1.0/profiles" if collection else f"/1.0/profiles/{self.name}"
         if self.project:
             url = f"{url}?{urlencode(dict(project=self.project))}"
-        return self.client.do("GET", url, ok_error_codes=[404])
+        return url
 
     @staticmethod
-    def _profile_json_to_module_state(resp_json):
-        if resp_json["type"] == "error":
-            return "absent"
-        return "present"
+    def profile_fields(profile):
+        return {
+            "config": profile.get("config") or {},
+            "description": profile.get("description") or "",
+            "devices": profile.get("devices") or {},
+        }
 
     def _update_profile(self):
         if self.state == "present":
@@ -309,8 +315,7 @@ class LXDProfileManagement:
             else:
                 if self.new_name is not None and self.new_name != self.name:
                     self._rename_profile()
-                if self._needs_to_apply_profile_configs():
-                    self._apply_profile_configs()
+                self.apply_profile_configs()
         elif self.state == "absent":
             if self.old_state == "present":
                 if self.new_name is None:
@@ -322,152 +327,59 @@ class LXDProfileManagement:
                     )
 
     def _create_profile(self):
-        url = "/1.0/profiles"
-        if self.project:
-            url = f"{url}?{urlencode(dict(project=self.project))}"
-        config = self.config.copy()
-        config["name"] = self.name
-        self.client.do("POST", url, config)
+        if not self.module.check_mode:
+            self.client.do("POST", self.profile_url(collection=True), dict(self.config, name=self.name))
+        self.after = dict(self.profile_fields(self.config), name=self.name)
         self.actions.append("create")
 
     def _rename_profile(self):
-        url = f"/1.0/profiles/{self.name}"
-        if self.project:
-            url = f"{url}?{urlencode(dict(project=self.project))}"
-        config = {"name": self.new_name}
-        self.client.do("POST", url, config)
+        if not self.module.check_mode:
+            self.client.do("POST", self.profile_url(), {"name": self.new_name})
         self.actions.append("rename")
         self.name = self.new_name
+        self.after["name"] = self.name
 
-    def _needs_to_change_profile_config(self, key):
-        if key not in self.config:
-            return False
-        old_configs = self.old_profile_json["metadata"].get(key, None)
-        return self.config[key] != old_configs
-
-    def _needs_to_apply_profile_configs(self):
-        return (
-            self._needs_to_change_profile_config("config")
-            or self._needs_to_change_profile_config("description")
-            or self._needs_to_change_profile_config("devices")
-        )
-
-    def _merge_dicts(self, source, destination):
-        """Merge Dictionaries
-
-        Get a list of filehandle numbers from logger to be handed to
-        DaemonContext.files_preserve
-
-        Args:
-            dict(source): source dict
-            dict(destination): destination dict
-        Kwargs:
-            None
-        Raises:
-            None
-        Returns:
-            dict(destination): merged dict"""
-        for key, value in source.items():
-            if isinstance(value, dict):
-                # get node or create one
-                node = destination.setdefault(key, {})
-                self._merge_dicts(value, node)
-            else:
-                destination[key] = value
-        return destination
-
-    def _merge_config(self, config):
-        """merge profile
-
-        Merge Configuration of the present profile and the new desired configitems
-
-        Args:
-            dict(config): Dict with the old config in 'metadata' and new config in 'config'
-        Kwargs:
-            None
-        Raises:
-            None
-        Returns:
-            dict(config): new config"""
-        # merge or copy the sections from the existing profile to 'config'
-        for item in ["config", "description", "devices", "name", "used_by"]:
-            if item in config:
-                config[item] = self._merge_dicts(config["metadata"][item], config[item])
-            else:
-                config[item] = config["metadata"][item]
-        # merge or copy the sections from the ansible-task to 'config'
-        return self._merge_dicts(self.config, config)
-
-    def _generate_new_config(self, config):
-        """rebuild profile
-
-        Rebuild the Profile by the configuration provided in the play.
-        Existing configurations are discarded.
-
-        This is the default behavior.
-
-        Args:
-            dict(config): Dict with the old config in 'metadata' and new config in 'config'
-        Kwargs:
-            None
-        Raises:
-            None
-        Returns:
-            dict(config): new config"""
-        for k, v in self.config.items():
-            config[k] = v
-        return config
-
-    def _apply_profile_configs(self):
-        """Selection of the procedure: rebuild or merge
-
-        The standard behavior is that all information not contained
-        in the play is discarded.
-
-        If "merge_profile" is provides in the play and "True", then existing
-        configurations from the profile and new ones defined are merged.
-
-        Args:
-            None
-        Kwargs:
-            None
-        Raises:
-            None
-        Returns:
-            None"""
-        config = self.old_profile_json.copy()
+    def apply_profile_configs(self):
+        current = self.profile_fields(self.before)
         if self.module.params["merge_profile"]:
-            config = self._merge_config(config)
+            desired = dict_merge(current, self.config)
+            if desired == current:
+                return
         else:
-            config = self._generate_new_config(config)
+            if all(current[key] == value for key, value in self.config.items()):
+                return
+            desired = self.profile_fields(self.config)
 
-        # upload config to lxd
-        url = f"/1.0/profiles/{self.name}"
-        if self.project:
-            url = f"{url}?{urlencode(dict(project=self.project))}"
-        self.client.do("PUT", url, config)
+        if not self.module.check_mode:
+            self.client.do("PUT", self.profile_url(), desired)
+        self.after.update(desired)
         self.actions.append("apply_profile_configs")
 
     def _delete_profile(self):
-        url = f"/1.0/profiles/{self.name}"
-        if self.project:
-            url = f"{url}?{urlencode(dict(project=self.project))}"
-        self.client.do("DELETE", url)
+        if not self.module.check_mode:
+            self.client.do("DELETE", self.profile_url())
+        self.after = {}
         self.actions.append("delete")
 
     def run(self):
         """Run the main method."""
 
         try:
-            if self.trust_password is not None:
+            if self.trust_password is not None and not self.module.check_mode:
                 self.client.authenticate(self.trust_password)
 
-            self.old_profile_json = self._get_profile_json()
-            self.old_state = self._profile_json_to_module_state(self.old_profile_json)
+            response = self.client.do("GET", self.profile_url(), ok_error_codes=[404])
+            self.old_state = "absent" if response["type"] == "error" else "present"
+            self.before = {}
+            if self.old_state == "present":
+                self.before = dict(self.profile_fields(response["metadata"]), name=self.name)
+            self.after = self.before.copy()
             self._update_profile()
 
             state_changed = len(self.actions) > 0
             result_json = {"changed": state_changed, "old_state": self.old_state, "actions": self.actions}
+            if self.module._diff:
+                result_json["diff"] = {"before": self.before, "after": self.after}
             if self.client.debug:
                 result_json["logs"] = self.client.logs
             self.module.exit_json(**result_json)
@@ -475,7 +387,7 @@ class LXDProfileManagement:
             state_changed = len(self.actions) > 0
             fail_params = {"msg": e.msg, "changed": state_changed, "actions": self.actions}
             if self.client.debug:
-                fail_params["logs"] = e.kwargs["logs"]
+                fail_params["logs"] = e.kwargs.get("logs", self.client.logs)
             self.module.fail_json(**fail_params)
 
 
@@ -510,7 +422,7 @@ def main():
             ca_path=dict(type="path"),
             server_check_hostname=dict(type="bool", default=True),
         ),
-        supports_check_mode=False,
+        supports_check_mode=True,
     )
 
     lxd_manage = LXDProfileManagement(module=module)
