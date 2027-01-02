@@ -205,3 +205,42 @@ def test_main_absent_needs_only_wipefs(tool, image, run_module, module_mocks):
     assert result["changed"] is True
     assert tool not in [call.args[0] for call in module_mocks["get_bin_path"].call_args_list]
     assert [command for command in commands if command[0] == "wipefs"] == [["wipefs", "--all", image]]
+
+
+@pytest.mark.parametrize("fstype", ["fat", "vfat"])
+@pytest.mark.parametrize("available", [{"mkfs.fat"}, {"mkfs.vfat"}, {"mkfs.fat", "mkfs.vfat"}])
+def test_fat_create(fstype, available, image, run_module, module_mocks, mocker):
+    mocker.patch.object(filesystem.platform, "system", return_value="Linux")
+
+    def get_bin_path(name, **kwargs):
+        return name if name in available or name == "blkid" else None
+
+    module_mocks["get_bin_path"].side_effect = get_bin_path
+    result, commands = run_module(dev=image, fstype=fstype, opts="-F 32")
+
+    assert result["changed"] is True
+    expected = f"mkfs.{fstype}" if len(available) == 2 else next(iter(available))
+    assert commands[1:] == [[expected, "-F", "32", image]]
+
+
+def test_fat_freebsd(image, run_module, mocker):
+    mocker.patch.object(filesystem.platform, "system", return_value="FreeBSD")
+    result, commands = run_module(dev=image, fstype="fat")
+
+    assert result["changed"] is True
+    assert commands[-1] == ["newfs_msdos", image]
+
+
+@pytest.mark.parametrize("state, resize", [("present", False), ("present", True), ("absent", False)])
+def test_fat_existing_vfat(state, resize, image, run_module, module_mocks):
+    module_mocks["run_command"].side_effect = [(0, "vfat\n", ""), (0, "FAT\nSize: 4096\n", "")]
+    result, commands = run_module(dev=image, fstype="fat", state=state, resizefs=resize)
+
+    assert result["changed"] is (state == "absent")
+    assert not any(call.args[0].startswith("mkfs") for call in module_mocks["get_bin_path"].call_args_list)
+    if resize:
+        assert commands[1:] == [["fatresize", "--info", image]]
+    elif state == "absent":
+        assert commands[1:] == [["wipefs", "--all", image]]
+    else:
+        assert not commands[1:]
