@@ -1,0 +1,2 @@
+deprecated_features:
+  - zypper - the ``disable_recommends`` option, and not installing recommended packages by default, are deprecated and will be removed in community.general 17.0.0; use ``install_recommends`` instead (https://github.com/ansible-collections/community.general/issues/3497, https://github.com/ansible-collections/community.general/pull/13662).
