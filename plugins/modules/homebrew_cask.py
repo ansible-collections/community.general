@@ -148,6 +148,26 @@ EXAMPLES = r"""
     sudo_password: "{{ ansible_become_password }}"
 """
 
+RETURN = """
+changed_pkgs:
+  description:
+    - Names of casks changed or predicted to change in check mode.
+    - With O(upgrade_all=true), only casks identified in the upgrade output are included. In check mode this list is empty.
+  returned: success
+  type: list
+  elements: str
+  sample: [firefox]
+  version_added: '14.2.0'
+unchanged_pkgs:
+  description:
+    - Names of requested casks already in the desired state. This list is empty with O(upgrade_all=true).
+  returned: success
+  type: list
+  elements: str
+  sample: [iterm2]
+  version_added: '14.2.0'
+"""
+
 import os
 import re
 import shlex
@@ -355,8 +375,8 @@ class HomebrewCask:
     def _setup_status_vars(self):
         self.failed = False
         self.changed = False
-        self.changed_count = 0
-        self.unchanged_count = 0
+        self.changed_pkgs = []
+        self.unchanged_pkgs = []
         self.message = ""
 
     def _setup_instance_vars(self, **kwargs):
@@ -397,8 +417,8 @@ class HomebrewCask:
         except HomebrewCaskException:
             pass
 
-        if not self.failed and (self.changed_count + self.unchanged_count > 1):
-            self.message = f"Changed: {self.changed_count}, Unchanged: {self.unchanged_count}"
+        if not self.failed and not self.upgrade_all and len(self.changed_pkgs) + len(self.unchanged_pkgs) > 1:
+            self.message = f"Changed: {len(self.changed_pkgs)}, Unchanged: {len(self.unchanged_pkgs)}"
         (failed, changed, message) = self._status()
 
         return (failed, changed, message)
@@ -556,6 +576,9 @@ class HomebrewCask:
             else:
                 self.changed = True
                 self.message = "Homebrew casks upgraded."
+                for name in re.findall(r"^==> Upgrading (?:Cask )?(\S+)[ \t]*$", out, re.MULTILINE):
+                    if self.valid_cask(name) and name not in self.changed_pkgs:
+                        self.changed_pkgs.append(name)
 
             return True
         else:
@@ -566,6 +589,12 @@ class HomebrewCask:
     # /_upgrade_all -------------------------- }}}
 
     # installed ------------------------------ {{{
+    def predict_change(self, action):
+        self.message = f"Cask would be {action}: {self.current_cask}"
+        self.changed_pkgs.append(self.current_cask)
+        self.changed = True
+        return True
+
     def _install_current_cask(self):
         if not self.valid_cask(self.current_cask):
             self.failed = True
@@ -573,14 +602,12 @@ class HomebrewCask:
             raise HomebrewCaskException(self.message)
 
         if "--force" not in self.install_options and self._current_cask_is_installed():
-            self.unchanged_count += 1
+            self.unchanged_pkgs.append(self.current_cask)
             self.message = f"Cask already installed: {self.current_cask}"
             return True
 
         if self.module.check_mode:
-            self.changed = True
-            self.message = f"Cask would be installed: {self.current_cask}"
-            raise HomebrewCaskException(self.message)
+            return self.predict_change("installed")
 
         if self._brew_cask_command_is_deprecated():
             base_opts = [self.brew_path, "install", "--cask"]
@@ -599,12 +626,12 @@ class HomebrewCask:
             rc, out, err = self.module.run_command(cmd)
 
         if self._current_cask_is_installed():
-            self.changed_count += 1
+            self.changed_pkgs.append(self.current_cask)
             self.changed = True
             self.message = f"Cask installed: {self.current_cask}"
             return True
         elif self.accept_external_apps and "Error: It seems there is already an App at" in err:
-            self.unchanged_count += 1
+            self.unchanged_pkgs.append(self.current_cask)
             self.message = f"Cask already installed: {self.current_cask}"
             return True
         else:
@@ -635,13 +662,11 @@ class HomebrewCask:
 
         if self._current_cask_is_installed() and not self._current_cask_is_outdated():
             self.message = f"Cask is already upgraded: {self.current_cask}"
-            self.unchanged_count += 1
+            self.unchanged_pkgs.append(self.current_cask)
             return True
 
         if self.module.check_mode:
-            self.changed = True
-            self.message = f"Cask would be upgraded: {self.current_cask}"
-            raise HomebrewCaskException(self.message)
+            return self.predict_change("upgraded")
 
         if self._brew_cask_command_is_deprecated():
             base_opts = [self.brew_path, command, "--cask"]
@@ -660,7 +685,7 @@ class HomebrewCask:
             rc, out, err = self.module.run_command(cmd)
 
         if rc == 0:
-            self.changed_count += 1
+            self.changed_pkgs.append(self.current_cask)
             self.changed = True
             self.message = f"Cask upgraded: {self.current_cask}"
             return True
@@ -686,14 +711,12 @@ class HomebrewCask:
             raise HomebrewCaskException(self.message)
 
         if not self._current_cask_is_installed():
-            self.unchanged_count += 1
+            self.unchanged_pkgs.append(self.current_cask)
             self.message = f"Cask already uninstalled: {self.current_cask}"
             return True
 
         if self.module.check_mode:
-            self.changed = True
-            self.message = f"Cask would be uninstalled: {self.current_cask}"
-            raise HomebrewCaskException(self.message)
+            return self.predict_change("uninstalled")
 
         if self._brew_cask_command_is_deprecated():
             base_opts = [self.brew_path, "uninstall", "--cask"]
@@ -712,7 +735,7 @@ class HomebrewCask:
             rc, out, err = self.module.run_command(cmd)
 
         if not self._current_cask_is_installed():
-            self.changed_count += 1
+            self.changed_pkgs.append(self.current_cask)
             self.changed = True
             self.message = f"Cask uninstalled: {self.current_cask}"
             return True
@@ -791,7 +814,7 @@ def main():
     p = module.params
 
     if p["name"]:
-        casks = p["name"]
+        casks = list(dict.fromkeys(p["name"]))
     else:
         casks = None
 
@@ -833,7 +856,12 @@ def main():
     if failed:
         module.fail_json(msg=message)
     else:
-        module.exit_json(changed=changed, msg=message)
+        module.exit_json(
+            changed=changed,
+            msg=message,
+            changed_pkgs=brew_cask.changed_pkgs,
+            unchanged_pkgs=brew_cask.unchanged_pkgs,
+        )
 
 
 if __name__ == "__main__":
