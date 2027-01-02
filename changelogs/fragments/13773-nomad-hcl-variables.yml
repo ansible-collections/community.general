@@ -1,0 +1,2 @@
+minor_changes:
+  - nomad_job - add the ``input_vars`` option to pass HCL variables when deploying or removing jobs (https://github.com/ansible-collections/community.general/issues/10386, https://github.com/ansible-collections/community.general/pull/13773).
