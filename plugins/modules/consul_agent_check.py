@@ -98,8 +98,8 @@ options:
       - HTTP headers to send with the request of an O(http) check, as a dictionary of header names and their values.
       - A value is either a string or a list of strings, when the header has to be sent more than once.
       - Use this instead of credentials embedded in the URL of O(http), which Consul repeats in the output of the check.
-      - Consul does not return the headers when the check is read back, but the values are part of the module arguments
-        and of the result in check mode. Set C(no_log=true) on the task when they contain secrets.
+      - Consul does not return the headers when the check is read back.
+      - Ansible masks header values in module output, including in check mode.
       - Requires O(http) to be provided.
     type: dict
     version_added: 14.2.0
@@ -189,7 +189,7 @@ _ARGUMENT_SPEC = {
     "notes": dict(type="str"),
     "args": dict(type="list", elements="str"),
     "http": dict(type="str"),
-    "headers": dict(type="dict"),
+    "headers": dict(type="dict", no_log=True),
     "tcp": dict(type="str"),
     "ttl": dict(type="str"),
     "timeout": dict(type="str"),
