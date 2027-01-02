@@ -1,0 +1,2 @@
+minor_changes:
+  - lxd_profile - support check and diff modes for LXD profiles (https://github.com/ansible-collections/community.general/issues/10794, https://github.com/ansible-collections/community.general/pull/13774).
