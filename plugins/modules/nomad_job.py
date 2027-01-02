@@ -48,6 +48,13 @@ options:
       - Content of Nomad job.
       - Either this or O(name) must be specified.
     type: str
+  input_vars:
+    description:
+      - Contents of an HCL variable file passed to Nomad when parsing O(content) for either state.
+      - Requires O(content_format=hcl) and cannot be used with O(name).
+      - Nomad may include evaluated values in the job result. Use C(no_log) on the task for sensitive jobs.
+    type: str
+    version_added: 14.2.0
   content_format:
     description:
       - Type of content of Nomad job.
@@ -76,6 +83,20 @@ EXAMPLES = r"""
     content: "{{ lookup('ansible.builtin.file', 'job.hcl') }}"
     timeout: 120
 
+- name: Deploy a job with input variables
+  community.general.nomad_job:
+    host: localhost
+    state: present
+    content: "{{ lookup('ansible.builtin.file', 'job.hcl') }}"
+    input_vars: "{{ lookup('ansible.builtin.file', 'vars.hcl') }}"
+
+- name: Remove a job using the same input variables
+  community.general.nomad_job:
+    host: localhost
+    state: absent
+    content: "{{ lookup('ansible.builtin.file', 'job.hcl') }}"
+    input_vars: "{{ lookup('ansible.builtin.file', 'vars.hcl') }}"
+
 - name: Stop job
   community.general.nomad_job:
     host: localhost
@@ -100,6 +121,29 @@ from ansible_collections.community.general.plugins.module_utils._nomad import ar
 from ansible_collections.community.general.plugins.module_utils._nomad import nomad, setup_nomad_client
 
 
+def parse_hcl(module, jobs):
+    content = module.params["content"]
+    variables = module.params["input_vars"]
+    if variables is None:
+        try:
+            return jobs.parse(content)
+        except nomad.api.exceptions.BadRequestNomadException as err:
+            module.fail_json(msg=f"{err.nomad_resp.reason} {err.nomad_resp.text}")
+        except Exception as err:
+            module.fail_json(msg=str(err))
+
+    try:
+        return jobs.request(
+            "parse",
+            json={"JobHCL": content, "Canonicalize": False, "Variables": variables},
+            method="post",
+            allow_redirects=True,
+        ).json()
+    except Exception:
+        # Nomad diagnostics can quote individual values from the variable file.
+        module.fail_json(msg="Nomad could not parse the HCL job with input_vars", exception=None)
+
+
 def run():
     module = AnsibleModule(
         argument_spec={
@@ -108,14 +152,21 @@ def run():
             "name": dict(type="str"),
             "content_format": dict(choices=["hcl", "json"], default="hcl"),
             "content": dict(type="str"),
+            "input_vars": dict(type="str", no_log=True),
             "force_start": dict(type="bool", default=False),
         },
         supports_check_mode=True,
-        mutually_exclusive=[["name", "content"]],
+        mutually_exclusive=[["name", "content"], ["name", "input_vars"]],
         required_one_of=[["name", "content"]],
     )
 
+    has_vars = module.params["input_vars"] is not None
+    if has_vars and (not module.params["content"] or module.params["content_format"] != "hcl"):
+        module.fail_json(msg="input_vars requires non-empty content with content_format=hcl")
+
     nomad_client = setup_nomad_client(module)
+    if module.params["content"] is not None and module.params["content_format"] == "hcl":
+        job_json = parse_hcl(module, nomad_client.jobs)
 
     if module.params["state"] == "present":
         if module.params["name"] and not module.params["force_start"]:
@@ -147,12 +198,7 @@ def run():
                     module.fail_json(msg=f"{e}")
 
             if module.params["content_format"] == "hcl":
-                try:
-                    job_hcl = module.params["content"]
-                    job_json = nomad_client.jobs.parse(job_hcl)
-                    job = {"job": job_json}
-                except nomad.api.exceptions.BadRequestNomadException as err:
-                    module.fail_json(msg=f"{err.nomad_resp.reason} {err.nomad_resp.text}")
+                job = {"job": job_json}
                 try:
                     job_id = job_json.get("ID")
                     plan = nomad_client.job.plan_job(job_id, job, diff=True)
@@ -165,6 +211,8 @@ def run():
                     else:
                         result = plan
                 except Exception as e:
+                    if has_vars:
+                        module.fail_json(msg="Failed to plan or register job with input_vars", exception=None)
                     module.fail_json(msg=f"{e}")
 
         if module.params["force_start"]:
@@ -185,10 +233,12 @@ def run():
                     else:
                         result = nomad_client.validate.validate_job(job)
                         if result.status_code != 200:
-                            module.fail_json(msg=to_native(result.text))
+                            module.fail_json(msg="Job validation failed" if has_vars else to_native(result.text))
                         result = json.loads(result.text)
                     changed = True
             except Exception as e:
+                if has_vars:
+                    module.fail_json(msg="Failed to start job with input_vars", exception=None)
                 module.fail_json(msg=f"{e}")
 
     if module.params["state"] == "absent":
@@ -197,7 +247,6 @@ def run():
                 job_name = module.params["name"]
             else:
                 if module.params["content_format"] == "hcl":
-                    job_json = nomad_client.jobs.parse(module.params["content"])
                     job_name = job_json["Name"]
                 if module.params["content_format"] == "json":
                     job_json = module.params["content"]
@@ -213,6 +262,8 @@ def run():
                     result = job
                 changed = True
         except Exception as e:
+            if has_vars:
+                module.fail_json(msg="Failed to remove job with input_vars", exception=None)
             module.fail_json(msg=f"{e}")
 
     module.exit_json(changed=changed, result=result)
