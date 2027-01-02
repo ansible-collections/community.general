@@ -1,0 +1,2 @@
+minor_changes:
+  - launchd - add the ``session`` option to select the session for ``launchctl load`` and ``launchctl unload`` (https://github.com/ansible-collections/community.general/issues/8202, https://github.com/ansible-collections/community.general/pull/13767).
