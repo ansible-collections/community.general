@@ -1,0 +1,2 @@
+minor_changes:
+  - pids - return ``pid_details`` with the username and UID of each matching process (https://github.com/ansible-collections/community.general/issues/6029, https://github.com/ansible-collections/community.general/pull/13772).
