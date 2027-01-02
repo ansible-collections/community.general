@@ -1,0 +1,2 @@
+minor_changes:
+  - homebrew_cask - return ``changed_pkgs`` and ``unchanged_pkgs`` for requested casks (https://github.com/ansible-collections/community.general/issues/7436, https://github.com/ansible-collections/community.general/pull/13770).
