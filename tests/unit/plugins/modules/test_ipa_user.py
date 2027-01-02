@@ -68,11 +68,43 @@ def test_present_modifies_only_changed_attributes(capfd, post_json):
         capfd,
         post_json,
         {"state": "present", "givenname": "Pinky", "loginshell": "/bin/zsh"},
-        ipa_user_entry(),
+        ipa_user_entry(userclass=["staff"]),
     )
 
     assert result["changed"] is True
     assert write_calls(post_json) == [{"method": "user_mod", "name": "pinky", "item": {"loginshell": "/bin/zsh"}}]
+
+
+def test_create_with_userclass(capfd, post_json):
+    args = {"givenname": "Pinky", "sn": "Acme", "userclass": ["staff", "engineering"]}
+    result = run_module(capfd, post_json, args, {})
+
+    assert result["changed"] is True
+    assert write_calls(post_json) == [{"method": "user_add", "name": "pinky", "item": dict(args, nsaccountlock=False)}]
+
+
+@pytest.mark.parametrize("classes", [["engineering"], []])
+def test_replace_or_clear_userclass(capfd, post_json, classes):
+    args = {"userclass": classes}
+    result = run_module(capfd, post_json, args, ipa_user_entry(userclass=["staff"]))
+
+    assert result["changed"] is True
+    assert write_calls(post_json) == [{"method": "user_mod", "name": "pinky", "item": args}]
+
+
+@pytest.mark.parametrize(
+    "args, existing",
+    [
+        ({}, ipa_user_entry(userclass=["staff"])),
+        ({"userclass": []}, ipa_user_entry()),
+        ({"userclass": ["staff", "engineering"]}, ipa_user_entry(userclass=["engineering", "staff"])),
+    ],
+)
+def test_userclass_unchanged(capfd, post_json, args, existing):
+    result = run_module(capfd, post_json, args, existing)
+
+    assert result["changed"] is False
+    assert write_calls(post_json) == []
 
 
 def test_present_enables_disabled_user(capfd, post_json):

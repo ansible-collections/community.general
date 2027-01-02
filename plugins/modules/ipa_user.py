@@ -121,6 +121,13 @@ options:
     type: list
     elements: str
     version_added: '1.2.0'
+  userclass:
+    description:
+      - Classes assigned to the user.
+      - Pass an empty list V([]) to remove all classes. If omitted, existing classes are preserved.
+    type: list
+    elements: str
+    version_added: '14.2.0'
 extends_documentation_fragment:
   - community.general._ipa.documentation
   - community.general._ipa.connection_notes
@@ -139,6 +146,9 @@ EXAMPLES = r"""
     krbpasswordexpiration: 20200119235959
     givenname: Pinky
     sn: Acme
+    userclass:
+      - engineering
+      - staff
     mail:
       - pinky@acme.com
     telephonenumber:
@@ -240,6 +250,7 @@ def get_user_dict(
     uidnumber=None,
     homedirectory=None,
     userauthtype=None,
+    userclass=None,
 ):
     user = {}
     if displayname is not None:
@@ -272,6 +283,8 @@ def get_user_dict(
         user["homedirectory"] = homedirectory
     if userauthtype is not None:
         user["ipauserauthtype"] = userauthtype
+    if userclass is not None:
+        user["userclass"] = userclass
 
     return user
 
@@ -378,6 +391,7 @@ def ensure(module, client):
         gidnumber=module.params["gidnumber"],
         uidnumber=module.params["uidnumber"],
         homedirectory=module.params["homedirectory"],
+        userclass=module.params["userclass"],
         userauthtype=module.params["userauthtype"],
     )
 
@@ -443,6 +457,7 @@ def main():
         telephonenumber=dict(type="list", elements="str"),
         title=dict(type="str"),
         homedirectory=dict(type="str"),
+        userclass=dict(type="list", elements="str"),
         userauthtype=dict(
             type="list", elements="str", choices=["password", "radius", "otp", "pkinit", "hardened", "idp", "passkey"]
         ),
