@@ -2929,6 +2929,7 @@ def test_generic_connection_create(mocked_generic_connection_create, capfd):
     assert args[0][5] == "con-name"
     assert args[0][6] == "non_existent_nw_device"
 
+    assert "connection.metered" not in args[0]
     for param in ["connection.autoconnect", "ipv4.gateway", "ipv4.addresses"]:
         assert param in args[0]
 
@@ -2955,6 +2956,7 @@ def test_generic_connection_modify(mocked_generic_connection_modify, capfd):
     assert args[0][2] == "modify"
     assert args[0][3] == "non_existent_nw_device"
 
+    assert "connection.metered" not in args[0]
     for param in ["ipv4.gateway", "ipv4.addresses"]:
         assert param in args[0]
 
@@ -2976,6 +2978,39 @@ def test_generic_connection_unchanged(mocked_generic_connection_unchanged, capfd
     results = json.loads(out)
     assert not results.get("failed")
     assert not results["changed"]
+
+
+@pytest.mark.parametrize(
+    "patch_ansible_module, current, action, expected",
+    [
+        (dict(TESTCASE_GENERIC[0], metered=True), None, "add", "yes"),
+        (dict(TESTCASE_GENERIC[0], metered=False), None, "add", "no"),
+        (dict(TESTCASE_GENERIC[0], metered=True), "no", "modify", "yes"),
+        (dict(TESTCASE_GENERIC[0], metered=False), "unknown", "modify", "no"),
+        (dict(TESTCASE_GENERIC[0], metered=True), "yes", None, None),
+        (dict(TESTCASE_GENERIC[0], metered=False), "no", None, None),
+        (TESTCASE_GENERIC[0], "yes", None, None),
+    ],
+    indirect=["patch_ansible_module"],
+)
+def test_connection_metered(mocker, capfd, current, action, expected):
+    output = TESTCASE_GENERIC_SHOW_OUTPUT + f"connection.metered: {current}\n"
+    mocker_set(mocker, connection_exists=current is not None, execute_return=(0, output, ""))
+
+    with pytest.raises(SystemExit):
+        nmcli.main()
+
+    result = json.loads(capfd.readouterr().out)
+    assert not result.get("failed")
+    assert result["changed"] is (action is not None)
+    calls = nmcli.Nmcli.execute_command.call_args_list
+    if action is None:
+        assert len(calls) == 1
+        assert "show" in calls[0].args[0]
+    else:
+        command = calls[-1].args[0]
+        assert command[1:3] == ["con", action]
+        assert command[command.index("connection.metered") + 1] == expected
 
 
 @pytest.mark.parametrize("patch_ansible_module", TESTCASE_GENERIC_TOKEN6, indirect=["patch_ansible_module"])

@@ -58,6 +58,12 @@ options:
       - The number of times to retry autoconnecting.
     type: int
     version_added: 11.0.0
+  metered:
+    description:
+      - Mark the connection as metered when V(true) or unmetered when V(false).
+      - If omitted, leave the metered setting unchanged.
+    type: bool
+    version_added: 14.2.0
   conn_name:
     description:
       - The name used to call the connection. Pattern is V(<type>[-<ifname>][-<num>]).
@@ -1409,6 +1415,7 @@ EXAMPLES = r"""
     conn_name: Brittany
     ifname: wlp4s0
     ssid: Brittany
+    metered: true
     wifi_sec:
       key-mgmt: wpa-psk
       psk: my_password
@@ -1639,6 +1646,7 @@ class Nmcli:
         self.module = module
         self.state = module.params["state"]
         self.ignore_unsupported_suboptions = module.params["ignore_unsupported_suboptions"]
+        self.metered = module.params["metered"]
         self.autoconnect = module.params["autoconnect"]
         self.autoconnect_priority = module.params["autoconnect_priority"]
         self.autoconnect_retries = module.params["autoconnect_retries"]
@@ -1780,6 +1788,9 @@ class Nmcli:
             "connection.autoconnect-retries": self.autoconnect_retries,
             "connection.zone": self.zone,
         }
+
+        if self.metered is not None:
+            options["connection.metered"] = self.metered
 
         # IP address options.
         # The ovs-interface type can be both ip_conn_type and have a master
@@ -2277,6 +2288,7 @@ class Nmcli:
             "bridge.stp",
             "bridge-port.hairpin-mode",
             "connection.autoconnect",
+            "connection.metered",
             "ipv4.never-default",
             "ipv4.ignore-auto-dns",
             "ipv4.ignore-auto-routes",
@@ -2695,6 +2707,7 @@ def create_module() -> AnsibleModule:
     module = AnsibleModule(
         argument_spec=dict(
             ignore_unsupported_suboptions=dict(type="bool", default=False),
+            metered=dict(type="bool"),
             autoconnect=dict(type="bool", default=True),
             autoconnect_priority=dict(type="int"),
             autoconnect_retries=dict(type="int"),
