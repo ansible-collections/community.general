@@ -1,0 +1,2 @@
+minor_changes:
+  - consul_agent_check - add the ``os_service`` option to register OS service checks on supported Consul agents (https://github.com/ansible-collections/community.general/issues/9083, https://github.com/ansible-collections/community.general/pull/13768).
