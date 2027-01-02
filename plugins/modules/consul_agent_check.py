@@ -13,10 +13,8 @@ version_added: 9.1.0
 description:
   - Allows the addition, modification and deletion of checks in a Consul cluster using the agent. For more details on using
     and configuring Checks, see U(https://developer.hashicorp.com/consul/api-docs/agent/check).
-  - Currently, there is no complete way to retrieve the script, interval or TTL metadata for a registered check. Without this
-    metadata it is not possible to tell if the data supplied with ansible represents a change to a check. As a result, the
-    module does not attempt to determine changes and it always reports a changed occurred. An API method is planned to supply
-    this metadata so at that stage change management is to be added.
+  - The agent may omit check details such as the script, interval, or TTL. If the module cannot compare a requested
+    setting with the registered check, it registers the check again and reports a change.
 author:
   - Michael Ilg (@Ilgmi)
 extends_documentation_fragment:
@@ -56,7 +54,7 @@ options:
       - The interval at which the service check is run. This is a number with a V(s) or V(m) suffix to signify the units of
         seconds or minutes, for example V(15s) or V(1m). If no suffix is supplied V(s) is used by default, for example V(10)
         is equivalent to V(10s).
-      - Required if one of the parameters O(args), O(http), or O(tcp) is specified.
+      - Required if one of the parameters O(args), O(http), O(os_service), or O(tcp) is specified.
     type: str
   notes:
     description:
@@ -66,7 +64,7 @@ options:
     description:
       - Specifies command arguments to run to update the status of the check.
       - Requires O(interval) to be provided.
-      - Mutually exclusive with O(ttl), O(tcp) and O(http).
+      - Mutually exclusive with O(ttl), O(tcp), O(http), and O(os_service).
     type: list
     elements: str
   ttl:
@@ -76,14 +74,14 @@ options:
         the script an interval are missing Similar to the interval this is a number with a V(s) or V(m) suffix to signify
         the units of seconds or minutes, for example V(15s) or V(1m). If no suffix is supplied V(s) is used by default, for
         example V(10) is equivalent to V(10s).
-      - Mutually exclusive with O(args), O(tcp) and O(http).
+      - Mutually exclusive with O(args), O(tcp), O(http), and O(os_service).
     type: str
   tcp:
     description:
       - Checks can be registered with a TCP port. This means that Consul will check if the connection attempt to that port
         is successful (that is, the port is currently accepting connections). The format is V(host:port), for example V(localhost:80).
       - Requires O(interval) to be provided.
-      - Mutually exclusive with O(args), O(ttl) and O(http).
+      - Mutually exclusive with O(args), O(ttl), O(http), and O(os_service).
     type: str
     version_added: '1.3.0'
   http:
@@ -91,8 +89,16 @@ options:
       - Checks can be registered with an HTTP endpoint. This means that Consul checks that the HTTP endpoint returns a successful
         HTTP status.
       - Requires O(interval) to be provided.
-      - Mutually exclusive with O(args), O(ttl) and O(tcp).
+      - Mutually exclusive with O(args), O(ttl), O(tcp), and O(os_service).
     type: str
+  os_service:
+    description:
+      - Name of the operating system service whose status Consul checks.
+      - The Consul agent must support C(OSService) checks. Consul 1.22.0 implements these checks only on Windows.
+      - Requires O(interval) and is mutually exclusive with O(args), O(ttl), O(tcp), and O(http).
+      - If the agent omits the service name from its check details, the module registers the check on each run.
+    type: str
+    version_added: 14.2.0
   timeout:
     description:
       - A custom HTTP check timeout. The Consul default is 10 seconds. Similar to the interval this is a number with a V(s)
@@ -122,6 +128,13 @@ EXAMPLES = r"""
     http: http://localhost:80/status
     notes: "Nginx Check"
 
+- name: Monitor the print spooler on a Windows Consul agent
+  community.general.consul_agent_check:
+    host: windows-agent.example.org
+    name: print_spooler
+    interval: 60s
+    os_service: Spooler
+
 - name: Remove check for service 'nginx'
   community.general.consul_agent_check:
     state: absent
@@ -147,6 +160,8 @@ operation:
   sample: update
 """
 
+import re
+
 from ansible.module_utils.basic import AnsibleModule
 
 from ansible_collections.community.general.plugins.module_utils._consul import (
@@ -155,6 +170,7 @@ from ansible_collections.community.general.plugins.module_utils._consul import (
     OPERATION_DELETE,
     OPERATION_READ,
     OPERATION_UPDATE,
+    RequestError,
     _ConsulModule,
     validate_check,
 )
@@ -168,13 +184,14 @@ _ARGUMENT_SPEC = {
     "args": dict(type="list", elements="str"),
     "http": dict(type="str"),
     "tcp": dict(type="str"),
+    "os_service": dict(type="str"),
     "ttl": dict(type="str"),
     "timeout": dict(type="str"),
     "service_id": dict(type="str"),
 }
 
 _MUTUALLY_EXCLUSIVE = [
-    ("args", "ttl", "tcp", "http"),
+    ("args", "ttl", "tcp", "http", "os_service"),
 ]
 
 _REQUIRED_IF = [
@@ -186,9 +203,23 @@ _REQUIRED_BY = {
     "args": "interval",
     "http": "interval",
     "tcp": "interval",
+    "os_service": "interval",
 }
 
 _ARGUMENT_SPEC.update(AUTH_ARGUMENTS_SPEC)
+
+
+def comparable_interval(value):
+    # Consul formats durations such as 60s as 1m0s.
+    if not isinstance(value, str):
+        return value
+    if value.isdecimal():
+        return int(value)
+    match = re.fullmatch(r"(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?", value)
+    if value and match:
+        hours, minutes, seconds = (int(part or 0) for part in match.groups())
+        return hours * 3600 + minutes * 60 + seconds
+    return value
 
 
 class ConsulAgentCheckModule(_ConsulModule):
@@ -224,6 +255,30 @@ class ConsulAgentCheckModule(_ConsulModule):
         if identifier in checks:
             return checks[identifier]
         return None
+
+    def map_param(self, k, v, is_update):
+        if k == "os_service":
+            return "OSService", v
+        return super().map_param(k, v, is_update)
+
+    def needs_update(self, api_obj, module_obj):
+        if "OSService" in module_obj:
+            if "OSService" not in api_obj:
+                api_obj["OSService"] = (api_obj.get("Definition") or {}).get("OSService")
+            if "ID" in module_obj and "ID" not in api_obj:
+                api_obj["ID"] = api_obj.get("CheckID")
+            api_obj["Interval"] = comparable_interval(api_obj.get("Interval"))
+            module_obj["Interval"] = comparable_interval(module_obj["Interval"])
+        return super().needs_update(api_obj, module_obj)
+
+    def put(self, url_parts, **kwargs):
+        try:
+            return super().put(url_parts, **kwargs)
+        except RequestError as exc:
+            data = kwargs.get("data")
+            if data and "OSService" in data and exc.status == 500 and exc.response_data == b"not implemented":
+                self._module.fail_json(msg="This Consul agent does not implement OSService checks.")
+            raise
 
     def prepare_object(self, existing, obj):
         existing = super().prepare_object(existing, obj)
