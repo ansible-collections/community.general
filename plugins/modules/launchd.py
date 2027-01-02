@@ -33,6 +33,13 @@ options:
       - Defaults to V({name}.plist).
     type: str
     version_added: 10.1.0
+  session:
+    description:
+      - Session name to pass to C(launchctl load) and C(launchctl unload) with C(-S).
+      - Use only for agents. The agent's C(LimitLoadToSessionType) setting can restrict the allowed sessions.
+      - This option has no effect on C(list), C(start), or C(stop).
+    type: str
+    version_added: 14.2.0
   state:
     description:
       - V(started)/V(stopped) are idempotent actions that do not run commands unless necessary.
@@ -94,6 +101,12 @@ EXAMPLES = r"""
   community.general.launchd:
     name: org.memcached
     state: restarted
+
+- name: Reload an agent in the background session
+  community.general.launchd:
+    name: com.example.worker
+    state: reloaded
+    session: Background
 
 - name: Unload memcached
   community.general.launchd:
@@ -338,15 +351,16 @@ class LaunchCtlTask(metaclass=ABCMeta):
         return self._launchctl("unload")
 
     def _launchctl(self, command):
-        service_or_plist = (
-            self._plist.get_file()
-            if command in ["load", "unload"]
-            else self._service
-            if command in ["start", "stop"]
-            else ""
-        )
+        args = [self._launch, command]
+        if command in ("load", "unload"):
+            session = self._module.params["session"]
+            if session is not None:
+                args.extend(["-S", session])
+            args.append(self._plist.get_file())
+        elif command in ("start", "stop"):
+            args.append(self._service)
 
-        rc, out, err = self._module.run_command(f"{self._launch} {command} {service_or_plist}")
+        rc, out, err = self._module.run_command(args)
 
         if rc != 0:
             msg = f"Unable to {command} '{self._service}' ({self._plist.get_file()}): '{err}'"
@@ -457,6 +471,7 @@ def main():
         argument_spec=dict(
             name=dict(type="str", required=True),
             plist=dict(type="str"),
+            session=dict(type="str"),
             state=dict(type="str", choices=["reloaded", "restarted", "started", "stopped", "unloaded"]),
             enabled=dict(type="bool"),
             force_stop=dict(type="bool", default=False),
