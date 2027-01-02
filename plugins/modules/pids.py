@@ -51,6 +51,10 @@ EXAMPLES = r"""
   community.general.pids:
     pattern: python(2(\.7)?|3(\.6)?)?\s+myapp\.py
   register: myapp_pids
+
+- name: Show matching processes and their owners
+  ansible.builtin.debug:
+    var: myapp_pids.pid_details
 """
 
 RETURN = r"""
@@ -59,6 +63,27 @@ pids:
   returned: list of none, one, or more process IDs
   type: list
   sample: [100, 200]
+pid_details:
+  description:
+    - Process details in the same order as RV(pids). Empty if no process matches.
+  returned: always
+  version_added: 14.2.0
+  type: list
+  elements: dict
+  contains:
+    pid:
+      description: Process ID.
+      type: int
+      returned: always
+    user:
+      description: Owner name, a numeric string if returned by C(psutil) for an unknown user, or V(null) if unavailable.
+      type: str
+      returned: always
+    uid:
+      description: Real user ID, or V(null) if unavailable or unsupported on this platform.
+      type: int
+      returned: always
+  sample: [{pid: 100, user: root, uid: 0}]
 """
 
 import abc
@@ -96,8 +121,30 @@ class PSAdapter(metaclass=abc.ABCMeta):
         else:
             return PSAdapter530(psutil)
 
-    def get_pids_by_name(self, name):
-        return [p.pid for p in self._process_iter(*self.NAME_ATTRS) if self._has_name(p, name)]
+    def get_details_by_name(self, name):
+        return self.matching_details(self.NAME_ATTRS, self._has_name, name)
+
+    def matching_details(self, attrs, matches, value):
+        details = []
+        for proc in self._process_iter(*attrs):
+            try:
+                if not matches(proc, value):
+                    continue
+            except self._psutil.Error:
+                continue
+
+            user = self.owner_attribute(proc, "username")
+            uids = self.owner_attribute(proc, "uids")
+            details.append({"pid": proc.pid, "user": user, "uid": uids.real if uids is not None else None})
+        return details
+
+    def owner_attribute(self, proc, attribute):
+        # These fields are deliberately excluded from process_iter's prefetched attributes.
+        try:
+            value = getattr(proc, attribute)
+            return value() if callable(value) else value
+        except (self._psutil.Error, AttributeError, KeyError, NotImplementedError, OSError):
+            return None
 
     def _process_iter(self, *attrs):
         return self._psutil.process_iter()
@@ -118,7 +165,7 @@ class PSAdapter(metaclass=abc.ABCMeta):
     def _get_attribute_from_proc(proc, attribute):
         pass
 
-    def get_pids_by_pattern(self, pattern, ignore_case):
+    def get_details_by_pattern(self, pattern, ignore_case):
         flags = 0
         if ignore_case:
             flags |= re.I
@@ -128,7 +175,7 @@ class PSAdapter(metaclass=abc.ABCMeta):
         except re.error as e:
             raise PSAdapterError(f"'{pattern}' is not a valid regular expression: {e}") from e
 
-        return [p.pid for p in self._process_iter(*self.PATTERN_ATTRS) if self._matches_regex(p, regex)]
+        return self.matching_details(self.PATTERN_ATTRS, self._matches_regex, regex)
 
     def _matches_regex(self, proc, regex):
         # See https://psutil.readthedocs.io/en/latest/#find-process-by-name for more information
@@ -190,14 +237,14 @@ class Pids:
         self._pattern = module.params["pattern"]
         self._ignore_case = module.params["ignore_case"]
 
-        self._pids = []
+        self.pid_details = []
 
     def execute(self):
         if self._name is not None:
-            self._pids = self._ps.get_pids_by_name(self._name)
+            self.pid_details = self._ps.get_details_by_name(self._name)
         else:
             try:
-                self._pids = self._ps.get_pids_by_pattern(self._pattern, self._ignore_case)
+                self.pid_details = self._ps.get_details_by_pattern(self._pattern, self._ignore_case)
             except PSAdapterError as e:
                 self._module.fail_json(msg=f"{e}")
 
@@ -206,7 +253,8 @@ class Pids:
     @property
     def result(self):
         return {
-            "pids": self._pids,
+            "pids": [detail["pid"] for detail in self.pid_details],
+            "pid_details": self.pid_details,
         }
 
 
