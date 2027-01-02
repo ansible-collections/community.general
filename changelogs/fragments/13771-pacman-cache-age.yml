@@ -1,0 +1,2 @@
+minor_changes:
+  - pacman - add the ``cache_valid_time`` option to skip refreshing up-to-date repository databases (https://github.com/ansible-collections/community.general/issues/7565, https://github.com/ansible-collections/community.general/pull/13771).
