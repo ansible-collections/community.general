@@ -54,3 +54,64 @@ test_cases:
       run_command:
         - command: [/testbin/emerge, --noreplace, --with-bdeps, y, --with-test-deps, y, --ask=n, '@world']
           <<: *emerge_result
+  - id: exclude_multiple
+    input:
+      package: '@world'
+      update: true
+      exclude:
+        - sys-devel/gcc
+        - 'dev-lang/python:3.13'
+    output:
+      changed: false
+      msg: No packages installed.
+    mocks:
+      run_command:
+        - command:
+            - /testbin/emerge
+            - --update
+            - --noreplace
+            - --exclude
+            - sys-devel/gcc
+            - --exclude
+            - 'dev-lang/python:3.13'
+            - --ask=n
+            - '@world'
+          <<: *emerge_result
+  - id: exclude_empty
+    input:
+      package: '@world'
+      exclude: []
+    output:
+      changed: false
+      msg: No packages installed.
+    mocks:
+      run_command:
+        - command: [/testbin/emerge, --noreplace, --ask=n, '@world']
+          <<: *emerge_result
+  - id: exclude_check_mode
+    flags:
+      check: true
+    input:
+      package: '@world'
+      exclude: [sys-devel/gcc]
+    output:
+      changed: false
+      msg: No packages installed.
+    mocks:
+      run_command:
+        - command: [/testbin/emerge, --noreplace, --exclude, sys-devel/gcc, --ask=n, --pretend, '@world']
+          <<: *emerge_result
+  - id: exclude_check_mode_remaining_package
+    flags:
+      check: true
+    input:
+      package: '@world'
+      exclude: [sys-devel/gcc]
+    output:
+      changed: true
+      msg: Packages would be installed.
+    mocks:
+      run_command:
+        - command: [/testbin/emerge, --noreplace, --exclude, sys-devel/gcc, --ask=n, --pretend, '@world']
+          <<: *emerge_result
+          out: '[ebuild  U  ] app-shells/bash-5.3'

@@ -46,6 +46,13 @@ options:
     type: bool
     default: false
 
+  exclude:
+    description:
+      - Package names or slot atoms to exclude from installs or updates. Each entry is passed to C(emerge) as a separate C(--exclude) option.
+    type: list
+    elements: str
+    version_added: 14.2.0
+
   backtrack:
     description:
       - Set backtrack value (C(--backtrack)).
@@ -250,6 +257,14 @@ EXAMPLES = r"""
     deep: true
     sync: true
 
+- name: Update world except for selected packages
+  community.general.portage:
+    package: '@world'
+    update: true
+    exclude:
+      - sys-devel/gcc
+      - 'dev-lang/python:3.13'
+
 - name: Remove unneeded packages
   community.general.portage:
     depclean: true
@@ -365,7 +380,7 @@ def emerge_packages(module, packages):
                 break
         else:
             module.exit_json(changed=False, msg="Packages already present.")
-        if module.check_mode:
+        if module.check_mode and not p["exclude"]:
             module.exit_json(changed=True, msg="Packages would be installed.")
 
     args = []
@@ -420,6 +435,9 @@ def emerge_packages(module, packages):
             args.append(arg)
         else:
             args.extend((arg, str(flag_val)))
+
+    for atom in p["exclude"] or []:
+        args.extend(("--exclude", atom))
 
     cmd, (rc, out, err) = run_emerge(module, packages, *args)
     if rc != 0:
@@ -570,6 +588,7 @@ def main():
                 choices=portage_present_states + portage_absent_states,
             ),
             update=dict(default=False, type="bool"),
+            exclude=dict(type="list", elements="str"),
             backtrack=dict(type="int"),
             deep=dict(default=False, type="bool"),
             newuse=dict(default=False, type="bool"),
